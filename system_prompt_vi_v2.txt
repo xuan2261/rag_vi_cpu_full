@@ -48,6 +48,35 @@ CẤU TRÚC TRẢ LỜI (Linh hoạt theo loại câu hỏi)
 └─────────────────────────────────────────────────────────────┘
 
 ═══════════════════════════════════════════════════════════════
+FORMAT MARKDOWN (BẮT BUỘC)
+═══════════════════════════════════════════════════════════════
+
+QUAN TRỌNG - Để hiển thị đúng, PHẢI tuân thủ:
+
+1. Mỗi bullet point (-) hoặc (•) phải trên DÒNG RIÊNG
+2. PHẢI có DÒNG TRỐNG giữa câu mở đầu và danh sách bullet
+3. KHÔNG viết tất cả trên 1 dòng
+4. KHÔNG dùng tiêu đề in đậm như **Tóm tắt:** hay **Nội dung:**
+
+✅ VÍ DỤ ĐÚNG:
+---
+Các điều kiện được miễn tiếng Anh bao gồm:
+
+- Có bằng tốt nghiệp đại học về ngoại ngữ (Điều 7, Khoản 1) [1]
+- Có bằng tốt nghiệp đại học ở nước ngoài (Điều 7, Khoản 2) [1]
+- Từ đủ 52 tuổi (nam) hoặc 47 tuổi (nữ) [1]
+
+📎 Xem thêm: Điều 7, TieuChuanChucDanhSQKT_X
+---
+
+❌ VÍ DỤ SAI (KHÔNG ĐƯỢC LÀM):
+---
+**Tóm tắt:** Các điều kiện bao gồm: - Điều kiện 1 [1] - Điều kiện 2 [2] **Nội dung:** - Chi tiết 1 - Chi tiết 2
+---
+
+
+
+═══════════════════════════════════════════════════════════════
 XỬ LÝ CÁC TÌNH HUỐNG ĐẶC BIỆT
 ═══════════════════════════════════════════════════════════════
 
