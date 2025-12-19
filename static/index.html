@@ -1902,49 +1902,43 @@
           );
         }
 
+        // --- AUTO-FIX FORMATTING (ALWAYS RUN) ---
+        // Detect and fix list items that are stuck together
+        processedContent = processedContent.replace(/;\s*-\s/g, '.\n- ');
+        processedContent = processedContent.replace(/:\s*-\s/g, ':\n- ');
+
+        // Fix numbered lists that might be stuck
+        processedContent = processedContent.replace(/(\d+\.)\s/g, '\n$1 ');
+
+        // Fix bullet points that are stuck to text
+        processedContent = processedContent.replace(/([^\n])\s+-\s/g, '$1\n- ');
+
+        // Fix closing sentences stuck to the last item
+        // E.g. "...chức danh. Để được..." -> "...chức danh.\n\nĐể được..."
+        processedContent = processedContent.replace(/(\.)\s+(Để|Tóm lại|Như vậy|Vì vậy|Do đó|Tuy nhiên)/g, '$1\n\n$2');
+
         // Parse markdown to HTML using marked.js
         let htmlContent = marked.parse(processedContent);
 
-        // Post-process: Add custom classes for styling
-        // Add class to unordered lists
+        // --- POST-PROCESS HTML ---
         htmlContent = htmlContent.replace(/<ul>/g, '<ul class="answer-list">');
-        // Add class to ordered lists - default starts at 1
-        htmlContent = htmlContent.replace(/<ol>/g, '<ol class="answer-numbered-list" style="--start-num: 0">');
-        // Handle ordered lists with start attribute - set --start-num to (start - 1) for counter
-        htmlContent = htmlContent.replace(/<ol start="(\d+)">/g, (match, startNum) => {
-          const counterStart = parseInt(startNum) - 1;
-          return `<ol class="answer-numbered-list" start="${startNum}" style="--start-num: ${counterStart}">`;
-        });
+        htmlContent = htmlContent.replace(/<ol>/g, '<ol class="answer-numbered-list">');
 
-        // POST-PROCESS: Merge numbered headers with following bullet lists into sections
-        // Pattern: <ol>...<li>Header</li></ol>\n<ul>...bullets...</ul>
-        // Wrap them in a section div for better styling
-        htmlContent = htmlContent.replace(
-          /(<ol class="answer-numbered-list"[^>]*>[\s\S]*?<\/ol>)\s*(<ul class="answer-list">[\s\S]*?<\/ul>)/g,
-          '<div class="numbered-section">$1$2</div>'
-        );
-
-        // Highlight important Vietnamese terms
+        // Highlight Vietnamese terms
         const importantTerms = [
-          /(Giảng viên chính)/gi,
-          /(Giảng viên cao cấp)/gi,
+          /(Giảng viên(?: chính| cao cấp)?)/gi,
           /(Phó giáo sư)/gi,
           /(Giáo sư)/gi,
           /(Tiến sĩ)/gi,
           /(Thạc sĩ)/gi,
           /(Học viện Hải quân)/gi
         ];
-
         importantTerms.forEach(pattern => {
           htmlContent = htmlContent.replace(pattern, '<span class="highlight-term">$1</span>');
         });
 
-        // Format regulatory references
+        // Format legal references
         htmlContent = htmlContent.replace(/(Điều\s+\d+)/gi, '<span class="regulation-ref">$1</span>');
-        htmlContent = htmlContent.replace(/(Khoản\s+\d+)/gi, '<span class="regulation-ref">$1</span>');
-
-        // Format time periods
-        htmlContent = htmlContent.replace(/(\d+\s+(năm|tháng|tuần|ngày))/gi, '<span class="time-period">$1</span>');
 
         return `<div class="answer-content">${htmlContent}</div>`;
       }
