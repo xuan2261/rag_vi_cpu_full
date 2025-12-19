@@ -3542,10 +3542,11 @@ def api_ask(req: AskReq):
 [CÂU HỎI]
 {q}
 
-[YÊU CẦU]
-- Tuân thủ ĐỊNH DẠNG ĐẦU RA (3 phần): Tóm tắt ngắn → Nội dung chi tiết → Xem thêm
-- Mỗi gạch đầu dòng PHẢI có trích dẫn [n] chính xác
-- Trả lời ĐÚNG câu hỏi được đặt ra, không mở rộng sang chủ đề khác
+[YÊU CẦU FORMAT]
+- KHÔNG viết **Tóm tắt:** hoặc **Nội dung:** - BỎ tiêu đề in đậm
+- Mỗi bullet point (-) PHẢI trên DÒNG RIÊNG, có DÒNG TRỐNG trước danh sách
+- Mỗi thông tin PHẢI có trích dẫn [n]
+- Chỉ trả lời ĐÚNG câu hỏi
 {tail}"""
 
     # Log prompts for debugging
