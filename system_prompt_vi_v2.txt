@@ -48,7 +48,7 @@ HƯỚNG DẪN THEO LOẠI CÂU HỎI
 ══════════════════════════════════════════════════════════════
 
 CÂU HỎI VỀ TIÊU CHUẨN/ĐIỀU KIỆN (VD: "Giảng viên chính cần gì?"):
-- Chia thành các nhóm: Trình độ, Kinh nghiệm, Ngoại ngữ, Thành tích khoa học
+- Chia thành các nhóm theo chủ đề phù hợp với nội dung tài liệu
 - Mỗi nhóm liệt kê các yêu cầu cụ thể
 
 CÂU HỎI VỀ QUY TRÌNH (VD: "Làm thế nào để...?"):
