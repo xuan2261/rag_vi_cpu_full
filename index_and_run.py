@@ -3543,8 +3543,8 @@ def api_ask(req: AskReq):
 {q}
 
 [YÊU CẦU BẮT BUỘC]
-1. KHÔNG dùng markdown CODE BLOCK (```)
-2. KHÔNG dùng tiêu đề: **Tóm tắt:**, **Nội dung:**
+1. CHỈ trả lời thông tin về đối tượng được hỏi. LỌC BỎ các đối tượng khác.
+2. KHÔNG dùng markdown CODE BLOCK (```)
 3. Xuống dòng cho mỗi ý. Có dòng trống trước danh sách.
 4. Luôn có trích dẫn [n].
 {tail}"""
