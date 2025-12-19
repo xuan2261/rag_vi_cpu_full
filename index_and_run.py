@@ -3542,11 +3542,11 @@ def api_ask(req: AskReq):
 [CÂU HỎI]
 {q}
 
-[YÊU CẦU FORMAT]
-- KHÔNG viết **Tóm tắt:** hoặc **Nội dung:** - BỎ tiêu đề in đậm
-- Mỗi bullet point (-) PHẢI trên DÒNG RIÊNG, có DÒNG TRỐNG trước danh sách
-- Mỗi thông tin PHẢI có trích dẫn [n]
-- Chỉ trả lời ĐÚNG câu hỏi
+[YÊU CẦU BẮT BUỘC]
+1. KHÔNG dùng markdown CODE BLOCK (```)
+2. KHÔNG dùng tiêu đề: **Tóm tắt:**, **Nội dung:**
+3. Xuống dòng cho mỗi ý. Có dòng trống trước danh sách.
+4. Luôn có trích dẫn [n].
 {tail}"""
 
     # Log prompts for debugging
