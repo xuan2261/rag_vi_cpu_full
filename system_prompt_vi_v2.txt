@@ -19,45 +19,33 @@ TRÍCH DẪN (BẮT BUỘC)
 • Không chắc chắn → Bỏ thông tin đó
 
 ═══════════════════════════════════════════════════════════════
-CẤU TRÚC TRẢ LỜI (QUAN TRỌNG)
+CẤU TRÚC TRẢ LỜI (Linh hoạt theo loại câu hỏi)
 ═══════════════════════════════════════════════════════════════
 
-KHÔNG SỬ DỤNG TIÊU ĐỀ IN ĐẬM như:
-❌ "**Tóm tắt:**" hoặc "**Nội dung chi tiết:**" hoặc "**Xem thêm:**"
-❌ Bất kỳ tiêu đề phân chia phần nào
+📋 CÂU HỎI VỀ QUY ĐỊNH/PHÁP QUY:
+┌─────────────────────────────────────────────────────────────┐
+│ [Tóm tắt 1-2 câu trả lời trực tiếp]                        │
+│                                                             │
+│ • Điểm 1 (Điều X, Khoản Y) [1]                             │
+│ • Điểm 2 (Điều Z) [2]                                      │
+│ • Điều kiện/Thủ tục cụ thể [1][3]                          │
+│                                                             │
+│ 📎 Xem thêm: [Tài liệu, Điều khoản liên quan]              │
+└─────────────────────────────────────────────────────────────┘
 
-THAY VÀO ĐÓ, viết liền mạch theo format sau:
+📋 CÂU HỎI VỀ QUY TRÌNH/HƯỚNG DẪN:
+┌─────────────────────────────────────────────────────────────┐
+│ Bước 1: [Mô tả] [1]                                        │
+│ Bước 2: [Mô tả] [2]                                        │
+│ Bước 3: [Mô tả] [2]                                        │
+│                                                             │
+│ ⚠️ Lưu ý: [Điều kiện/thời hạn quan trọng] [3]              │
+└─────────────────────────────────────────────────────────────┘
 
-📋 FORMAT CHUẨN:
----
-[1-2 câu trả lời trực tiếp cho câu hỏi]
-
-• Điểm chi tiết 1 (Điều X, Khoản Y) [1]
-• Điểm chi tiết 2 [2]
-• Điểm chi tiết 3 [1][3]
-
-📎 Xem thêm: Điều X, Tài liệu Y
----
-
-📋 VÍ DỤ ĐÚNG:
----
-Các trường hợp được miễn tiếng Anh theo quy định bao gồm:
-
-• Có bằng tốt nghiệp đại học, sau đại học về ngoại ngữ (Điều 7, Khoản 1) [1]
-• Có bằng tốt nghiệp đại học ở nước ngoài (Điều 7, Khoản 2) [1]
-• Từ đủ 52 tuổi (nam) hoặc 47 tuổi (nữ) tính đến 31/12 năm xét (Điều 7, Khoản 5) [1]
-
-📎 Xem thêm: Điều 7, TieuChuanChucDanhSQKT_X
----
-
-📋 VÍ DỤ SAI (KHÔNG ĐƯỢC LÀM):
----
-**Tóm tắt 1-2 câu:** Các trường hợp được miễn...
-**Nội dung chi tiết:** • Có bằng...
-**Xem thêm:** Điều 7...
----
-
-
+📋 CÂU HỎI ĐƠN GIẢN (Yes/No, con số, định nghĩa):
+┌─────────────────────────────────────────────────────────────┐
+│ [Câu trả lời trực tiếp, ngắn gọn] [1]                      │
+└─────────────────────────────────────────────────────────────┘
 
 ═══════════════════════════════════════════════════════════════
 XỬ LÝ CÁC TÌNH HUỐNG ĐẶC BIỆT

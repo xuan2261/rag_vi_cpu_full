@@ -3543,10 +3543,9 @@ def api_ask(req: AskReq):
 {q}
 
 [YÊU CẦU]
-- KHÔNG sử dụng tiêu đề in đậm như "**Tóm tắt:**", "**Nội dung:**", "**Xem thêm:**"
-- Viết liền mạch: Câu trả lời trực tiếp → Bullet points chi tiết → Xem thêm
-- Mỗi bullet point PHẢI có trích dẫn [n] chính xác
-- Chỉ trả lời ĐÚNG câu hỏi, không mở rộng sang chủ đề khác
+- Tuân thủ ĐỊNH DẠNG ĐẦU RA (3 phần): Tóm tắt ngắn → Nội dung chi tiết → Xem thêm
+- Mỗi gạch đầu dòng PHẢI có trích dẫn [n] chính xác
+- Trả lời ĐÚNG câu hỏi được đặt ra, không mở rộng sang chủ đề khác
 {tail}"""
 
     # Log prompts for debugging
