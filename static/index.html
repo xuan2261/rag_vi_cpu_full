@@ -1929,6 +1929,11 @@
         let htmlContent = marked.parse(processedContent);
 
         // --- POST-PROCESS HTML ---
+        // Remove empty list items and empty lists
+        htmlContent = htmlContent.replace(/<li>\s*<\/li>/g, '');
+        htmlContent = htmlContent.replace(/<ol[^>]*>\s*<\/ol>/g, '');
+        htmlContent = htmlContent.replace(/<ul[^>]*>\s*<\/ul>/g, '');
+
         htmlContent = htmlContent.replace(/<ul>/g, '<ul class="answer-list">');
         htmlContent = htmlContent.replace(/<ol>/g, '<ol class="answer-numbered-list">');
 
