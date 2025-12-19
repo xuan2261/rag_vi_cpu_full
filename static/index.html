@@ -1837,15 +1837,23 @@
           const citation = document.createElement('span');
           citation.className = 'citation';
           citation.setAttribute('data-citation-id', index + 1);
-          const left = (c.article || "").trim();
-          citation.textContent = `[${index + 1}] ${(left ? left + " · " : "")}${(c.title || "Tài liệu")}`;
-          citation.title = c.source || c.title;
+
+          // Extract just the filename from the full path
+          const fileName = (c.source || c.title || "Tài liệu").split(/[/\\]/).pop().replace(/\.[^/.]+$/, "");
+
+          // Build citation text with article info if available
+          const articleInfo = (c.article || "").trim();
+          const displayText = articleInfo ? `[${index + 1}] ${articleInfo} · ${fileName}` : `[${index + 1}] ${fileName}`;
+
+          citation.textContent = displayText;
+          citation.title = articleInfo ? `${articleInfo} - ${fileName}` : fileName; // Tooltip: only filename, no long path
+
           citation.onclick = () => {
             if (navigator.clipboard) {
-              navigator.clipboard.writeText(c.source || c.title);
+              navigator.clipboard.writeText(displayText);
               citation.textContent = '✓ Đã sao chép';
               setTimeout(() => {
-                citation.textContent = `[${index + 1}] ${(left ? left + " · " : "")}${(c.title || "Tài liệu")}`;
+                citation.textContent = displayText;
               }, 1000);
             }
           };

@@ -3632,6 +3632,17 @@ def api_ask(req: AskReq):
         source_path = s["meta"]["source"]
         title = nice_title(source_path)
         article = s["meta"].get("article", "")
+        
+        # Nếu không có article trong metadata, cố gắng trích xuất từ text
+        if not article:
+            import re
+            text = s.get("text", "")
+            # Tìm pattern "Điều X" hoặc "Điều X. Tên điều"
+            match = re.search(r'Điều\s+(\d+)(?:\.\s*([^\.]{0,50}))?', text)
+            if match:
+                dieu_num = match.group(1)
+                dieu_title = match.group(2).strip() if match.group(2) else ""
+                article = f"Điều {dieu_num}" + (f". {dieu_title}" if dieu_title else "")
 
         citation = {
             "source": source_path,
