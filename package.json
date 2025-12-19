@@ -1,0 +1,47 @@
+{
+  "name": "enhanced-debug-dashboard",
+  "version": "1.0.0",
+  "description": "Enhanced Debug Dashboard for RAG Pipeline with CORS-safe local server",
+  "main": "start_server.py",
+  "scripts": {
+    "start": "http-server -p 8000 --cors -c-1 -o",
+    "dev": "http-server -p 8000 --cors -c-1 -o -d false",
+    "server": "http-server -p 8000 --cors -c-1",
+    "dashboard": "http-server -p 8000 --cors -c-1 -o /static/enhanced_debug_dashboard.html",
+    "install-server": "npm install -g http-server",
+    "test": "echo \"Open http://localhost:8000/static/enhanced_debug_dashboard.html to test the dashboard\""
+  },
+  "keywords": [
+    "debug",
+    "dashboard",
+    "rag",
+    "cors",
+    "local-server",
+    "development"
+  ],
+  "author": "Enhanced Debug Dashboard",
+  "license": "MIT",
+  "devDependencies": {
+    "http-server": "^14.1.1"
+  },
+  "engines": {
+    "node": ">=12.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "local"
+  },
+  "homepage": "static/enhanced_debug_dashboard.html",
+  "directories": {
+    "lib": "static",
+    "doc": "."
+  },
+  "files": [
+    "static/",
+    "debug/",
+    "start_server.py",
+    "start_server.sh",
+    "start_server.bat",
+    "README.md"
+  ]
+}

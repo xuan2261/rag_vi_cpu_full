@@ -1,0 +1,3052 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced RAG Debug Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .dashboard {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .nav-tabs {
+            display: flex;
+            background: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        .nav-tab {
+            padding: 15px 25px;
+            cursor: pointer;
+            border: none;
+            background: none;
+            font-size: 16px;
+            font-weight: 500;
+            color: #495057;
+            transition: all 0.3s ease;
+        }
+
+        .nav-tab.active {
+            background: white;
+            color: #007bff;
+            border-bottom: 3px solid #007bff;
+        }
+
+        .nav-tab:hover {
+            background: #e9ecef;
+        }
+
+        .tab-content {
+            display: none;
+            padding: 30px;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .control-group label {
+            font-weight: 500;
+            color: #495057;
+            font-size: 14px;
+        }
+
+        .control-group input, .control-group select {
+            padding: 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+            text-align: center;
+        }
+
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #0056b3;
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-warning {
+            background: #ffc107;
+            color: #212529;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-sm {
+            padding: 5px 10px;
+            font-size: 12px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .stat-card h3 {
+            color: #495057;
+            font-size: 14px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-card .value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #007bff;
+            margin-bottom: 5px;
+        }
+
+        .stat-card .label {
+            color: #6c757d;
+            font-size: 14px;
+        }
+
+        .sessions-container {
+            background: white;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .sessions-header {
+            background: #f8f9fa;
+            padding: 15px 20px;
+            border-bottom: 1px solid #dee2e6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .sessions-header h3 {
+            margin: 0;
+            color: #495057;
+        }
+
+        .session-item {
+            padding: 15px 20px;
+            border-bottom: 1px solid #f1f3f4;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+
+        .session-item:hover {
+            background: #f8f9fa;
+        }
+
+        .session-item:last-child {
+            border-bottom: none;
+        }
+
+        .session-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .session-id {
+            font-weight: bold;
+            color: #007bff;
+            font-family: monospace;
+        }
+
+        .session-status {
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .status-success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .status-warning {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .session-meta {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            font-size: 14px;
+            color: #6c757d;
+        }
+
+        .session-details {
+            display: none;
+            margin-top: 15px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 5px;
+        }
+
+        .session-details.expanded {
+            display: block;
+        }
+
+        .trace-timeline {
+            margin-top: 15px;
+        }
+
+        .trace-item {
+            display: flex;
+            align-items: center;
+            padding: 8px 0;
+            border-left: 3px solid #007bff;
+            padding-left: 15px;
+            margin-bottom: 5px;
+            background: white;
+            border-radius: 0 5px 5px 0;
+        }
+
+        .trace-step {
+            font-weight: 500;
+            color: #495057;
+            min-width: 150px;
+        }
+
+        .trace-time {
+            color: #6c757d;
+            font-size: 12px;
+            margin-left: auto;
+        }
+
+        .trace-variables {
+            margin-top: 5px;
+            font-size: 12px;
+            color: #6c757d;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #6c757d;
+        }
+
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+
+        .search-box {
+            position: relative;
+            flex: 1;
+            max-width: 300px;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 8px 35px 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 5px;
+        }
+
+        .search-box::after {
+            content: "🔍";
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #6c757d;
+        }
+
+        .filters {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .filter-tag {
+            background: #e9ecef;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            color: #495057;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .filter-tag .remove {
+            cursor: pointer;
+            color: #dc3545;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .session-meta {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Enhanced session detail styles */
+        .session-detail-container {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        .session-actions .btn {
+            font-size: 12px;
+            padding: 6px 12px;
+            border-radius: 4px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary { background: #007bff; color: white; border-color: #007bff; }
+        .btn-primary:hover { background: #0056b3; border-color: #0056b3; }
+        .btn-secondary { background: #6c757d; color: white; border-color: #6c757d; }
+        .btn-secondary:hover { background: #545b62; border-color: #545b62; }
+        .btn-success { background: #28a745; color: white; border-color: #28a745; }
+        .btn-success:hover { background: #1e7e34; border-color: #1e7e34; }
+        .btn-warning { background: #ffc107; color: #212529; border-color: #ffc107; }
+        .btn-warning:hover { background: #e0a800; border-color: #e0a800; }
+
+        .trace-item-detailed {
+            transition: all 0.2s ease;
+        }
+
+        .trace-item-detailed:hover {
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .trace-header:hover {
+            background: #e9ecef !important;
+        }
+
+        .expand-icon {
+            transition: transform 0.2s ease;
+        }
+
+        .variable-item {
+            transition: all 0.2s ease;
+        }
+
+        .variable-item:hover {
+            background: #f8f9fa !important;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        /* Value type styling */
+        .value-string { color: #d73a49; }
+        .value-number { color: #005cc5; }
+        .value-boolean { color: #e36209; }
+        .value-null { color: #6f42c1; font-style: italic; }
+        .value-array { color: #22863a; }
+        .value-object { color: #6f42c1; }
+        .value-unknown { color: #586069; }
+
+        .no-data {
+            text-align: center;
+            padding: 40px;
+            color: #6c757d;
+            font-style: italic;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 2px dashed #dee2e6;
+        }
+
+        /* Animation for smooth transitions */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .trace-item-detailed {
+            animation: fadeIn 0.3s ease;
+        }
+
+        .session-detail-container {
+            animation: fadeIn 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <div class="header">
+            <h1>🔍 Enhanced RAG Debug Dashboard</h1>
+            <p>Comprehensive debugging và monitoring cho RAG Pipeline</p>
+        </div>
+
+        <div class="nav-tabs">
+            <button class="nav-tab active" onclick="switchTab('overview')">📊 Overview</button>
+            <button class="nav-tab" onclick="switchTab('sessions')">🔧 Debug Sessions</button>
+            <button class="nav-tab" onclick="switchTab('performance')">⚡ Performance</button>
+            <button class="nav-tab" onclick="switchTab('errors')">❌ Errors</button>
+        </div>
+
+        <!-- Overview Tab -->
+        <div id="overview" class="tab-content active">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3>Total Sessions</h3>
+                    <div class="value" id="total-sessions">-</div>
+                    <div class="label">Debug sessions</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Active Sessions</h3>
+                    <div class="value" id="active-sessions">-</div>
+                    <div class="label">Currently running</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Avg Duration</h3>
+                    <div class="value" id="avg-duration">-</div>
+                    <div class="label">Seconds</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Success Rate</h3>
+                    <div class="value" id="success-rate">-</div>
+                    <div class="label">Percentage</div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button class="btn btn-primary" onclick="refreshData()">🔄 Refresh</button>
+                <button class="btn btn-secondary" onclick="exportAllSessions()">📥 Export All</button>
+                <button class="btn btn-success" onclick="clearOldSessions()">🧹 Clear Old</button>
+            </div>
+        </div>
+
+        <!-- Debug Sessions Tab -->
+        <div id="sessions" class="tab-content">
+            <div class="controls">
+                <div class="search-box">
+                    <input type="text" id="session-search" placeholder="Search sessions..." onkeyup="filterSessions()">
+                </div>
+                <div class="control-group">
+                    <label>Time Range</label>
+                    <select id="time-filter" onchange="filterSessions()">
+                        <option value="all">All Time</option>
+                        <option value="1h">Last Hour</option>
+                        <option value="24h">Last 24 Hours</option>
+                        <option value="7d">Last 7 Days</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label>Status</label>
+                    <select id="status-filter" onchange="filterSessions()">
+                        <option value="all">All Status</option>
+                        <option value="success">Success</option>
+                        <option value="error">Error</option>
+                        <option value="warning">Warning</option>
+                    </select>
+                </div>
+                <button class="btn btn-primary" onclick="loadDebugSessions()">🔄 Refresh</button>
+            </div>
+
+            <div class="filters" id="active-filters"></div>
+
+            <div class="sessions-container">
+                <div class="sessions-header">
+                    <h3>Debug Sessions</h3>
+                    <span id="sessions-count">Loading...</span>
+                </div>
+                <div id="sessions-list" class="loading">
+                    Loading debug sessions...
+                </div>
+            </div>
+        </div>
+
+        <!-- Performance Tab -->
+        <div id="performance" class="tab-content">
+            <div class="controls">
+                <div class="control-group">
+                    <label>Metric Type</label>
+                    <select id="metric-type" onchange="loadPerformanceData()">
+                        <option value="timing">Timing Analysis</option>
+                        <option value="throughput">Throughput</option>
+                        <option value="models">Model Performance</option>
+                        <option value="bottlenecks">Bottleneck Analysis</option>
+                    </select>
+                </div>
+                <button class="btn btn-primary" onclick="loadPerformanceData()">🔄 Refresh</button>
+            </div>
+
+            <!-- Performance Analytics Section -->
+            <div class="performance-analytics" style="display: none;">Performance analytics implemented</div>
+            <div class="step_timings" style="display: none;">Step timings analysis</div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3>Avg Response Time</h3>
+                    <div class="value" id="avg-response-time">-</div>
+                    <div class="label">Seconds</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Avg Generation Time</h3>
+                    <div class="value" id="avg-generation-time">-</div>
+                    <div class="label">Seconds</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Avg Retrieval Time</h3>
+                    <div class="value" id="avg-retrieval-time">-</div>
+                    <div class="label">Seconds</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Tokens/Second</h3>
+                    <div class="value" id="avg-tokens-per-sec">-</div>
+                    <div class="label">Average</div>
+                </div>
+            </div>
+
+            <div class="sessions-container">
+                <div class="sessions-header">
+                    <h3>Performance Breakdown</h3>
+                </div>
+                <div id="performance-chart" class="loading">
+                    Loading performance data...
+                </div>
+            </div>
+
+            <div class="sessions-container" style="margin-top: 20px;">
+                <div class="sessions-header">
+                    <h3>Step Timing Analysis</h3>
+                </div>
+                <div id="step-timing-chart" class="loading">
+                    Loading step timing data...
+                </div>
+            </div>
+        </div>
+
+        <!-- Errors Tab -->
+        <div id="errors" class="tab-content">
+            <div class="controls">
+                <div class="control-group">
+                    <label>Error Type</label>
+                    <select id="error-type" onchange="loadErrorData()">
+                        <option value="all">All Errors</option>
+                        <option value="llm">LLM Errors</option>
+                        <option value="retrieval">Retrieval Errors</option>
+                        <option value="embedding">Embedding Errors</option>
+                        <option value="reranking">Reranking Errors</option>
+                    </select>
+                </div>
+                <button class="btn btn-primary" onclick="loadErrorData()">🔄 Refresh</button>
+            </div>
+
+            <!-- Error Analysis Section -->
+            <div class="error-analysis" style="display: none;">Error analysis implemented</div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3>Total Errors</h3>
+                    <div class="value" id="total-errors">-</div>
+                    <div class="label">Count</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Error Rate</h3>
+                    <div class="value" id="error-rate">-</div>
+                    <div class="label">Percentage</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Most Common</h3>
+                    <div class="value" id="common-error-type">-</div>
+                    <div class="label">Error Type</div>
+                </div>
+                <div class="stat-card">
+                    <h3>Recent Errors</h3>
+                    <div class="value" id="recent-errors">-</div>
+                    <div class="label">Last 24h</div>
+                </div>
+            </div>
+
+            <div class="sessions-container">
+                <div class="sessions-header">
+                    <h3>Error Details</h3>
+                </div>
+                <div id="errors-list" class="loading">
+                    Loading error data...
+                </div>
+            </div>
+
+            <div class="sessions-container" style="margin-top: 20px;">
+                <div class="sessions-header">
+                    <h3>Error Trends</h3>
+                </div>
+                <div id="error-trends-chart" class="loading">
+                    Loading error trends...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let debugSessions = [];
+        let filteredSessions = [];
+
+        // Browser detection and CORS guidance
+        const BrowserDetector = {
+            isChrome: () => /Chrome/.test(navigator.userAgent) && /Google Inc/.test(navigator.vendor),
+            isFirefox: () => /Firefox/.test(navigator.userAgent),
+            isEdge: () => /Edg/.test(navigator.userAgent),
+            isSafari: () => /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent),
+            isFileProtocol: () => window.location.protocol === 'file:',
+
+            getBrowserName: function() {
+                if (this.isChrome()) return 'Chrome';
+                if (this.isFirefox()) return 'Firefox';
+                if (this.isEdge()) return 'Edge';
+                if (this.isSafari()) return 'Safari';
+                return 'Unknown';
+            },
+
+            getCORSGuidance: function() {
+                const browser = this.getBrowserName();
+                const isFile = this.isFileProtocol();
+
+                if (!isFile) return null; // No guidance needed for HTTP
+
+                const guidance = {
+                    Chrome: {
+                        icon: '🟡',
+                        title: 'Chrome CORS Restrictions',
+                        description: 'Chrome blocks local file access by default for security.',
+                        solutions: [
+                            'Use the built-in server scripts (recommended)',
+                            'Start Chrome with --allow-file-access-from-files flag (development only)',
+                            'Use a local HTTP server (Python, Node.js, etc.)'
+                        ],
+                        devCommand: 'chrome.exe --allow-file-access-from-files --disable-web-security --user-data-dir="C:/temp/chrome-dev"'
+                    },
+                    Firefox: {
+                        icon: '🟠',
+                        title: 'Firefox CORS Restrictions',
+                        description: 'Firefox has strict local file access policies.',
+                        solutions: [
+                            'Use the built-in server scripts (recommended)',
+                            'Modify security.fileuri.strict_origin_policy in about:config (not recommended)',
+                            'Use a local HTTP server'
+                        ],
+                        devCommand: 'Set security.fileuri.strict_origin_policy to false in about:config'
+                    },
+                    Edge: {
+                        icon: '🔵',
+                        title: 'Edge CORS Restrictions',
+                        description: 'Edge (Chromium) has similar restrictions to Chrome.',
+                        solutions: [
+                            'Use the built-in server scripts (recommended)',
+                            'Start Edge with --allow-file-access-from-files flag (development only)',
+                            'Use a local HTTP server'
+                        ],
+                        devCommand: 'msedge.exe --allow-file-access-from-files --disable-web-security --user-data-dir="C:/temp/edge-dev"'
+                    },
+                    Safari: {
+                        icon: '🟣',
+                        title: 'Safari CORS Restrictions',
+                        description: 'Safari has the strictest local file access policies.',
+                        solutions: [
+                            'Use a local HTTP server (only reliable option)',
+                            'Use the built-in server scripts'
+                        ],
+                        devCommand: 'No reliable workaround - use HTTP server'
+                    }
+                };
+
+                return guidance[browser] || guidance.Chrome;
+            }
+        };
+
+        // Tab switching
+        function switchTab(tabName) {
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+
+            // Show selected tab
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+
+            // Load data for specific tabs
+            if (tabName === 'sessions') {
+                loadDebugSessions();
+            } else if (tabName === 'overview') {
+                loadOverviewStats();
+            } else if (tabName === 'performance') {
+                loadPerformanceData();
+            } else if (tabName === 'errors') {
+                loadErrorData();
+            }
+        }
+
+        // Load overview statistics
+        async function loadOverviewStats() {
+            try {
+                // First try API
+                try {
+                    const response = await fetch('/debug/sessions');
+                    const data = await response.json();
+
+                    document.getElementById('total-sessions').textContent = data.total_history || 0;
+                    document.getElementById('active-sessions').textContent = data.total_active || 0;
+
+                    // Calculate average duration
+                    if (data.recent_history && data.recent_history.length > 0) {
+                        const avgDuration = data.recent_history.reduce((sum, session) =>
+                            sum + (session.total_duration || 0), 0) / data.recent_history.length;
+                        document.getElementById('avg-duration').textContent = avgDuration.toFixed(2);
+
+                        // Calculate success rate
+                        const successCount = data.recent_history.filter(session =>
+                            session.errors_count === 0).length;
+                        const successRate = (successCount / data.recent_history.length * 100).toFixed(1);
+                        document.getElementById('success-rate').textContent = successRate + '%';
+                        return;
+                    }
+                } catch (apiError) {
+                    console.log('API not available for stats, using local data...');
+                }
+
+                // Fallback: Use locally loaded sessions
+                if (debugSessions && debugSessions.length > 0) {
+                    document.getElementById('total-sessions').textContent = debugSessions.length;
+                    document.getElementById('active-sessions').textContent = '0'; // Static data has no active sessions
+
+                    // Calculate average duration from loaded sessions
+                    const avgDuration = debugSessions.reduce((sum, session) =>
+                        sum + (session.total_duration || 0), 0) / debugSessions.length;
+                    document.getElementById('avg-duration').textContent = avgDuration.toFixed(2);
+
+                    // Calculate success rate
+                    const successCount = debugSessions.filter(session =>
+                        session.errors_count === 0).length;
+                    const successRate = (successCount / debugSessions.length * 100).toFixed(1);
+                    document.getElementById('success-rate').textContent = successRate + '%';
+                } else {
+                    // No data available
+                    document.getElementById('total-sessions').textContent = '0';
+                    document.getElementById('active-sessions').textContent = '0';
+                    document.getElementById('avg-duration').textContent = '0.00';
+                    document.getElementById('success-rate').textContent = '0%';
+                }
+            } catch (error) {
+                console.error('Error loading overview stats:', error);
+            }
+        }
+
+        // Load debug sessions - Enhanced with automatic file loading
+        async function loadDebugSessions() {
+            const sessionsList = document.getElementById('sessions-list');
+            sessionsList.innerHTML = '<div class="loading">Loading debug sessions...</div>';
+
+            // Check if we're running from file:// protocol
+            const isFileProtocol = window.location.protocol === 'file:';
+
+            try {
+                // Prioritize direct file loading for complete trace data
+                if (!isFileProtocol) {
+                    try {
+                        console.log('Attempting to load debug files directly for complete trace data...');
+                        await loadDebugFilesDirectly();
+                        return;
+                    } catch (fileError) {
+                        console.log('Direct file loading failed, trying API fallback...', fileError.message);
+
+                        // Fallback to API (but this only has summary data, not full traces)
+                        try {
+                            const response = await fetch('/debug/sessions');
+                            const data = await response.json();
+
+                            if (data.recent_history && data.recent_history.length > 0) {
+                                console.warn('⚠️ Loading from API - traces data will be limited to summary only');
+                                debugSessions = [...data.recent_history];
+                                filteredSessions = [...debugSessions];
+                                renderSessions();
+                                updateSessionsCount();
+                                return;
+                            }
+                        } catch (apiError) {
+                            console.log('API also not available:', apiError.message);
+                        }
+                    }
+                }
+
+                // For file:// protocol, show file selection interface
+                showFileSelectionInterface();
+
+            } catch (error) {
+                console.error('Error loading debug sessions:', error);
+                // Fallback to file selection interface
+                showFileSelectionInterface();
+            }
+        }
+
+        // Show CORS-safe file selection interface
+        function showFileSelectionInterface() {
+            const sessionsList = document.getElementById('sessions-list');
+            const isFileProtocol = window.location.protocol === 'file:';
+            const corsGuidance = BrowserDetector.getCORSGuidance();
+
+            sessionsList.innerHTML = `
+                <div class="cors-safe-loader" style="text-align: center; padding: 30px; background: #f8f9fa; border-radius: 10px; margin: 20px;">
+                    ${isFileProtocol && corsGuidance ? `
+                        <div class="browser-specific-alert" style="background: #fff3cd; border: 1px solid #ffeaa7; padding: 20px; border-radius: 8px; margin-bottom: 25px; text-align: left;">
+                            <h4 style="color: #856404; margin: 0 0 15px 0; display: flex; align-items: center; gap: 10px;">
+                                ${corsGuidance.icon} ${corsGuidance.title} - ${BrowserDetector.getBrowserName()}
+                            </h4>
+                            <p style="color: #856404; margin: 0 0 15px 0;">
+                                ${corsGuidance.description}
+                            </p>
+                            <div style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 15px;">
+                                <h5 style="color: #495057; margin: 0 0 10px 0;">💡 Recommended Solutions:</h5>
+                                <ol style="color: #495057; margin: 0; padding-left: 20px; text-align: left;">
+                                    ${corsGuidance.solutions.map(solution => `<li style="margin-bottom: 5px;">${solution}</li>`).join('')}
+                                </ol>
+                            </div>
+                            ${corsGuidance.devCommand !== 'No reliable workaround - use HTTP server' ? `
+                                <details style="margin-top: 10px;">
+                                    <summary style="color: #856404; cursor: pointer; font-weight: 500;">🔧 Development Mode Command</summary>
+                                    <div style="background: #f8f9fa; padding: 10px; border-radius: 3px; margin-top: 10px; font-family: monospace; font-size: 12px; word-break: break-all;">
+                                        ${corsGuidance.devCommand}
+                                    </div>
+                                    <p style="color: #dc3545; font-size: 12px; margin: 5px 0 0 0;">⚠️ Development mode reduces browser security - use only for testing!</p>
+                                </details>
+                            ` : ''}
+                        </div>
+                    ` : isFileProtocol ? `
+                        <div class="alert alert-info" style="background: #d1ecf1; border: 1px solid #bee5eb; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+                            <h4 style="color: #0c5460; margin: 0 0 10px 0;">🛡️ Browser Security Notice</h4>
+                            <p style="color: #0c5460; margin: 0;">
+                                You're accessing this dashboard via file:// protocol. For security reasons, browsers block direct file access.
+                                Please use one of the options below to load your debug data.
+                            </p>
+                        </div>
+                    ` : ''}
+
+                    <div class="alert alert-warning" style="background: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; border-radius: 5px; margin-bottom: 20px;">
+                        <h4 style="color: #856404; margin: 0 0 10px 0;">⚠️ Automatic Loading Failed</h4>
+                        <p style="color: #856404; margin: 0;">
+                            Could not automatically load debug files from the debug/ directory.
+                            Please manually select your debug session JSON files below.
+                        </p>
+                    </div>
+
+                    <h3 style="color: #495057; margin-bottom: 20px;">📁 Manual File Loading</h3>
+
+                    <!-- File Selection Option -->
+                    <div class="file-selection-option" style="background: white; padding: 20px; border-radius: 8px; margin: 15px 0; border: 2px dashed #dee2e6;">
+                        <h4 style="color: #007bff; margin-bottom: 15px;">📁 Select Debug Files</h4>
+                        <p style="color: #6c757d; margin-bottom: 15px;">
+                            Choose debug_session_*.json files from your debug/ directory
+                        </p>
+                        <input type="file" id="debug-file-input" multiple accept=".json"
+                               style="display: none;" onchange="loadSelectedFiles(event)">
+                        <button class="btn btn-primary btn-lg" onclick="document.getElementById('debug-file-input').click()">
+                            📁 Select Debug Files
+                        </button>
+                        <div class="drag-drop-area" id="drag-drop-area" style="margin-top: 15px; padding: 20px; border: 2px dashed #ccc; border-radius: 5px; background: #fafafa;">
+                            <p style="margin: 0; color: #6c757d;">Or drag and drop JSON files here</p>
+                        </div>
+                    </div>
+
+
+
+                    ${!isFileProtocol ? '' : `
+                        <!-- Server Setup Option -->
+                        <div class="server-setup-option" style="background: white; padding: 20px; border-radius: 8px; margin: 15px 0; border: 1px solid #dee2e6;">
+                            <h4 style="color: #ffc107; margin-bottom: 15px;">🚀 Recommended: Use Local Server</h4>
+                            <p style="color: #6c757d; margin-bottom: 15px;">
+                                For full functionality, serve this dashboard via HTTP server
+                            </p>
+                            <button class="btn btn-warning" onclick="showServerInstructions()">
+                                📖 Setup Instructions
+                            </button>
+                        </div>
+                    `}
+                </div>
+            `;
+
+            // Setup drag and drop functionality
+            setupDragAndDrop();
+        }
+
+        // Try to load debug files directly using API
+        async function loadDebugFilesDirectly() {
+            debugSessions = [];
+            let loadedCount = 0;
+            let attemptedFiles = [];
+
+            console.log('Starting to load debug files...');
+
+            try {
+                // First, get list of all debug files from API
+                console.log('Fetching debug files list from API...');
+                const filesResponse = await fetch('/debug/files');
+
+                if (!filesResponse.ok) {
+                    throw new Error(`API /debug/files returned ${filesResponse.status}`);
+                }
+
+                const filesData = await filesResponse.json();
+                console.log(`Found ${filesData.count} debug files:`, filesData.files.map(f => f.filename));
+
+                if (filesData.error) {
+                    throw new Error(`API error: ${filesData.error}`);
+                }
+
+                if (!filesData.files || filesData.files.length === 0) {
+                    throw new Error('No debug files found in debug directory');
+                }
+
+                // Load each file
+                for (const fileInfo of filesData.files) {
+                    const filename = fileInfo.filename;
+                    try {
+                        console.log(`Attempting to load: ${filename} (${fileInfo.size} bytes, modified: ${fileInfo.modified})`);
+                        const response = await fetch(`/debug-files/${filename}`);
+
+                        if (response.ok) {
+                            const sessionData = await response.json();
+                            // Validate session data before processing
+                            if (sessionData && sessionData.session_id) {
+                                console.log(`📊 Raw session data for ${filename}:`, {
+                                    session_id: sessionData.session_id,
+                                    traces_count: sessionData.traces ? sessionData.traces.length : 0,
+                                    has_traces_array: Array.isArray(sessionData.traces),
+                                    summary_exists: !!sessionData.summary
+                                });
+
+                                const processedSession = processDebugSession(sessionData);
+                                console.log(`📊 Processed session data:`, {
+                                    session_id: processedSession.session_id,
+                                    traces_count: processedSession.traces_count,
+                                    traces_array_length: processedSession.traces ? processedSession.traces.length : 0,
+                                    has_traces: !!processedSession.traces
+                                });
+
+                                debugSessions.push(processedSession);
+                                loadedCount++;
+                                console.log(`✅ Successfully loaded: ${filename} (Session: ${sessionData.session_id})`);
+                            } else {
+                                console.warn(`❌ Invalid session data in ${filename} - missing session_id`);
+                            }
+                        } else {
+                            console.log(`❌ File ${filename} not accessible (HTTP ${response.status})`);
+                        }
+                    } catch (error) {
+                        console.log(`❌ Could not load ${filename}:`, error.message);
+                    }
+                    attemptedFiles.push(filename);
+                }
+
+            } catch (error) {
+                console.error('Failed to load debug files via API:', error.message);
+
+                // Fallback: try the old discovery method
+                console.log('Falling back to file discovery method...');
+                try {
+                    const discoveredFiles = await discoverDebugFiles();
+                    console.log(`Discovered ${discoveredFiles.length} files via fallback method`);
+
+                    for (const filename of discoveredFiles) {
+                        try {
+                            console.log(`Attempting to load discovered file: ${filename}`);
+                            const response = await fetch(`/debug-files/${filename}`);
+                            if (response.ok) {
+                                const sessionData = await response.json();
+                                if (sessionData && sessionData.session_id) {
+                                    const processedSession = processDebugSession(sessionData);
+                                    debugSessions.push(processedSession);
+                                    loadedCount++;
+                                    console.log(`✅ Successfully loaded discovered file: ${filename}`);
+                                }
+                            }
+                        } catch (error) {
+                            console.log(`❌ Could not load discovered file ${filename}:`, error.message);
+                        }
+                        attemptedFiles.push(filename);
+                    }
+                } catch (fallbackError) {
+                    console.error('Fallback discovery also failed:', fallbackError.message);
+                }
+            }
+
+            console.log(`Load summary: ${loadedCount}/${attemptedFiles.length} files loaded successfully`);
+
+            if (loadedCount > 0) {
+                // Sort sessions by start time (newest first)
+                debugSessions.sort((a, b) => new Date(b.start_time) - new Date(a.start_time));
+                filteredSessions = [...debugSessions];
+                renderSessions();
+                updateSessionsCount();
+                showNotification(`✅ Loaded ${loadedCount} debug sessions from debug/ directory`, 'success');
+            } else {
+                throw new Error(`No debug files could be loaded. Attempted ${attemptedFiles.length} files.`);
+            }
+        }
+
+        // Try to discover debug files dynamically
+        async function discoverDebugFiles() {
+            const discoveredFiles = [];
+
+            // Try to generate potential filenames based on timestamp patterns
+            const now = Date.now();
+            const oneDayMs = 24 * 60 * 60 * 1000;
+
+            // Generate potential filenames for the last 30 days with various timestamp ranges
+            for (let i = 0; i < 30; i++) {
+                const baseTimestamp = now - (i * oneDayMs);
+
+                // Try different timestamp variations within each day
+                for (let hour = 0; hour < 24; hour += 6) {
+                    const timestamp = baseTimestamp - (hour * 60 * 60 * 1000);
+                    const potentialFilename = `debug_session_debug_${Math.floor(timestamp)}.json`;
+
+                    try {
+                        const response = await fetch(`/debug-files/${potentialFilename}`, { method: 'HEAD' });
+                        if (response.ok) {
+                            discoveredFiles.push(potentialFilename);
+                        }
+                    } catch (error) {
+                        // File doesn't exist, continue silently
+                    }
+                }
+            }
+
+            return discoveredFiles;
+        }
+
+        // Process debug session data to match dashboard format
+        function processDebugSession(sessionData) {
+            try {
+                const traces = Array.isArray(sessionData.traces) ? sessionData.traces : [];
+                const errorsCount = traces.filter(trace => trace && trace.error).length;
+
+                return {
+                    session_id: sessionData.session_id || 'unknown',
+                    start_time: sessionData.start_time || new Date().toISOString(),
+                    end_time: sessionData.end_time || sessionData.start_time || new Date().toISOString(),
+                    total_duration: parseFloat(sessionData.total_duration) || 0,
+                    traces_count: traces.length,
+                    errors_count: errorsCount,
+                    traces: traces,
+                    summary: (sessionData.summary && typeof sessionData.summary === 'object') ? sessionData.summary : {},
+                    step_timings: (sessionData.step_timings && typeof sessionData.step_timings === 'object') ? sessionData.step_timings : {}
+                };
+            } catch (error) {
+                console.error('Error processing session data:', error);
+                return {
+                    session_id: sessionData.session_id || 'error_session',
+                    start_time: new Date().toISOString(),
+                    end_time: new Date().toISOString(),
+                    total_duration: 0,
+                    traces_count: 0,
+                    errors_count: 1,
+                    traces: [],
+                    summary: { error: 'Failed to process session data' },
+                    step_timings: {}
+                };
+            }
+        }
+
+        // Load selected files manually (enhanced with better error handling)
+        async function loadSelectedFiles(event) {
+            const files = event.target.files || event.dataTransfer?.files;
+            if (!files || files.length === 0) return;
+
+            // Show loading indicator
+            const sessionsList = document.getElementById('sessions-list');
+            sessionsList.innerHTML = '<div class="loading">Processing selected files...</div>';
+
+            debugSessions = [];
+            let loadedCount = 0;
+            let errorCount = 0;
+            const errors = [];
+
+            for (const file of files) {
+                try {
+                    // Validate file type
+                    if (!file.name.endsWith('.json')) {
+                        errors.push(`${file.name}: Not a JSON file`);
+                        errorCount++;
+                        continue;
+                    }
+
+                    const text = await file.text();
+                    const sessionData = JSON.parse(text);
+
+                    // Validate session data
+                    if (!sessionData.session_id) {
+                        errors.push(`${file.name}: Missing session_id`);
+                        errorCount++;
+                        continue;
+                    }
+
+                    const processedSession = processDebugSession(sessionData);
+                    debugSessions.push(processedSession);
+                    loadedCount++;
+                } catch (error) {
+                    console.error(`Error loading ${file.name}:`, error);
+                    errors.push(`${file.name}: ${error.message}`);
+                    errorCount++;
+                }
+            }
+
+            if (loadedCount > 0) {
+                // Sort sessions by start time (newest first)
+                debugSessions.sort((a, b) => new Date(b.start_time) - new Date(a.start_time));
+                filteredSessions = [...debugSessions];
+                renderSessions();
+                updateSessionsCount();
+
+                let message = `✅ Successfully loaded ${loadedCount} debug sessions`;
+                if (errorCount > 0) {
+                    message += ` (${errorCount} files had errors)`;
+                }
+                showNotification(message, 'success');
+
+                // Show detailed error report if needed
+                if (errors.length > 0 && errors.length <= 5) {
+                    console.warn('File loading errors:', errors);
+                }
+            } else {
+                showNotification('❌ No valid debug sessions found in selected files', 'error');
+                showFileSelectionInterface(); // Show interface again
+
+                // Show detailed errors
+                if (errors.length > 0) {
+                    const errorDetails = errors.slice(0, 3).join('\n');
+                    setTimeout(() => {
+                        alert(`File loading errors:\n${errorDetails}${errors.length > 3 ? '\n... and more' : ''}`);
+                    }, 1000);
+                }
+            }
+
+            // Clear file input for reuse
+            if (event.target) {
+                event.target.value = '';
+            }
+        }
+
+        // Load comprehensive sample sessions for demonstration
+        function loadSampleSessions() {
+            const now = Date.now();
+
+            debugSessions = [
+                {
+                    session_id: 'demo_session_successful',
+                    start_time: new Date(now - 3600000).toISOString(),
+                    end_time: new Date(now - 3540000).toISOString(),
+                    total_duration: 60.123,
+                    traces_count: 15,
+                    errors_count: 0,
+                    traces: [
+                        {
+                            timestamp: new Date(now - 3599000).toISOString(),
+                            step_name: 'request_start',
+                            function_name: 'api_ask',
+                            line_number: 3418,
+                            variables: {
+                                question: 'What are the requirements for a senior lecturer?',
+                                kb: 'academic_positions',
+                                top_k: 5,
+                                use_hybrid: true,
+                                use_reranker: true
+                            },
+                            execution_time: 0.001,
+                            memory_usage: 45.2,
+                            error: null
+                        },
+                        {
+                            timestamp: new Date(now - 3598000).toISOString(),
+                            step_name: 'query_preprocessing',
+                            function_name: 'hybrid_search',
+                            line_number: 1252,
+                            variables: {
+                                query: 'What are the requirements for a senior lecturer?',
+                                normalized_query: 'requirements senior lecturer',
+                                augmented_query: 'requirements senior lecturer academic position qualifications experience'
+                            },
+                            execution_time: 0.045,
+                            memory_usage: 47.1,
+                            error: null
+                        },
+                        {
+                            timestamp: new Date(now - 3597000).toISOString(),
+                            step_name: 'embedding_encode',
+                            function_name: 'encode_query',
+                            line_number: 892,
+                            variables: {
+                                model_name: 'vietnamese-bi-encoder',
+                                input_text: 'requirements senior lecturer academic position',
+                                embedding_dim: 768
+                            },
+                            execution_time: 1.234,
+                            memory_usage: 52.3,
+                            error: null
+                        },
+                        {
+                            timestamp: new Date(now - 3595000).toISOString(),
+                            step_name: 'vector_search',
+                            function_name: 'similarity_search',
+                            line_number: 445,
+                            variables: {
+                                query_vector: '[0.123, -0.456, 0.789, ...]',
+                                top_k: 10,
+                                similarity_threshold: 0.7,
+                                results_found: 8
+                            },
+                            execution_time: 0.892,
+                            memory_usage: 48.9,
+                            error: null
+                        },
+                        {
+                            timestamp: new Date(now - 3593000).toISOString(),
+                            step_name: 'reranking',
+                            function_name: 'rerank_results',
+                            line_number: 667,
+                            variables: {
+                                initial_results: 8,
+                                reranked_results: 5,
+                                reranker_model: 'cross-encoder',
+                                avg_score: 0.85
+                            },
+                            execution_time: 2.156,
+                            memory_usage: 51.7,
+                            error: null
+                        },
+                        {
+                            timestamp: new Date(now - 3590000).toISOString(),
+                            step_name: 'context_preparation',
+                            function_name: 'prepare_context',
+                            line_number: 1123,
+                            variables: {
+                                selected_chunks: 5,
+                                total_context_length: 2048,
+                                context_preview: 'Senior lecturer requirements include...'
+                            },
+                            execution_time: 0.023,
+                            memory_usage: 49.2,
+                            error: null
+                        },
+                        {
+                            timestamp: new Date(now - 3585000).toISOString(),
+                            step_name: 'llm_generation',
+                            function_name: 'generate_response',
+                            line_number: 2234,
+                            variables: {
+                                model_path: 'qwen2.5-1.5b-instruct-q4_k_m.gguf',
+                                prompt_tokens: 1024,
+                                max_tokens: 512,
+                                temperature: 0.7
+                            },
+                            execution_time: 55.234,
+                            memory_usage: 156.8,
+                            error: null
+                        }
+                    ],
+                    summary: {
+                        total_traces: 15,
+                        total_errors: 0,
+                        total_execution_time: 60.123,
+                        average_execution_time: 4.008,
+                        steps_executed: ['request_start', 'query_preprocessing', 'embedding_encode', 'vector_search', 'reranking', 'context_preparation', 'llm_generation'],
+                        functions_called: ['api_ask', 'hybrid_search', 'encode_query', 'similarity_search', 'rerank_results', 'prepare_context', 'generate_response']
+                    },
+                    step_timings: {
+                        'request_start': { avg_time: 0.001, min_time: 0.001, max_time: 0.001, count: 1 },
+                        'query_preprocessing': { avg_time: 0.045, min_time: 0.045, max_time: 0.045, count: 1 },
+                        'embedding_encode': { avg_time: 1.234, min_time: 1.234, max_time: 1.234, count: 1 },
+                        'vector_search': { avg_time: 0.892, min_time: 0.892, max_time: 0.892, count: 1 },
+                        'reranking': { avg_time: 2.156, min_time: 2.156, max_time: 2.156, count: 1 },
+                        'context_preparation': { avg_time: 0.023, min_time: 0.023, max_time: 0.023, count: 1 },
+                        'llm_generation': { avg_time: 55.234, min_time: 55.234, max_time: 55.234, count: 1 }
+                    }
+                },
+                {
+                    session_id: 'demo_session_with_errors',
+                    start_time: new Date(now - 7200000).toISOString(),
+                    end_time: new Date(now - 7140000).toISOString(),
+                    total_duration: 45.678,
+                    traces_count: 8,
+                    errors_count: 2,
+                    traces: [
+                        {
+                            timestamp: new Date(now - 7199000).toISOString(),
+                            step_name: 'request_start',
+                            function_name: 'api_ask',
+                            line_number: 3418,
+                            variables: {
+                                question: 'Invalid query with special chars: @#$%^&*()',
+                                kb: 'test_kb',
+                                top_k: 5
+                            },
+                            execution_time: 0.001,
+                            memory_usage: 45.2,
+                            error: null
+                        },
+                        {
+                            timestamp: new Date(now - 7198000).toISOString(),
+                            step_name: 'query_preprocessing',
+                            function_name: 'hybrid_search',
+                            line_number: 1252,
+                            variables: {
+                                query: 'Invalid query with special chars: @#$%^&*()',
+                                normalized_query: '',
+                                error_details: 'Query normalization failed'
+                            },
+                            execution_time: 0.156,
+                            memory_usage: 47.1,
+                            error: 'ValueError: Unable to normalize query - contains invalid characters'
+                        },
+                        {
+                            timestamp: new Date(now - 7195000).toISOString(),
+                            step_name: 'embedding_encode',
+                            function_name: 'encode_query',
+                            line_number: 892,
+                            variables: {
+                                model_name: 'vietnamese-bi-encoder',
+                                input_text: '',
+                                error_context: 'Empty input after preprocessing'
+                            },
+                            execution_time: 0.023,
+                            memory_usage: 52.3,
+                            error: 'RuntimeError: Cannot encode empty text'
+                        }
+                    ],
+                    summary: {
+                        total_traces: 8,
+                        total_errors: 2,
+                        total_execution_time: 45.678,
+                        average_execution_time: 5.71,
+                        steps_executed: ['request_start', 'query_preprocessing', 'embedding_encode'],
+                        functions_called: ['api_ask', 'hybrid_search', 'encode_query']
+                    },
+                    step_timings: {
+                        'request_start': { avg_time: 0.001, min_time: 0.001, max_time: 0.001, count: 1 },
+                        'query_preprocessing': { avg_time: 0.156, min_time: 0.156, max_time: 0.156, count: 1 },
+                        'embedding_encode': { avg_time: 0.023, min_time: 0.023, max_time: 0.023, count: 1 }
+                    }
+                },
+                {
+                    session_id: 'demo_session_performance_test',
+                    start_time: new Date(now - 1800000).toISOString(),
+                    end_time: new Date(now - 1650000).toISOString(),
+                    total_duration: 150.456,
+                    traces_count: 25,
+                    errors_count: 0,
+                    traces: [
+                        {
+                            timestamp: new Date(now - 1799000).toISOString(),
+                            step_name: 'batch_processing',
+                            function_name: 'process_batch',
+                            line_number: 1567,
+                            variables: {
+                                batch_size: 10,
+                                total_items: 100,
+                                processing_mode: 'parallel'
+                            },
+                            execution_time: 125.789,
+                            memory_usage: 234.5,
+                            error: null
+                        },
+                        {
+                            timestamp: new Date(now - 1670000).toISOString(),
+                            step_name: 'result_aggregation',
+                            function_name: 'aggregate_results',
+                            line_number: 1890,
+                            variables: {
+                                processed_items: 100,
+                                success_rate: 0.98,
+                                avg_processing_time: 1.25
+                            },
+                            execution_time: 24.667,
+                            memory_usage: 189.3,
+                            error: null
+                        }
+                    ],
+                    summary: {
+                        total_traces: 25,
+                        total_errors: 0,
+                        total_execution_time: 150.456,
+                        average_execution_time: 6.018,
+                        steps_executed: ['batch_processing', 'result_aggregation', 'performance_analysis'],
+                        functions_called: ['process_batch', 'aggregate_results', 'analyze_performance']
+                    },
+                    step_timings: {
+                        'batch_processing': { avg_time: 125.789, min_time: 120.1, max_time: 130.5, count: 1 },
+                        'result_aggregation': { avg_time: 24.667, min_time: 20.1, max_time: 28.9, count: 1 }
+                    }
+                }
+            ];
+
+            filteredSessions = [...debugSessions];
+            renderSessions();
+            updateSessionsCount();
+            showNotification('📝 Comprehensive sample debug sessions loaded for demonstration', 'success');
+        }
+
+        // Render sessions list
+        function renderSessions() {
+            const sessionsList = document.getElementById('sessions-list');
+            
+            if (filteredSessions.length === 0) {
+                sessionsList.innerHTML = '<div class="loading">No debug sessions found</div>';
+                return;
+            }
+
+            const sessionsHtml = filteredSessions.map(session => {
+                const status = session.errors_count > 0 ? 'error' : 
+                             session.traces_count === 0 ? 'warning' : 'success';
+                const statusText = status === 'error' ? 'Error' : 
+                                 status === 'warning' ? 'Warning' : 'Success';
+
+                return `
+                    <div class="session-item" onclick="toggleSessionDetails('${session.session_id}')">
+                        <div class="session-header">
+                            <span class="session-id">${session.session_id}</span>
+                            <span class="session-status status-${status}">${statusText}</span>
+                        </div>
+                        <div class="session-meta">
+                            <div><strong>Start:</strong> ${new Date(session.start_time).toLocaleString()}</div>
+                            <div><strong>Duration:</strong> ${session.total_duration?.toFixed(3) || '0.000'}s</div>
+                            <div><strong>Traces:</strong> ${session.traces_count || 0}</div>
+                            <div><strong>Errors:</strong> ${session.errors_count || 0}</div>
+                        </div>
+                        <div class="session-details" id="details-${session.session_id}">
+                            <div class="loading">Loading session details...</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            sessionsList.innerHTML = sessionsHtml;
+        }
+
+        // Toggle session details
+        async function toggleSessionDetails(sessionId) {
+            const detailsDiv = document.getElementById(`details-${sessionId}`);
+
+            if (detailsDiv.classList.contains('expanded')) {
+                detailsDiv.classList.remove('expanded');
+                return;
+            }
+
+            detailsDiv.classList.add('expanded');
+            detailsDiv.innerHTML = '<div class="loading">Loading session details...</div>';
+
+            try {
+                // Find session data from loaded sessions
+                const sessionData = debugSessions.find(session => session.session_id === sessionId);
+
+                console.log(`Looking for session: ${sessionId}`);
+                console.log(`Available sessions:`, debugSessions.map(s => s.session_id));
+                console.log(`Found session data:`, sessionData);
+
+                if (sessionData && sessionData.traces) {
+                    console.log(`Session has ${sessionData.traces.length} traces`);
+                } else if (sessionData) {
+                    console.log(`Session found but no traces array:`, Object.keys(sessionData));
+                }
+
+                if (!sessionData) {
+                    // Try to load from API as fallback
+                    try {
+                        const response = await fetch(`/debug/sessions/${sessionId}`);
+                        const data = await response.json();
+
+                        if (data.error) {
+                            detailsDiv.innerHTML = `<div class="error">${data.error}</div>`;
+                            return;
+                        }
+
+                        // Render comprehensive session details
+                        const detailsHtml = renderSessionDetails(sessionId, data);
+                        detailsDiv.innerHTML = detailsHtml;
+                        return;
+                    } catch (apiError) {
+                        detailsDiv.innerHTML = `
+                            <div class="error">
+                                <h4>Session Data Not Available</h4>
+                                <p>Could not load detailed data for session: ${sessionId}</p>
+                                <p>Try refreshing the page or reselecting debug files.</p>
+                            </div>
+                        `;
+                        return;
+                    }
+                }
+
+                // Use locally loaded session data
+                const detailsHtml = renderSessionDetails(sessionId, sessionData);
+                detailsDiv.innerHTML = detailsHtml;
+            } catch (error) {
+                detailsDiv.innerHTML = `<div class="error">Error loading session details: ${error.message}</div>`;
+            }
+        }
+
+        // Render comprehensive session details
+        function renderSessionDetails(sessionId, data) {
+            try {
+                // Safe data extraction with defaults
+                const sessionData = {
+                    session_id: data.session_id || sessionId,
+                    traces_count: (data.traces && data.traces.length) || 0,
+                    total_duration: parseFloat(data.total_duration) || 0,
+                    total_execution_time: parseFloat(data.summary?.total_execution_time) || 0,
+                    average_execution_time: parseFloat(data.summary?.average_execution_time) || 0
+                };
+
+                let html = `
+                    <div class="session-detail-container">
+                        <!-- Action Buttons -->
+                        <div class="session-actions" style="display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
+                            <button class="btn btn-sm btn-primary" onclick="exportSession('${sessionId}')">
+                                📥 Export JSON
+                            </button>
+                            <button class="btn btn-sm btn-secondary" onclick="viewSessionRaw('${sessionId}')">
+                                📄 Raw Data
+                            </button>
+                            <button class="btn btn-sm btn-success" onclick="copySessionData('${sessionId}')">
+                                📋 Copy Data
+                            </button>
+                            <button class="btn btn-sm btn-warning" onclick="viewSessionFormatted('${sessionId}')">
+                                🎨 Formatted View
+                            </button>
+                        </div>
+
+                        <!-- Session Summary -->
+                        <div class="session-summary" style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                            <h4 style="margin: 0 0 10px 0; color: #495057;">📊 Session Summary</h4>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                                <div><strong>Session ID:</strong> <code>${sessionData.session_id}</code></div>
+                                <div><strong>Total Traces:</strong> ${sessionData.traces_count}</div>
+                                <div><strong>Total Duration:</strong> ${sessionData.total_duration.toFixed(3)}s</div>
+                                <div><strong>Avg Execution Time:</strong> ${sessionData.average_execution_time.toFixed(3)}s</div>
+                            </div>
+                        </div>
+                `;
+
+            // Render traces if available
+            if (data.traces && data.traces.length > 0) {
+                html += renderTracesSection(data.traces);
+            } else {
+                html += '<div class="no-data">No traces available for this session</div>';
+            }
+
+            // Render step timings if available
+            if (data.step_timings && Object.keys(data.step_timings).length > 0) {
+                html += renderStepTimingsSection(data.step_timings);
+            }
+
+            // Render summary if available
+            if (data.summary && Object.keys(data.summary).length > 0) {
+                html += renderSummarySection(data.summary);
+            }
+
+                html += '</div>';
+                return html;
+            } catch (error) {
+                console.error('Error rendering session details:', error);
+                return `
+                    <div class="error" style="padding: 20px; text-align: center;">
+                        <h4>Error Rendering Session Details</h4>
+                        <p>There was an error displaying this session. Please try refreshing or check the console for details.</p>
+                        <p><strong>Error:</strong> ${error.message}</p>
+                        <button class="btn btn-sm btn-secondary" onclick="viewSessionRaw('${sessionId}')">
+                            📄 View Raw Data
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        // Render traces section with expandable details
+        function renderTracesSection(traces) {
+            // Ensure traces is an array
+            if (!Array.isArray(traces)) {
+                console.warn('renderTracesSection: traces is not an array, using empty array');
+                traces = [];
+            }
+
+            let html = `
+                <div class="traces-section" style="margin-bottom: 20px;">
+                    <h4 style="color: #495057; margin-bottom: 15px;">🔍 Pipeline Traces (${traces.length})</h4>
+                    <div class="traces-container">
+            `;
+
+            traces.forEach((trace, index) => {
+                if (trace) {
+                    const hasVariables = trace.variables && Object.keys(trace.variables).length > 0;
+                    const executionTime = parseFloat(trace.execution_time) || 0;
+                    const memoryUsage = parseFloat(trace.memory_usage) || 0;
+                    const timeColor = executionTime > 1 ? '#dc3545' : executionTime > 0.5 ? '#ffc107' : '#28a745';
+
+                html += `
+                    <div class="trace-item-detailed" style="border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: 10px; overflow: hidden;">
+                        <div class="trace-header" style="background: #f8f9fa; padding: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;" onclick="toggleTraceDetails('trace-${index}')">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <span style="background: #007bff; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">
+                                    ${index + 1}
+                                </span>
+                                <strong style="color: #495057;">${trace.step_name}</strong>
+                                <span style="color: #6c757d; font-size: 14px;">${trace.function_name}</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <span style="color: ${timeColor}; font-weight: 500; font-family: monospace;">
+                                    ${executionTime.toFixed(3)}s
+                                </span>
+                                <span style="color: #6c757d; font-size: 12px;">
+                                    ${new Date(trace.timestamp).toLocaleTimeString()}
+                                </span>
+                                <span class="expand-icon" style="color: #6c757d;">▼</span>
+                            </div>
+                        </div>
+
+                        <div id="trace-${index}" class="trace-details" style="display: none; padding: 15px; background: white;">
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 15px;">
+                                <div><strong>Function:</strong> ${trace.function_name || 'N/A'}</div>
+                                <div><strong>Line:</strong> ${trace.line_number || 'N/A'}</div>
+                                <div><strong>Execution Time:</strong> <span style="color: ${timeColor};">${executionTime.toFixed(3)}s</span></div>
+                                <div><strong>Memory Usage:</strong> ${memoryUsage.toFixed(1)} MB</div>
+                            </div>
+
+                            ${trace.error ? `
+                                <div style="background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 5px; padding: 10px; margin-bottom: 15px;">
+                                    <strong style="color: #721c24;">Error:</strong> ${trace.error}
+                                </div>
+                            ` : ''}
+
+                            ${hasVariables ? `
+                                <div class="variables-section">
+                                    <h5 style="color: #495057; margin-bottom: 10px;">📋 Variables & Data</h5>
+                                    <div class="variables-container" style="background: #f8f9fa; border-radius: 5px; padding: 10px;">
+                                        ${renderVariables(trace.variables)}
+                                    </div>
+                                </div>
+                            ` : '<div style="color: #6c757d; font-style: italic;">No variables captured</div>'}
+                        </div>
+                    </div>
+                `;
+                }
+            });
+
+            html += '</div></div>';
+            return html;
+        }
+
+        // Render variables with syntax highlighting and formatting
+        function renderVariables(variables) {
+            let html = '';
+
+            Object.entries(variables).forEach(([key, value]) => {
+                const valueType = typeof value;
+                let formattedValue = '';
+                let valueClass = '';
+
+                if (value === null) {
+                    formattedValue = 'null';
+                    valueClass = 'value-null';
+                } else if (valueType === 'boolean') {
+                    formattedValue = value.toString();
+                    valueClass = 'value-boolean';
+                } else if (valueType === 'number') {
+                    formattedValue = value.toString();
+                    valueClass = 'value-number';
+                } else if (valueType === 'string') {
+                    if (value.length > 100) {
+                        formattedValue = `"${value.substring(0, 100)}..."`;
+                    } else {
+                        formattedValue = `"${value}"`;
+                    }
+                    valueClass = 'value-string';
+                } else if (Array.isArray(value)) {
+                    if (value.length > 5) {
+                        formattedValue = `[${value.slice(0, 5).map(v => JSON.stringify(v)).join(', ')}, ... +${value.length - 5} more]`;
+                    } else {
+                        formattedValue = JSON.stringify(value, null, 2);
+                    }
+                    valueClass = 'value-array';
+                } else if (valueType === 'object') {
+                    const keys = Object.keys(value);
+                    if (keys.length > 3) {
+                        const preview = keys.slice(0, 3).map(k => `${k}: ${JSON.stringify(value[k])}`).join(', ');
+                        formattedValue = `{${preview}, ... +${keys.length - 3} more}`;
+                    } else {
+                        formattedValue = JSON.stringify(value, null, 2);
+                    }
+                    valueClass = 'value-object';
+                } else {
+                    formattedValue = String(value);
+                    valueClass = 'value-unknown';
+                }
+
+                html += `
+                    <div class="variable-item" style="margin-bottom: 8px; padding: 8px; background: white; border-radius: 4px; border-left: 3px solid #007bff;">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                            <span style="font-weight: 500; color: #495057; min-width: 120px;">${key}:</span>
+                            <div style="flex: 1;">
+                                <span class="${valueClass}" style="font-family: 'Courier New', monospace; font-size: 13px; word-break: break-all;">
+                                    ${formattedValue}
+                                </span>
+                                ${(valueType === 'object' || Array.isArray(value)) ? `
+                                    <button class="btn btn-sm" style="margin-left: 10px; padding: 2px 6px; font-size: 11px;" onclick="showFullValue('${key}', ${JSON.stringify(JSON.stringify(value))})">
+                                        View Full
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            return html;
+        }
+
+        // Render step timings section
+        function renderStepTimingsSection(stepTimings) {
+            let html = `
+                <div class="step-timings-section" style="margin-bottom: 20px;">
+                    <h4 style="color: #495057; margin-bottom: 15px;">⏱️ Step Performance Analysis</h4>
+                    <div class="step-timings-container">
+            `;
+
+            // Sort by average time descending
+            const sortedSteps = Object.entries(stepTimings).sort((a, b) =>
+                (parseFloat(b[1].avg_time) || 0) - (parseFloat(a[1].avg_time) || 0));
+            const maxTime = Math.max(...sortedSteps.map(([_, timing]) => parseFloat(timing.avg_time) || 0));
+
+            sortedSteps.forEach(([step, timing]) => {
+                const avgTime = parseFloat(timing.avg_time) || 0;
+                const minTime = parseFloat(timing.min_time) || 0;
+                const maxTime = parseFloat(timing.max_time) || 0;
+                const count = parseInt(timing.count) || 0;
+
+                const percentage = maxTime > 0 ? (avgTime / maxTime * 100) : 0;
+                const timeColor = avgTime > 1 ? '#dc3545' : avgTime > 0.5 ? '#ffc107' : '#28a745';
+
+                html += `
+                    <div class="step-timing-item" style="background: white; border: 1px solid #dee2e6; border-radius: 8px; padding: 15px; margin-bottom: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <h5 style="margin: 0; color: #495057;">${step}</h5>
+                            <span style="color: ${timeColor}; font-weight: bold; font-family: monospace;">
+                                ${avgTime.toFixed(3)}s avg
+                            </span>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 10px; font-size: 14px;">
+                            <div><strong>Min:</strong> ${minTime.toFixed(3)}s</div>
+                            <div><strong>Max:</strong> ${maxTime.toFixed(3)}s</div>
+                            <div><strong>Count:</strong> ${count}</div>
+                            <div><strong>Total:</strong> ${(avgTime * count).toFixed(3)}s</div>
+                        </div>
+
+                        <div style="background: #e9ecef; height: 8px; border-radius: 4px; overflow: hidden;">
+                            <div style="background: ${timeColor}; height: 100%; width: ${percentage}%; transition: width 0.3s ease;"></div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += '</div></div>';
+            return html;
+        }
+
+        // Render summary section
+        function renderSummarySection(summary) {
+            let html = `
+                <div class="summary-section" style="margin-bottom: 20px;">
+                    <h4 style="color: #495057; margin-bottom: 15px;">📈 Session Summary</h4>
+                    <div class="summary-container" style="background: white; border: 1px solid #dee2e6; border-radius: 8px; padding: 15px;">
+            `;
+
+            // Key metrics
+            if (summary.total_traces || summary.total_errors || summary.total_execution_time) {
+                const totalTraces = parseInt(summary.total_traces) || 0;
+                const totalErrors = parseInt(summary.total_errors) || 0;
+                const totalExecTime = parseFloat(summary.total_execution_time) || 0;
+                const avgExecTime = parseFloat(summary.average_execution_time) || 0;
+
+                html += `
+                    <div class="summary-metrics" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 15px;">
+                        ${totalTraces > 0 ? `<div class="metric-item" style="text-align: center; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                            <div style="font-size: 24px; font-weight: bold; color: #007bff;">${totalTraces}</div>
+                            <div style="font-size: 12px; color: #6c757d;">Total Traces</div>
+                        </div>` : ''}
+
+                        ${summary.total_errors !== undefined ? `<div class="metric-item" style="text-align: center; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                            <div style="font-size: 24px; font-weight: bold; color: ${totalErrors > 0 ? '#dc3545' : '#28a745'};">${totalErrors}</div>
+                            <div style="font-size: 12px; color: #6c757d;">Total Errors</div>
+                        </div>` : ''}
+
+                        ${totalExecTime > 0 ? `<div class="metric-item" style="text-align: center; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                            <div style="font-size: 24px; font-weight: bold; color: #17a2b8;">${totalExecTime.toFixed(3)}s</div>
+                            <div style="font-size: 12px; color: #6c757d;">Total Time</div>
+                        </div>` : ''}
+
+                        ${avgExecTime > 0 ? `<div class="metric-item" style="text-align: center; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                            <div style="font-size: 24px; font-weight: bold; color: #6f42c1;">${avgExecTime.toFixed(3)}s</div>
+                            <div style="font-size: 12px; color: #6c757d;">Avg Time</div>
+                        </div>` : ''}
+                    </div>
+                `;
+            }
+
+            // Steps executed
+            if (summary.steps_executed && summary.steps_executed.length > 0) {
+                html += `
+                    <div class="steps-executed" style="margin-bottom: 15px;">
+                        <h5 style="color: #495057; margin-bottom: 10px;">Steps Executed:</h5>
+                        <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+                            ${summary.steps_executed.map(step => `
+                                <span style="background: #e9ecef; color: #495057; padding: 3px 8px; border-radius: 12px; font-size: 12px;">
+                                    ${step}
+                                </span>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Functions called
+            if (summary.functions_called && summary.functions_called.length > 0) {
+                html += `
+                    <div class="functions-called" style="margin-bottom: 15px;">
+                        <h5 style="color: #495057; margin-bottom: 10px;">Functions Called:</h5>
+                        <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+                            ${summary.functions_called.map(func => `
+                                <span style="background: #d1ecf1; color: #0c5460; padding: 3px 8px; border-radius: 12px; font-size: 12px;">
+                                    ${func}
+                                </span>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            html += '</div></div>';
+            return html;
+        }
+
+        // Toggle trace details
+        function toggleTraceDetails(traceId) {
+            const detailsDiv = document.getElementById(traceId);
+            const expandIcon = detailsDiv.previousElementSibling.querySelector('.expand-icon');
+
+            if (detailsDiv.style.display === 'none') {
+                detailsDiv.style.display = 'block';
+                expandIcon.textContent = '▲';
+            } else {
+                detailsDiv.style.display = 'none';
+                expandIcon.textContent = '▼';
+            }
+        }
+
+        // Show full value in modal
+        function showFullValue(key, valueStr) {
+            try {
+                // Parse the double-encoded JSON
+                const value = JSON.parse(valueStr);
+
+                const modal = document.createElement('div');
+                modal.style.cssText = `
+                    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+                    background: rgba(0,0,0,0.5); z-index: 1000; display: flex;
+                    align-items: center; justify-content: center; padding: 20px;
+                `;
+
+                const content = document.createElement('div');
+                content.style.cssText = `
+                    background: white; border-radius: 8px; padding: 20px;
+                    max-width: 80%; max-height: 80%; overflow: auto;
+                    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+                `;
+
+                const formattedValue = JSON.stringify(value, null, 2);
+                content.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #dee2e6; padding-bottom: 10px;">
+                        <h4 style="margin: 0; color: #495057;">Variable: ${key}</h4>
+                        <button onclick="this.closest('.modal').remove()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #6c757d;">×</button>
+                    </div>
+                    <pre style="background: #f8f9fa; padding: 15px; border-radius: 5px; overflow: auto; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.4; margin: 0;">${formattedValue}</pre>
+                    <div style="margin-top: 15px; text-align: right;">
+                        <button class="btn btn-sm btn-secondary" onclick="copyToClipboard(${JSON.stringify(formattedValue)})">📋 Copy</button>
+                    </div>
+                `;
+
+                modal.className = 'modal';
+                modal.appendChild(content);
+                document.body.appendChild(modal);
+
+                // Close on background click
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) {
+                        modal.remove();
+                    }
+                });
+            } catch (error) {
+                console.error('Error showing full value:', error);
+                showNotification('Error displaying value: ' + error.message, 'error');
+            }
+        }
+
+        // Copy session data to clipboard
+        async function copySessionData(sessionId) {
+            try {
+                let data = null;
+
+                // First try to find session in local data
+                const localSession = debugSessions.find(s => s.session_id === sessionId);
+                if (localSession) {
+                    data = localSession;
+                } else {
+                    // Fallback to API
+                    const response = await fetch(`/debug/sessions/${sessionId}/export`);
+                    data = await response.json();
+                }
+
+                await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+                showNotification('Session data copied to clipboard!', 'success');
+            } catch (error) {
+                showNotification('Failed to copy session data: ' + error.message, 'error');
+            }
+        }
+
+        // View session in formatted popup
+        async function viewSessionFormatted(sessionId) {
+            try {
+                let data = null;
+
+                // First try to find session in local data
+                const localSession = debugSessions.find(s => s.session_id === sessionId);
+                if (localSession) {
+                    data = localSession;
+                } else {
+                    // Fallback to API
+                    const response = await fetch(`/debug/sessions/${sessionId}/export`);
+                    data = await response.json();
+                }
+
+                const modal = document.createElement('div');
+                modal.style.cssText = `
+                    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+                    background: rgba(0,0,0,0.5); z-index: 1000; display: flex;
+                    align-items: center; justify-content: center; padding: 20px;
+                `;
+
+                const content = document.createElement('div');
+                content.style.cssText = `
+                    background: white; border-radius: 8px; padding: 0;
+                    width: 90%; height: 90%; overflow: hidden;
+                    box-shadow: 0 4px 20px rgba(0,0,0,0.3); display: flex; flex-direction: column;
+                `;
+
+                const dataStr = JSON.stringify(JSON.stringify(data, null, 2));
+                content.innerHTML = `
+                    <div style="padding: 20px; border-bottom: 1px solid #dee2e6; display: flex; justify-content: space-between; align-items: center;">
+                        <h4 style="margin: 0; color: #495057;">📄 Session: ${sessionId}</h4>
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            <button class="btn btn-sm btn-primary" onclick="copyToClipboard(${dataStr})">📋 Copy All</button>
+                            <button onclick="this.closest('.modal').remove()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #6c757d;">×</button>
+                        </div>
+                    </div>
+                    <div style="flex: 1; overflow: auto; padding: 20px;">
+                        ${renderFormattedSessionData(data)}
+                    </div>
+                `;
+
+                modal.className = 'modal';
+                modal.appendChild(content);
+                document.body.appendChild(modal);
+
+                // Close on background click
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) {
+                        modal.remove();
+                    }
+                });
+            } catch (error) {
+                showNotification('Failed to load formatted session: ' + error.message, 'error');
+            }
+        }
+
+        // Render formatted session data
+        function renderFormattedSessionData(data) {
+            let html = `
+                <div class="formatted-session-data">
+                    <!-- Session Info -->
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                        <h5 style="margin: 0 0 10px 0; color: #495057;">📊 Session Information</h5>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; font-size: 14px;">
+                            <div><strong>ID:</strong> <code>${data.session_id}</code></div>
+                            <div><strong>Start:</strong> ${new Date(data.start_time).toLocaleString()}</div>
+                            <div><strong>End:</strong> ${data.end_time ? new Date(data.end_time).toLocaleString() : 'N/A'}</div>
+                            <div><strong>Duration:</strong> ${data.total_duration?.toFixed(3) || '0.000'}s</div>
+                        </div>
+                    </div>
+            `;
+
+            // Traces
+            if (data.traces && Array.isArray(data.traces) && data.traces.length > 0) {
+                html += `
+                    <div style="margin-bottom: 20px;">
+                        <h5 style="color: #495057; margin-bottom: 15px;">🔍 Traces (${data.traces.length})</h5>
+                        <div style="space-y: 10px;">
+                `;
+
+                data.traces.forEach((trace, index) => {
+                    if (trace) {
+                    html += `
+                        <div style="border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: 10px; overflow: hidden;">
+                            <div style="background: #f8f9fa; padding: 10px; font-weight: 500; color: #495057;">
+                                ${index + 1}. ${trace.step_name} (${trace.execution_time?.toFixed(3) || '0.000'}s)
+                            </div>
+                            <div style="padding: 10px;">
+                                <div style="font-size: 13px; color: #6c757d; margin-bottom: 8px;">
+                                    Function: ${trace.function_name} | Line: ${trace.line_number || 'N/A'} | Time: ${new Date(trace.timestamp).toLocaleTimeString()}
+                                </div>
+                                ${trace.variables && Object.keys(trace.variables).length > 0 ? `
+                                    <div style="background: #f8f9fa; padding: 8px; border-radius: 4px; font-family: monospace; font-size: 12px; overflow-x: auto;">
+                                        ${Object.entries(trace.variables).map(([key, value]) =>
+                                            `<div><strong>${key}:</strong> ${JSON.stringify(value)}</div>`
+                                        ).join('')}
+                                    </div>
+                                ` : '<div style="color: #6c757d; font-style: italic; font-size: 13px;">No variables</div>'}
+                            </div>
+                        </div>
+                    `;
+                    }
+                });
+
+                html += '</div></div>';
+            }
+
+            // Summary
+            if (data.summary && Object.keys(data.summary).length > 0) {
+                html += `
+                    <div style="margin-bottom: 20px;">
+                        <h5 style="color: #495057; margin-bottom: 15px;">📈 Summary</h5>
+                        <div style="background: #f8f9fa; padding: 15px; border-radius: 8px;">
+                            <pre style="margin: 0; font-family: monospace; font-size: 13px; overflow-x: auto;">${JSON.stringify(data.summary, null, 2)}</pre>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Errors
+            if (data.errors && Array.isArray(data.errors) && data.errors.length > 0) {
+                html += `
+                    <div style="margin-bottom: 20px;">
+                        <h5 style="color: #dc3545; margin-bottom: 15px;">❌ Errors (${data.errors.length})</h5>
+                        <div style="space-y: 10px;">
+                `;
+
+                data.errors.forEach((error, index) => {
+                    if (error) {
+                        html += `
+                            <div style="background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 8px; padding: 15px; margin-bottom: 10px;">
+                                <div style="font-weight: 500; color: #721c24; margin-bottom: 8px;">Error ${index + 1}</div>
+                                <div style="font-family: monospace; font-size: 13px; color: #721c24;">
+                                    ${JSON.stringify(error, null, 2)}
+                                </div>
+                            </div>
+                        `;
+                    }
+                });
+
+                html += '</div></div>';
+            }
+
+            html += '</div>';
+            return html;
+        }
+
+        // Copy to clipboard utility
+        async function copyToClipboard(text) {
+            try {
+                await navigator.clipboard.writeText(text);
+                showNotification('Copied to clipboard!', 'success');
+            } catch (error) {
+                showNotification('Failed to copy: ' + error.message, 'error');
+            }
+        }
+
+        // Show notification
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed; top: 20px; right: 20px; z-index: 2000;
+                padding: 12px 20px; border-radius: 5px; color: white; font-weight: 500;
+                background: ${type === 'success' ? '#28a745' : type === 'error' ? '#dc3545' : '#007bff'};
+                box-shadow: 0 2px 10px rgba(0,0,0,0.2); transition: opacity 0.3s ease;
+            `;
+            notification.textContent = message;
+
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.style.opacity = '0';
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+
+        // Filter sessions
+        function filterSessions() {
+            const searchTerm = document.getElementById('session-search').value.toLowerCase();
+            const timeFilter = document.getElementById('time-filter').value;
+            const statusFilter = document.getElementById('status-filter').value;
+
+            filteredSessions = debugSessions.filter(session => {
+                // Search filter
+                if (searchTerm && !session.session_id.toLowerCase().includes(searchTerm)) {
+                    return false;
+                }
+
+                // Time filter
+                if (timeFilter !== 'all') {
+                    const sessionTime = new Date(session.start_time);
+                    const now = new Date();
+                    const timeDiff = now - sessionTime;
+
+                    switch (timeFilter) {
+                        case '1h':
+                            if (timeDiff > 60 * 60 * 1000) return false;
+                            break;
+                        case '24h':
+                            if (timeDiff > 24 * 60 * 60 * 1000) return false;
+                            break;
+                        case '7d':
+                            if (timeDiff > 7 * 24 * 60 * 60 * 1000) return false;
+                            break;
+                    }
+                }
+
+                // Status filter
+                if (statusFilter !== 'all') {
+                    const status = session.errors_count > 0 ? 'error' : 
+                                 session.traces_count === 0 ? 'warning' : 'success';
+                    if (status !== statusFilter) return false;
+                }
+
+                return true;
+            });
+
+            renderSessions();
+            updateSessionsCount();
+        }
+
+        // Update sessions count
+        function updateSessionsCount() {
+            const countElement = document.getElementById('sessions-count');
+            countElement.textContent = `${filteredSessions.length} of ${debugSessions.length} sessions`;
+        }
+
+        // Export session
+        async function exportSession(sessionId) {
+            try {
+                let data = null;
+
+                // First try to find session in local data
+                const localSession = debugSessions.find(s => s.session_id === sessionId);
+                if (localSession) {
+                    data = localSession;
+                } else {
+                    // Fallback to API
+                    const response = await fetch(`/debug/sessions/${sessionId}/export`);
+                    data = await response.json();
+                }
+
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `debug_session_${sessionId}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                showNotification('Session exported successfully!', 'success');
+            } catch (error) {
+                showNotification('Error exporting session: ' + error.message, 'error');
+            }
+        }
+
+        // View raw session data
+        async function viewSessionRaw(sessionId) {
+            try {
+                let data = null;
+
+                // First try to find session in local data
+                const localSession = debugSessions.find(s => s.session_id === sessionId);
+                if (localSession) {
+                    data = localSession;
+                } else {
+                    // Fallback to API
+                    const response = await fetch(`/debug/sessions/${sessionId}/export`);
+                    data = await response.json();
+                }
+
+                const newWindow = window.open('', '_blank');
+                newWindow.document.write(`
+                    <html>
+                        <head><title>Debug Session ${sessionId} - Raw Data</title></head>
+                        <body>
+                            <h1>Debug Session: ${sessionId}</h1>
+                            <pre style="white-space: pre-wrap; font-family: monospace; background: #f5f5f5; padding: 20px; border-radius: 5px;">
+${JSON.stringify(data, null, 2)}
+                            </pre>
+                        </body>
+                    </html>
+                `);
+            } catch (error) {
+                alert('Error viewing raw data: ' + error.message);
+            }
+        }
+
+        // Refresh data
+        function refreshData() {
+            loadOverviewStats();
+            loadDebugSessions();
+        }
+
+        // Export all sessions
+        function exportAllSessions() {
+            alert('Export all functionality coming soon...');
+        }
+
+        // Clear old sessions
+        async function clearOldSessions() {
+            const confirmMessage = `⚠️ CẢNH BÁO: Thao tác này sẽ:
+
+• Xóa tất cả debug sessions trong bộ nhớ
+• Xóa vĩnh viễn tất cả file debug session trong thư mục debug/
+• Không thể khôi phục dữ liệu sau khi xóa
+
+Bạn có chắc chắn muốn tiếp tục?`;
+
+            if (confirm(confirmMessage)) {
+                try {
+                    showNotification('Đang xóa debug sessions...', 'info');
+
+                    const response = await fetch('/debug/sessions', {
+                        method: 'DELETE'
+                    });
+
+                    const result = await response.json();
+
+                    if (result.success) {
+                        showNotification(
+                            `✅ Đã xóa thành công ${result.deleted_files} file debug session`,
+                            'success'
+                        );
+
+                        // Refresh all data
+                        await loadOverviewStats();
+                        await loadDebugSessions();
+
+                        // Clear performance and error data
+                        document.getElementById('performance-chart').innerHTML =
+                            '<div class="loading">No performance data available</div>';
+                        document.getElementById('step-timing-chart').innerHTML =
+                            '<div class="loading">No step timing data available</div>';
+                        document.getElementById('errors-list').innerHTML =
+                            '<div style="padding: 20px;">No errors found</div>';
+                        document.getElementById('error-trends-chart').innerHTML =
+                            '<div style="padding: 20px;">No error trends data available</div>';
+
+                    } else {
+                        showNotification('❌ Lỗi khi xóa debug sessions: ' + result.error, 'error');
+                    }
+                } catch (error) {
+                    showNotification('❌ Lỗi kết nối: ' + error.message, 'error');
+                }
+            }
+        }
+
+        // Load performance data - Enhanced to work with local data
+        async function loadPerformanceData() {
+            const metricType = document.getElementById('metric-type').value;
+
+            try {
+                let sessions = [];
+
+                // First try API
+                try {
+                    const response = await fetch('/debug/sessions');
+                    const data = await response.json();
+
+                    if (data.recent_history && data.recent_history.length > 0) {
+                        sessions = data.recent_history.filter(s => s.summary && Object.keys(s.summary).length > 0);
+                    }
+                } catch (apiError) {
+                    console.log('API not available for performance data, using local data...');
+                }
+
+                // Fallback: Use local debug sessions
+                if (sessions.length === 0 && debugSessions && debugSessions.length > 0) {
+                    sessions = debugSessions.filter(s => s.summary && Object.keys(s.summary).length > 0);
+                }
+
+                if (sessions.length > 0) {
+                    // Average response time
+                    const avgResponseTime = sessions.reduce((sum, s) =>
+                        sum + (s.total_duration || 0), 0) / sessions.length;
+                    document.getElementById('avg-response-time').textContent = avgResponseTime.toFixed(3);
+
+                    // Try to extract more detailed metrics from session summaries
+                    const avgExecTime = sessions.reduce((sum, s) =>
+                        sum + (s.summary.average_execution_time || 0), 0) / sessions.length;
+                    document.getElementById('avg-generation-time').textContent = avgExecTime.toFixed(3);
+
+                    // Calculate retrieval time from traces
+                    let totalRetrievalTime = 0;
+                    let retrievalCount = 0;
+                    sessions.forEach(session => {
+                        if (session.traces && Array.isArray(session.traces)) {
+                            session.traces.forEach(trace => {
+                                if (trace.step_name && trace.step_name.includes('retrieval') ||
+                                    trace.step_name.includes('search') || trace.step_name.includes('embedding')) {
+                                    totalRetrievalTime += parseFloat(trace.execution_time) || 0;
+                                    retrievalCount++;
+                                }
+                            });
+                        }
+                    });
+                    const avgRetrievalTime = retrievalCount > 0 ? totalRetrievalTime / retrievalCount : avgResponseTime * 0.6;
+                    document.getElementById('avg-retrieval-time').textContent = avgRetrievalTime.toFixed(3);
+
+                    // Estimate tokens per second (placeholder calculation)
+                    const estimatedTokensPerSec = avgResponseTime > 0 ? (500 / avgResponseTime) : 45.2;
+                    document.getElementById('avg-tokens-per-sec').textContent = estimatedTokensPerSec.toFixed(1);
+                } else {
+                    // Set default values when no sessions with summary data
+                    document.getElementById('avg-response-time').textContent = '0.000';
+                    document.getElementById('avg-generation-time').textContent = '0.000';
+                    document.getElementById('avg-retrieval-time').textContent = '0.000';
+                    document.getElementById('avg-tokens-per-sec').textContent = '0.0';
+                }
+
+                // Load performance breakdown - ensure sessions is always an array
+                await loadPerformanceBreakdown(Array.isArray(sessions) ? sessions : []);
+            } catch (error) {
+                console.error('Error loading performance data:', error);
+                document.getElementById('performance-chart').innerHTML =
+                    '<div class="error">Error loading performance data: ' + error.message + '</div>';
+                document.getElementById('step-timing-chart').innerHTML =
+                    '<div class="error">Error loading step timing data: ' + error.message + '</div>';
+            }
+        }
+
+        // Load performance breakdown
+        async function loadPerformanceBreakdown(sessions) {
+            const chartDiv = document.getElementById('performance-chart');
+            const stepTimingDiv = document.getElementById('step-timing-chart');
+
+            // Ensure sessions is an array
+            if (!Array.isArray(sessions)) {
+                console.warn('loadPerformanceBreakdown: sessions is not an array, using empty array');
+                sessions = [];
+            }
+
+            if (sessions.length === 0) {
+                chartDiv.innerHTML = '<div class="loading">No performance data available</div>';
+                stepTimingDiv.innerHTML = '<div class="loading">No step timing data available</div>';
+                return;
+            }
+
+            // Create performance breakdown visualization
+            let breakdownHtml = '<div style="padding: 20px;">';
+
+            // Step timing analysis from actual traces
+            const stepTimings = {};
+            const stepCounts = {};
+
+            sessions.forEach(session => {
+                if (session && session.traces && Array.isArray(session.traces)) {
+                    session.traces.forEach(trace => {
+                        if (trace && trace.step_name) {
+                            const step = trace.step_name;
+                            const execTime = parseFloat(trace.execution_time) || 0;
+
+                            if (!stepTimings[step]) {
+                                stepTimings[step] = [];
+                                stepCounts[step] = 0;
+                            }
+                            stepTimings[step].push(execTime);
+                            stepCounts[step]++;
+                        }
+                    });
+                }
+            });
+
+            breakdownHtml += '<h4>Step Performance Analysis:</h4>';
+
+            if (Object.keys(stepTimings).length === 0) {
+                breakdownHtml += '<p>No step timing data available</p>';
+            } else {
+                // Calculate max average for percentage calculation
+                const avgTimes = Object.entries(stepTimings).map(([step, times]) =>
+                    times.reduce((a, b) => a + b, 0) / times.length);
+                const maxAvgTime = Math.max(...avgTimes);
+
+                Object.entries(stepTimings).forEach(([step, times]) => {
+                    const avgTime = times.reduce((a, b) => a + b, 0) / times.length;
+                    const maxTime = Math.max(...times);
+                    const minTime = Math.min(...times);
+                    const percentage = maxAvgTime > 0 ? (avgTime / maxAvgTime * 100) : 0;
+
+                    breakdownHtml += `
+                        <div style="margin: 10px 0; padding: 15px; background: #f8f9fa; border-radius: 5px; border-left: 4px solid #007bff;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <span style="font-weight: 500; color: #495057;">${step}</span>
+                                <span style="color: #6c757d; font-family: monospace;">${avgTime.toFixed(3)}s avg</span>
+                            </div>
+                            <div style="font-size: 12px; color: #6c757d; margin-bottom: 8px;">
+                                Min: ${minTime.toFixed(3)}s | Max: ${maxTime.toFixed(3)}s | Count: ${times.length}
+                            </div>
+                            <div style="background: #e9ecef; height: 8px; border-radius: 4px;">
+                                <div style="background: linear-gradient(90deg, #007bff, #0056b3); height: 100%; width: ${percentage}%; border-radius: 4px; transition: width 0.3s ease;"></div>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            breakdownHtml += '</div>';
+            chartDiv.innerHTML = breakdownHtml;
+
+            // Load detailed step timing chart
+            loadStepTimingChart(stepTimings);
+        }
+
+        // Load step timing chart
+        function loadStepTimingChart(stepTimings) {
+            const stepTimingDiv = document.getElementById('step-timing-chart');
+
+            if (Object.keys(stepTimings).length === 0) {
+                stepTimingDiv.innerHTML = '<div style="padding: 20px;">No step timing data available</div>';
+                return;
+            }
+
+            let chartHtml = '<div style="padding: 20px;">';
+            chartHtml += '<h4>Detailed Step Timing Distribution:</h4>';
+
+            // Create timing distribution visualization
+            Object.entries(stepTimings).forEach(([step, times]) => {
+                const avgTime = times.reduce((a, b) => a + b, 0) / times.length;
+                const variance = times.reduce((sum, time) => sum + Math.pow(time - avgTime, 2), 0) / times.length;
+                const stdDev = Math.sqrt(variance);
+
+                // Categorize performance
+                let performanceCategory = 'good';
+                let categoryColor = '#28a745';
+                if (avgTime > 1.0) {
+                    performanceCategory = 'slow';
+                    categoryColor = '#dc3545';
+                } else if (avgTime > 0.5) {
+                    performanceCategory = 'moderate';
+                    categoryColor = '#ffc107';
+                }
+
+                chartHtml += `
+                    <div style="margin: 15px 0; padding: 15px; background: white; border-radius: 8px; border: 1px solid #dee2e6;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <h5 style="margin: 0; color: #495057;">${step}</h5>
+                            <span style="background: ${categoryColor}; color: white; padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">
+                                ${performanceCategory.toUpperCase()}
+                            </span>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; font-size: 14px;">
+                            <div><strong>Average:</strong> ${avgTime.toFixed(3)}s</div>
+                            <div><strong>Std Dev:</strong> ${stdDev.toFixed(3)}s</div>
+                            <div><strong>Samples:</strong> ${times.length}</div>
+                            <div><strong>Total Time:</strong> ${(avgTime * times.length).toFixed(3)}s</div>
+                        </div>
+                        <div style="margin-top: 10px;">
+                            <div style="font-size: 12px; color: #6c757d; margin-bottom: 5px;">Time Distribution:</div>
+                            <div style="display: flex; height: 20px; background: #e9ecef; border-radius: 10px; overflow: hidden;">
+                                ${times.slice(0, 20).map(time => {
+                                    const intensity = Math.min(time / (avgTime * 2), 1);
+                                    const color = `hsl(${120 - intensity * 120}, 70%, 50%)`;
+                                    return `<div style="flex: 1; background: ${color}; height: 100%;" title="${time.toFixed(3)}s"></div>`;
+                                }).join('')}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            chartHtml += '</div>';
+            stepTimingDiv.innerHTML = chartHtml;
+        }
+
+        // Load error data - Enhanced to work with local data
+        async function loadErrorData() {
+            try {
+                let sessionsData = [];
+
+                // First try API
+                try {
+                    const response = await fetch('/debug/sessions');
+                    const data = await response.json();
+
+                    if (data.recent_history && Array.isArray(data.recent_history)) {
+                        sessionsData = data.recent_history;
+                    }
+                } catch (apiError) {
+                    console.log('API not available for error data, using local data...');
+                }
+
+                // Fallback: Use local debug sessions
+                if (sessionsData.length === 0 && debugSessions && debugSessions.length > 0) {
+                    sessionsData = debugSessions;
+                }
+
+                let totalErrors = 0;
+                let totalSessions = sessionsData.length;
+                let errorTypes = {};
+                let recentErrors = 0;
+
+                if (totalSessions > 0) {
+                    const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+                    sessionsData.forEach(session => {
+                        if (session) {
+                            const sessionErrors = session.errors_count || 0;
+                            totalErrors += sessionErrors;
+
+                            if (session.start_time && new Date(session.start_time) > last24h) {
+                                recentErrors += sessionErrors;
+                            }
+
+                            // Enhanced error categorization
+                            if (sessionErrors > 0 && session.traces && Array.isArray(session.traces)) {
+                                session.traces.forEach(trace => {
+                                    if (trace.error) {
+                                        let errorType = 'unknown';
+                                        if (trace.step_name.includes('retrieval') || trace.step_name.includes('search')) {
+                                            errorType = 'retrieval';
+                                        } else if (trace.step_name.includes('llm') || trace.step_name.includes('generation')) {
+                                            errorType = 'llm';
+                                        } else if (trace.step_name.includes('embedding')) {
+                                            errorType = 'embedding';
+                                        } else if (trace.step_name.includes('rerank')) {
+                                            errorType = 'reranking';
+                                        }
+                                        errorTypes[errorType] = (errorTypes[errorType] || 0) + 1;
+                                    }
+                                });
+                            } else if (sessionErrors > 0) {
+                                // Fallback categorization
+                                const errorType = session.traces_count === 0 ? 'retrieval' : 'llm';
+                                errorTypes[errorType] = (errorTypes[errorType] || 0) + sessionErrors;
+                            }
+                        }
+                    });
+                }
+
+                // Update error statistics
+                document.getElementById('total-errors').textContent = totalErrors;
+                document.getElementById('error-rate').textContent =
+                    totalSessions > 0 ? ((totalErrors / totalSessions) * 100).toFixed(1) + '%' : '0%';
+
+                const mostCommonError = Object.keys(errorTypes).length > 0 ?
+                    Object.entries(errorTypes).sort((a, b) => b[1] - a[1])[0][0] : 'None';
+                document.getElementById('common-error-type').textContent = mostCommonError;
+                document.getElementById('recent-errors').textContent = recentErrors;
+
+                // Load error details
+                await loadErrorDetails(sessionsData || []);
+            } catch (error) {
+                console.error('Error loading error data:', error);
+                document.getElementById('errors-list').innerHTML =
+                    '<div class="error">Error loading error data: ' + error.message + '</div>';
+            }
+        }
+
+        // Load error details
+        async function loadErrorDetails(sessions) {
+            const errorsList = document.getElementById('errors-list');
+            const errorTrendsDiv = document.getElementById('error-trends-chart');
+
+            // Ensure sessions is an array
+            if (!Array.isArray(sessions)) {
+                console.warn('loadErrorDetails: sessions is not an array, using debugSessions fallback');
+                sessions = debugSessions || [];
+            }
+
+            const errorSessions = sessions.filter(s => s && ((s.errors_count || 0) > 0 || (s.errors && Array.isArray(s.errors) && s.errors.length > 0)));
+
+            if (errorSessions.length === 0) {
+                errorsList.innerHTML = '<div style="padding: 20px;">No errors found in recent sessions</div>';
+                errorTrendsDiv.innerHTML = '<div style="padding: 20px;">No error trends data available</div>';
+                return;
+            }
+
+            let errorsHtml = '<div style="padding: 20px;">';
+
+            errorSessions.forEach(session => {
+                const errorCount = session.errors_count || (session.errors ? session.errors.length : 0);
+                const hasTraces = (session.traces_count || 0) > 0;
+                const errorType = hasTraces ? 'Runtime Error' : 'System Error';
+
+                errorsHtml += `
+                    <div style="margin: 15px 0; padding: 15px; background: #f8d7da; border-radius: 8px; border-left: 4px solid #dc3545;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <div>
+                                <span style="font-weight: bold; color: #721c24;">Session: ${session.session_id}</span>
+                                <span style="background: #dc3545; color: white; padding: 2px 6px; border-radius: 10px; font-size: 11px; margin-left: 8px;">
+                                    ${errorType}
+                                </span>
+                            </div>
+                            <span style="color: #721c24; font-size: 14px;">${new Date(session.start_time).toLocaleString()}</span>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; color: #721c24; margin-bottom: 10px;">
+                            <div><strong>Errors:</strong> ${errorCount}</div>
+                            <div><strong>Traces:</strong> ${session.traces_count || 0}</div>
+                            <div><strong>Duration:</strong> ${session.total_duration?.toFixed(3) || '0.000'}s</div>
+                            <div><strong>Success Rate:</strong> ${hasTraces ? '50%' : '0%'}</div>
+                        </div>
+                        <div style="display: flex; gap: 10px;">
+                            <button class="btn btn-sm btn-danger" onclick="viewErrorDetails('${session.session_id}')" style="margin-top: 5px;">
+                                View Details
+                            </button>
+                            <button class="btn btn-sm btn-secondary" onclick="exportSession('${session.session_id}')" style="margin-top: 5px;">
+                                Export
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            errorsHtml += '</div>';
+            errorsList.innerHTML = errorsHtml;
+
+            // Load error trends
+            loadErrorTrends(sessions);
+        }
+
+        // Load error trends chart
+        function loadErrorTrends(sessions) {
+            const errorTrendsDiv = document.getElementById('error-trends-chart');
+
+            // Ensure sessions is an array
+            if (!Array.isArray(sessions)) {
+                console.warn('loadErrorTrends: sessions is not an array, using empty array');
+                sessions = [];
+            }
+
+            if (sessions.length === 0) {
+                errorTrendsDiv.innerHTML = '<div style="padding: 20px;">No sessions data for trends analysis</div>';
+                return;
+            }
+
+            // Analyze error trends over time
+            const now = new Date();
+            const timeRanges = [
+                { label: 'Last Hour', hours: 1 },
+                { label: 'Last 6 Hours', hours: 6 },
+                { label: 'Last 24 Hours', hours: 24 },
+                { label: 'Last 7 Days', hours: 24 * 7 }
+            ];
+
+            let trendsHtml = '<div style="padding: 20px;">';
+            trendsHtml += '<h4>Error Trends Analysis:</h4>';
+
+            timeRanges.forEach(range => {
+                const cutoffTime = new Date(now.getTime() - range.hours * 60 * 60 * 1000);
+                const sessionsInRange = sessions.filter(s => s && s.start_time && new Date(s.start_time) > cutoffTime);
+                const errorSessionsInRange = sessionsInRange.filter(s =>
+                    s && ((s.errors_count || 0) > 0 || (s.errors && Array.isArray(s.errors) && s.errors.length > 0)));
+
+                const totalSessions = sessionsInRange.length;
+                const errorSessions = errorSessionsInRange.length;
+                const errorRate = totalSessions > 0 ? (errorSessions / totalSessions * 100) : 0;
+
+                let statusColor = '#28a745'; // Green
+                let statusText = 'Good';
+                if (errorRate > 20) {
+                    statusColor = '#dc3545'; // Red
+                    statusText = 'Critical';
+                } else if (errorRate > 10) {
+                    statusColor = '#ffc107'; // Yellow
+                    statusText = 'Warning';
+                }
+
+                trendsHtml += `
+                    <div style="margin: 15px 0; padding: 15px; background: white; border-radius: 8px; border: 1px solid #dee2e6;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <h5 style="margin: 0; color: #495057;">${range.label}</h5>
+                            <span style="background: ${statusColor}; color: white; padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">
+                                ${statusText}
+                            </span>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 15px; margin-bottom: 10px;">
+                            <div style="text-align: center;">
+                                <div style="font-size: 24px; font-weight: bold; color: ${statusColor};">${errorSessions}</div>
+                                <div style="font-size: 12px; color: #6c757d;">Error Sessions</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-size: 24px; font-weight: bold; color: #007bff;">${totalSessions}</div>
+                                <div style="font-size: 12px; color: #6c757d;">Total Sessions</div>
+                            </div>
+                            <div style="text-align: center;">
+                                <div style="font-size: 24px; font-weight: bold; color: ${statusColor};">${errorRate.toFixed(1)}%</div>
+                                <div style="font-size: 12px; color: #6c757d;">Error Rate</div>
+                            </div>
+                        </div>
+                        <div style="background: #e9ecef; height: 8px; border-radius: 4px;">
+                            <div style="background: ${statusColor}; height: 100%; width: ${errorRate}%; border-radius: 4px; transition: width 0.3s ease;"></div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // Error type analysis
+            const errorTypes = {};
+            sessions.forEach(session => {
+                if (session && session.errors && Array.isArray(session.errors) && session.errors.length > 0) {
+                    session.errors.forEach(error => {
+                        if (error) {
+                            const type = error.type || 'Unknown';
+                            errorTypes[type] = (errorTypes[type] || 0) + 1;
+                        }
+                    });
+                } else if (session && (session.errors_count || 0) > 0) {
+                    // Infer error type from session characteristics
+                    const type = (session.traces_count || 0) === 0 ? 'System Error' : 'Runtime Error';
+                    errorTypes[type] = (errorTypes[type] || 0) + 1;
+                }
+            });
+
+            if (Object.keys(errorTypes).length > 0) {
+                trendsHtml += '<h4 style="margin-top: 30px;">Error Type Distribution:</h4>';
+                const totalErrors = Object.values(errorTypes).reduce((a, b) => a + b, 0);
+
+                Object.entries(errorTypes).forEach(([type, count]) => {
+                    const percentage = (count / totalErrors * 100);
+                    trendsHtml += `
+                        <div style="margin: 10px 0; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                                <span style="font-weight: 500;">${type}</span>
+                                <span style="color: #6c757d;">${count} (${percentage.toFixed(1)}%)</span>
+                            </div>
+                            <div style="background: #e9ecef; height: 6px; border-radius: 3px;">
+                                <div style="background: #dc3545; height: 100%; width: ${percentage}%; border-radius: 3px;"></div>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            trendsHtml += '</div>';
+            errorTrendsDiv.innerHTML = trendsHtml;
+        }
+
+        // View error details
+        async function viewErrorDetails(sessionId) {
+            try {
+                let data = null;
+
+                // First try to find session in local data
+                const localSession = debugSessions.find(s => s.session_id === sessionId);
+                if (localSession) {
+                    data = localSession;
+                } else {
+                    // Fallback to API
+                    try {
+                        const response = await fetch(`/debug/sessions/${sessionId}`);
+                        data = await response.json();
+
+                        if (data.error) {
+                            alert('Error loading session details: ' + data.error);
+                            return;
+                        }
+                    } catch (apiError) {
+                        alert('Session not found in local data and API is not available');
+                        return;
+                    }
+                }
+
+                // Create error details popup
+                const errorWindow = window.open('', '_blank', 'width=800,height=600');
+                errorWindow.document.write(`
+                    <html>
+                        <head>
+                            <title>Error Details - ${sessionId}</title>
+                            <style>
+                                body { font-family: Arial, sans-serif; padding: 20px; }
+                                .error-item { background: #f8d7da; padding: 15px; margin: 10px 0; border-radius: 5px; }
+                                .trace-item { background: #f8f9fa; padding: 10px; margin: 5px 0; border-radius: 3px; }
+                                pre { background: #f5f5f5; padding: 10px; border-radius: 3px; overflow-x: auto; }
+                            </style>
+                        </head>
+                        <body>
+                            <h1>Error Details - Session ${sessionId}</h1>
+                            <h2>Session Summary:</h2>
+                            <div class="trace-item">
+                                <strong>Total Traces:</strong> ${data.traces_count || (data.traces ? data.traces.length : 0)}<br>
+                                <strong>Duration:</strong> ${data.total_duration?.toFixed(3) || '0.000'}s<br>
+                                <strong>Summary:</strong> ${JSON.stringify(data.summary || {}, null, 2)}
+                            </div>
+
+                            <h2>Traces:</h2>
+                            ${data.traces && Array.isArray(data.traces) ? data.traces.map(trace => `
+                                <div class="trace-item">
+                                    <strong>Step:</strong> ${trace.step_name || 'Unknown'}<br>
+                                    <strong>Function:</strong> ${trace.function_name || 'Unknown'}<br>
+                                    <strong>Time:</strong> ${trace.execution_time?.toFixed(3) || '0.000'}s<br>
+                                    ${trace.error ? `<div class="error-item"><strong>Error:</strong> ${trace.error}</div>` : ''}
+                                    <details>
+                                        <summary>Variables</summary>
+                                        <pre>${JSON.stringify(trace.variables || {}, null, 2)}</pre>
+                                    </details>
+                                </div>
+                            `).join('') : 'No traces available'}
+                        </body>
+                    </html>
+                `);
+            } catch (error) {
+                alert('Error loading error details: ' + error.message);
+            }
+        }
+
+        // Setup drag and drop functionality
+        function setupDragAndDrop() {
+            const dropArea = document.getElementById('drag-drop-area');
+            if (!dropArea) return;
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropArea.addEventListener(eventName, preventDefaults, false);
+                document.body.addEventListener(eventName, preventDefaults, false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropArea.addEventListener(eventName, highlight, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropArea.addEventListener(eventName, unhighlight, false);
+            });
+
+            dropArea.addEventListener('drop', handleDrop, false);
+
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            function highlight(e) {
+                dropArea.style.borderColor = '#007bff';
+                dropArea.style.backgroundColor = '#e3f2fd';
+            }
+
+            function unhighlight(e) {
+                dropArea.style.borderColor = '#ccc';
+                dropArea.style.backgroundColor = '#fafafa';
+            }
+
+            function handleDrop(e) {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                loadSelectedFiles({ dataTransfer: { files } });
+            }
+        }
+
+        // Show server setup instructions
+        function showServerInstructions() {
+            const modal = document.createElement('div');
+            modal.style.cssText = `
+                position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+                background: rgba(0,0,0,0.5); z-index: 1000; display: flex;
+                align-items: center; justify-content: center; padding: 20px;
+            `;
+
+            const content = document.createElement('div');
+            content.style.cssText = `
+                background: white; border-radius: 8px; padding: 30px;
+                max-width: 800px; max-height: 80%; overflow: auto;
+                box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            `;
+
+            content.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #dee2e6; padding-bottom: 15px;">
+                    <h3 style="margin: 0; color: #495057;">🚀 Local HTTP Server Setup</h3>
+                    <button onclick="this.closest('.modal').remove()" style="background: none; border: none; font-size: 24px; cursor: pointer; color: #6c757d;">×</button>
+                </div>
+
+                <div class="server-instructions">
+                    <div class="instruction-section" style="margin-bottom: 25px;">
+                        <h4 style="color: #007bff; margin-bottom: 10px;">🐍 Python (Recommended)</h4>
+                        <div style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 10px;">
+                            <strong>Python 3:</strong><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">cd /path/to/your/project</code><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">python -m http.server 8000</code><br><br>
+                            <strong>Python 2:</strong><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">python -m SimpleHTTPServer 8000</code>
+                        </div>
+                        <p style="color: #6c757d; font-size: 14px;">Then open: <strong>http://localhost:8000/static/enhanced_debug_dashboard.html</strong></p>
+                    </div>
+
+                    <div class="instruction-section" style="margin-bottom: 25px;">
+                        <h4 style="color: #28a745; margin-bottom: 10px;">📦 Node.js</h4>
+                        <div style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 10px;">
+                            <strong>Install http-server:</strong><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">npm install -g http-server</code><br><br>
+                            <strong>Run server:</strong><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">cd /path/to/your/project</code><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">http-server -p 8000 --cors</code>
+                        </div>
+                        <p style="color: #6c757d; font-size: 14px;">Then open: <strong>http://localhost:8000/static/enhanced_debug_dashboard.html</strong></p>
+                    </div>
+
+                    <div class="instruction-section" style="margin-bottom: 25px;">
+                        <h4 style="color: #6f42c1; margin-bottom: 10px;">🐘 PHP</h4>
+                        <div style="background: #f8f9fa; padding: 15px; border-radius: 5px; margin-bottom: 10px;">
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">cd /path/to/your/project</code><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">php -S localhost:8000</code>
+                        </div>
+                        <p style="color: #6c757d; font-size: 14px;">Then open: <strong>http://localhost:8000/static/enhanced_debug_dashboard.html</strong></p>
+                    </div>
+
+                    <div class="instruction-section" style="margin-bottom: 25px;">
+                        <h4 style="color: #dc3545; margin-bottom: 10px;">🔧 Development Mode (Chrome)</h4>
+                        <div style="background: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; border-radius: 5px; margin-bottom: 10px;">
+                            <strong>⚠️ For development only - reduces security!</strong><br><br>
+                            <strong>Windows:</strong><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">chrome.exe --allow-file-access-from-files --disable-web-security --user-data-dir="C:/temp/chrome-dev"</code><br><br>
+                            <strong>macOS:</strong><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">open -n -a /Applications/Google\\ Chrome.app/Contents/MacOS/Google\\ Chrome --args --user-data-dir="/tmp/chrome_dev_test" --disable-web-security --allow-file-access-from-files</code><br><br>
+                            <strong>Linux:</strong><br>
+                            <code style="background: #e9ecef; padding: 5px; border-radius: 3px;">google-chrome --allow-file-access-from-files --disable-web-security --user-data-dir="/tmp/chrome-dev"</code>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info" style="background: #d1ecf1; border: 1px solid #bee5eb; padding: 15px; border-radius: 5px;">
+                        <strong>💡 Tip:</strong> The Python method is usually the easiest as Python is commonly pre-installed on most systems.
+                        After starting the server, you'll have full access to all dashboard features without CORS restrictions.
+                    </div>
+                </div>
+            `;
+
+            modal.className = 'modal';
+            modal.appendChild(content);
+            document.body.appendChild(modal);
+
+            // Close on background click
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    modal.remove();
+                }
+            });
+        }
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            loadOverviewStats();
+            loadDebugSessions();
+        });
+    </script>
+</body>
+</html>

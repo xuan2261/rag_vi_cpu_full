@@ -1,0 +1,47 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Models (large files)
+models/
+*.gguf
+*.bin
+*.safetensors
+
+# Logs and data
+logs/
+*.log
+*.rar
+*.zip
+
+# IDE
+.vscode/
+.idea/
+
+# Cache and temp
+.cache/
+*.tmp
+
+# Byte Rover rules
+.clinerules/byterover-rules.md
+.kilocode/rules/byterover-rules.md
+.roo/rules/byterover-rules.md
+.windsurf/rules/byterover-rules.md
+.cursor/rules/byterover-rules.mdc
+.kiro/steering/byterover-rules.md
+.qoder/rules/byterover-rules.md
+.augment/rules/byterover-rules.md
+
+# Index and debug data
+index/
+debug/
+conversation_history/
+*.json
+!app_config.json
+!package.json

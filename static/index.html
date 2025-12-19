@@ -1,0 +1,3014 @@
+<!doctype html>
+<html lang="vi">
+
+<head>
+  <meta charset="utf-8" />
+  <title>HQHQ AI Assistant - Trợ lý AI nội bộ Học viện Hải quân</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <!-- Markdown parser library -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    :root {
+      --radius: 12px;
+      --transition: all 0.3s ease;
+    }
+
+    /* Dark Theme (default) */
+    [data-theme="dark"] {
+      --bg-primary: #0f0f23;
+      --bg-secondary: #1a1a2e;
+      --bg-chat: #16213e;
+      --bg-user: #2d3748;
+      --bg-assistant: #1a202c;
+      --text-primary: #ffffff;
+      --text-secondary: #a0aec0;
+      --text-muted: #718096;
+      --accent: #4299e1;
+      --accent-hover: #3182ce;
+      --border: #2d3748;
+      --shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      --logo-bg: linear-gradient(135deg, #4299e1, #667eea);
+    }
+
+    /* Light Theme */
+    [data-theme="light"] {
+      --bg-primary: #ffffff;
+      --bg-secondary: #f8fafc;
+      --bg-chat: #f1f5f9;
+      --bg-user: #e2e8f0;
+      --bg-assistant: #ffffff;
+      --text-primary: #1a202c;
+      --text-secondary: #4a5568;
+      --text-muted: #718096;
+      --accent: #3182ce;
+      --accent-hover: #2c5aa0;
+      --border: #e2e8f0;
+      --shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      --logo-bg: linear-gradient(135deg, #3182ce, #4299e1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      height: 100vh;
+      overflow: hidden;
+      transition: var(--transition);
+    }
+
+    /* Apply theme to html element */
+    html {
+      transition: var(--transition);
+    }
+
+    .app-container {
+      display: flex;
+      height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 280px;
+      min-width: 280px;
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      transition: var(--transition);
+      flex-shrink: 0;
+    }
+
+    /* Responsive sidebar - narrower on medium screens */
+    @media (max-width: 1200px) {
+      .sidebar {
+        width: 240px;
+        min-width: 240px;
+      }
+    }
+
+    /* Hide sidebar on small screens */
+    @media (max-width: 768px) {
+      .sidebar {
+        position: fixed;
+        left: -280px;
+        top: 0;
+        height: 100vh;
+        z-index: 1000;
+        width: 280px;
+      }
+
+      .sidebar.open {
+        left: 0;
+      }
+
+      .sidebar-overlay {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 999;
+      }
+
+      .sidebar.open+.sidebar-overlay {
+        display: block;
+      }
+    }
+
+    .sidebar-header {
+      padding: 24px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: var(--transition);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .logo-icon {
+      width: 60px;
+      height: 60px;
+      background: var(--logo-bg);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: bold;
+      transition: var(--transition);
+      overflow: hidden;
+    }
+
+    .logo-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+
+    .theme-toggle {
+      background: var(--bg-chat);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: var(--transition);
+      font-size: 16px;
+    }
+
+    .theme-toggle:hover {
+      background: var(--border);
+      transform: scale(1.05);
+    }
+
+    .sidebar-content {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      transition: var(--transition);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .settings-section {
+      margin-bottom: 24px;
+    }
+
+    .settings-section:last-child {
+      margin-top: auto;
+      margin-bottom: 0;
+    }
+
+    .sidebar-footer {
+      font-size: 11px;
+      line-height: 1.3;
+      opacity: 0.8;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .model-loading {
+      opacity: 0.6;
+      pointer-events: none;
+    }
+
+    .model-loading::after {
+      content: " 🔄";
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      from {
+        transform: rotate(0deg);
+      }
+
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .settings-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 12px;
+      transition: var(--transition);
+    }
+
+    .setting-item {
+      margin-bottom: 12px;
+    }
+
+    .setting-label {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      display: block;
+      transition: var(--transition);
+    }
+
+    select,
+    input[type="number"] {
+      width: 100%;
+      padding: 8px 12px;
+      background: var(--bg-chat);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-size: 14px;
+      transition: var(--transition);
+    }
+
+    select:focus,
+    input[type="number"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 0;
+      transition: var(--transition);
+    }
+
+    .checkbox-item input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+    }
+
+    .checkbox-item label {
+      font-size: 14px;
+      color: var(--text-secondary);
+      transition: var(--transition);
+      cursor: pointer;
+    }
+
+    .btn {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--bg-chat);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--border);
+      transform: translateY(-1px);
+    }
+
+    .btn-danger {
+      background: #e53e3e;
+      color: white;
+    }
+
+    .btn-danger:hover {
+      background: #c53030;
+      transform: translateY(-1px);
+    }
+
+    .btn-success {
+      background: #38a169;
+      color: white;
+    }
+
+    .btn-success:hover {
+      background: #2f855a;
+      transform: translateY(-1px);
+    }
+
+    .btn-warning {
+      background: #d69e2e;
+      color: white;
+    }
+
+    .btn-warning:hover {
+      background: #b7791f;
+      transform: translateY(-1px);
+    }
+
+    /* KB Management Styles */
+    .kb-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      margin: 4px 0;
+      background: var(--bg-chat);
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      transition: var(--transition);
+    }
+
+    .kb-item:hover {
+      background: var(--bg-user);
+    }
+
+    .kb-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .kb-name {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+    }
+
+    .kb-details {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .kb-actions {
+      display: flex;
+      gap: 4px;
+      margin-left: 8px;
+    }
+
+    .kb-action-btn {
+      padding: 4px 8px;
+      font-size: 11px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-content {
+      background-color: var(--bg-secondary);
+      margin: 10% auto;
+      padding: 20px;
+      border-radius: var(--radius);
+      width: 90%;
+      max-width: 500px;
+      border: 1px solid var(--border);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .close {
+      color: var(--text-muted);
+      font-size: 24px;
+      font-weight: bold;
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    .close:hover {
+      color: var(--text-primary);
+    }
+
+    .form-group {
+      margin-bottom: 15px;
+    }
+
+    .form-label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .form-input {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-size: 14px;
+    }
+
+    .form-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .form-textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-size: 14px;
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .form-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .btn-small {
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    /* Knowledge Base Cards */
+    .kb-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .kb-card {
+      background: var(--bg-chat);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      transition: var(--transition);
+      position: relative;
+    }
+
+    .kb-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow);
+    }
+
+    .kb-card.active {
+      border-color: var(--accent);
+      background: rgba(66, 153, 225, 0.1);
+    }
+
+    .kb-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .kb-card-title {
+      font-weight: 600;
+      color: var(--text-primary);
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .kb-card-icon {
+      font-size: 16px;
+    }
+
+    .kb-card-actions {
+      display: flex;
+      gap: 4px;
+    }
+
+    .kb-card-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 4px;
+      font-size: 12px;
+      transition: var(--transition);
+    }
+
+    .kb-card-btn:hover {
+      background: var(--border);
+      color: var(--text-primary);
+    }
+
+    .kb-card-info {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kb-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--border);
+    }
+
+    .kb-status.indexed {
+      background: rgba(72, 187, 120, 0.2);
+      color: #48bb78;
+    }
+
+    .kb-status.building {
+      background: rgba(237, 137, 54, 0.2);
+      color: #ed8936;
+    }
+
+    /* Model Loading States */
+    .model-loading-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10000;
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.3s ease;
+    }
+
+    .model-loading-overlay.show {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .model-loading-content {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      text-align: center;
+      min-width: 300px;
+      box-shadow: var(--shadow);
+    }
+
+    .model-loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 16px;
+    }
+
+    @keyframes spin {
+      0% {
+        transform: rotate(0deg);
+      }
+
+      100% {
+        transform: rotate(360deg);
+      }
+    }
+
+    .model-loading-text {
+      color: var(--text-primary);
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+
+    .model-loading-subtext {
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    /* Main chat area */
+    .main-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      transition: var(--transition);
+    }
+
+    .chat-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-secondary);
+      transition: var(--transition);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .chat-header-content {
+      flex: 1;
+    }
+
+    .chat-header-actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .dashboard-btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: var(--transition);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dashboard-btn:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .chat-title {
+      font-size: 20px;
+      font-weight: 600;
+      transition: var(--transition);
+    }
+
+    .chat-subtitle {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      transition: var(--transition);
+    }
+
+    .chat-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      background: var(--bg-chat);
+      transition: var(--transition);
+    }
+
+    .chat-messages {
+      max-width: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0 20px;
+    }
+
+    /* Responsive: center messages on very wide screens */
+    @media (min-width: 1400px) {
+      .chat-messages {
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+    }
+
+    .message {
+      margin-bottom: 24px;
+      display: flex;
+      gap: 12px;
+      animation: fadeInUp 0.3s ease-out;
+    }
+
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .message.user {
+      flex-direction: row-reverse;
+    }
+
+    .message-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 14px;
+      flex-shrink: 0;
+      transition: var(--transition);
+    }
+
+    .message.user .message-avatar {
+      background: var(--accent);
+      color: white;
+    }
+
+    .message.assistant .message-avatar {
+      background: var(--logo-bg);
+      color: white;
+    }
+
+    .message-content {
+      flex: 1;
+      max-width: 85%;
+      min-width: 0;
+    }
+
+    /* Full width on smaller screens */
+    @media (max-width: 768px) {
+      .message-content {
+        max-width: 95%;
+      }
+    }
+
+    /* Wider on large screens */
+    @media (min-width: 1200px) {
+      .message-content {
+        max-width: 80%;
+      }
+    }
+
+    .message-bubble {
+      padding: 16px 20px;
+      border-radius: var(--radius);
+      line-height: 1.6;
+      word-wrap: break-word;
+      transition: var(--transition);
+      box-shadow: var(--shadow);
+    }
+
+    /* Enhanced answer formatting */
+    .answer-content {
+      font-size: 15px;
+      line-height: 1.7;
+    }
+
+    .answer-section {
+      margin-bottom: 20px;
+    }
+
+    .answer-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .answer-section-title {
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 8px;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .answer-summary {
+      background: var(--bg-chat);
+      padding: 12px 16px;
+      border-radius: 8px;
+      border-left: 4px solid var(--accent);
+      margin-bottom: 16px;
+      font-weight: 500;
+    }
+
+    .answer-details {
+      margin-bottom: 16px;
+    }
+
+    .answer-details ul {
+      margin: 8px 0;
+      padding-left: 20px;
+    }
+
+    .answer-details li {
+      margin-bottom: 6px;
+      position: relative;
+    }
+
+    .answer-list {
+      margin: 12px 0;
+      padding-left: 8px;
+      list-style: none;
+    }
+
+    .answer-list>li {
+      margin-bottom: 10px;
+      line-height: 1.7;
+      padding-left: 20px;
+      position: relative;
+    }
+
+    .answer-list>li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+      font-weight: bold;
+      font-size: 18px;
+      line-height: 1.4;
+    }
+
+    .answer-list>li>strong:first-child {
+      color: var(--text-primary);
+    }
+
+    .answer-numbered-list {
+      margin: 16px 0;
+      padding-left: 8px;
+      list-style: none;
+      counter-reset: numbered-item var(--start-num, 0);
+    }
+
+    .answer-numbered-list>li {
+      margin-bottom: 16px;
+      line-height: 1.7;
+      position: relative;
+      padding-left: 36px;
+      counter-increment: numbered-item;
+    }
+
+    .answer-numbered-list>li::before {
+      content: counter(numbered-item);
+      position: absolute;
+      left: 0;
+      top: 2px;
+      width: 24px;
+      height: 24px;
+      background: var(--accent);
+      color: white;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .answer-numbered-list>li>strong:first-child {
+      color: var(--accent);
+      font-size: 15px;
+    }
+
+    /* Nested bullet list inside numbered list */
+    .answer-numbered-list .answer-list {
+      margin-top: 8px;
+      margin-bottom: 4px;
+    }
+
+    /* Section that groups a numbered header with its bullet list */
+    .numbered-section {
+      margin: 20px 0;
+      padding: 16px 20px;
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      border-left: 4px solid var(--accent);
+    }
+
+    .numbered-section .answer-numbered-list {
+      margin: 0 0 12px 0;
+    }
+
+    .numbered-section .answer-numbered-list>li {
+      margin-bottom: 8px;
+    }
+
+    .numbered-section .answer-list {
+      margin: 0;
+      padding-left: 28px;
+    }
+
+    .numbered-section .answer-list>li {
+      margin-bottom: 8px;
+    }
+
+    .numbered-section .answer-list>li::before {
+      color: var(--text-muted);
+    }
+
+    .answer-subsection {
+      margin: 16px 0;
+      padding: 12px;
+      background: rgba(var(--accent-rgb), 0.05);
+      border-radius: 8px;
+      border-left: 3px solid var(--accent);
+    }
+
+    .answer-subsection-title {
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 8px;
+      font-size: 15px;
+    }
+
+    .answer-requirement {
+      background: var(--bg-secondary);
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin: 10px 0;
+      border-left: 3px solid var(--accent);
+      font-weight: 500;
+      line-height: 1.5;
+    }
+
+    .answer-requirement strong {
+      color: var(--text-primary);
+    }
+
+    .citation-ref {
+      background: var(--accent);
+      color: white;
+      padding: 2px 6px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-left: 4px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .citation-ref:hover {
+      background: var(--accent-hover);
+      transform: scale(1.1);
+    }
+
+    .answer-see-more {
+      background: var(--bg-secondary);
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-style: italic;
+      color: var(--text-muted);
+    }
+
+    /* Enhanced formatting styles for Vietnamese content */
+    .regulation-ref {
+      background: rgba(76, 175, 80, 0.1);
+      color: #2e7d32;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 500;
+      border: 1px solid rgba(76, 175, 80, 0.3);
+    }
+
+    .highlight-term {
+      background: linear-gradient(120deg, rgba(255, 193, 7, 0.2) 0%, rgba(255, 193, 7, 0.1) 100%);
+      color: #e65100;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-weight: 600;
+      border-bottom: 1px dotted #ff9800;
+    }
+
+    .percentage {
+      background: rgba(33, 150, 243, 0.1);
+      color: #1565c0;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-weight: 600;
+      font-family: 'Courier New', monospace;
+    }
+
+    .time-period {
+      background: rgba(156, 39, 176, 0.1);
+      color: #7b1fa2;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-weight: 500;
+      font-style: italic;
+    }
+
+    /* Improved answer section styling */
+    .answer-summary p {
+      margin: 8px 0;
+      font-size: 16px;
+      color: var(--text-primary);
+    }
+
+    .answer-details p {
+      margin: 10px 0;
+      line-height: 1.6;
+    }
+
+    .answer-see-more p {
+      margin: 8px 0;
+      line-height: 1.5;
+    }
+
+    /* Enhanced list styling */
+    .answer-list li strong {
+      color: var(--accent);
+    }
+
+    .answer-list li em {
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* Better spacing for Vietnamese text */
+    .answer-content p:first-child {
+      margin-top: 0;
+    }
+
+    .answer-content p:last-child {
+      margin-bottom: 0;
+    }
+
+    .message.user .message-bubble {
+      background: var(--bg-user);
+      color: var(--text-primary);
+      margin-left: auto;
+    }
+
+    .message.assistant .message-bubble {
+      background: var(--bg-assistant);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+    }
+
+    .message-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .message.user .message-meta {
+      justify-content: flex-end;
+    }
+
+    .citations {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .citation {
+      background: var(--bg-chat);
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      transition: all 0.3s ease;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .citation:hover {
+      background: var(--accent);
+      color: white;
+      transform: translateY(-1px);
+      box-shadow: 0 2px 8px rgba(66, 153, 225, 0.3);
+    }
+
+    .citation::before {
+      content: "📄";
+      font-size: 10px;
+    }
+
+    /* Enhanced typography for answers */
+    .answer-content p {
+      margin-bottom: 12px;
+      text-align: justify;
+    }
+
+    .answer-content p:last-child {
+      margin-bottom: 0;
+    }
+
+    .answer-content strong {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .answer-content ul li::marker {
+      color: var(--accent);
+    }
+
+    /* Smooth animations */
+    .message-bubble {
+      animation: slideInUp 0.4s ease-out;
+    }
+
+    @keyframes slideInUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* Loading dots animation */
+    .typing-dots {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .typing-dots span {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: typingDots 1.4s infinite ease-in-out;
+    }
+
+    .typing-dots span:nth-child(1) {
+      animation-delay: -0.32s;
+    }
+
+    .typing-dots span:nth-child(2) {
+      animation-delay: -0.16s;
+    }
+
+    @keyframes typingDots {
+
+      0%,
+      80%,
+      100% {
+        transform: scale(0.8);
+        opacity: 0.5;
+      }
+
+      40% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .input-area {
+      padding: 20px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-secondary);
+      transition: var(--transition);
+    }
+
+    .input-container {
+      max-width: 800px;
+      margin: 0 auto;
+      position: relative;
+    }
+
+    .input-wrapper {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+    }
+
+    .input-field {
+      flex: 1;
+      min-height: 44px;
+      max-height: 120px;
+      padding: 12px 16px;
+      background: var(--bg-chat);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      color: var(--text-primary);
+      font-size: 16px;
+      resize: none;
+      outline: none;
+      font-family: inherit;
+      transition: var(--transition);
+      box-shadow: var(--shadow);
+    }
+
+    .input-field:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.1);
+    }
+
+    .input-field::placeholder {
+      color: var(--text-muted);
+    }
+
+    .send-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: none;
+      color: white;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: var(--transition);
+      box-shadow: var(--shadow);
+    }
+
+    .send-btn:hover {
+      background: var(--accent-hover);
+      transform: scale(1.05);
+    }
+
+    .send-btn:disabled {
+      background: var(--border);
+      cursor: not-allowed;
+      transform: none;
+      opacity: 0.6;
+    }
+
+    .input-guidance {
+      margin-top: 8px;
+      padding: 0 4px;
+    }
+
+    .guidance-text {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      display: block;
+    }
+
+    .guidance-text strong {
+      color: var(--text-secondary);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-muted);
+    }
+
+    .empty-state h3 {
+      font-size: 24px;
+      margin-bottom: 8px;
+      color: var(--text-secondary);
+    }
+
+    .empty-state p {
+      font-size: 16px;
+      margin-bottom: 24px;
+    }
+
+    .example-prompts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    .example-prompt {
+      padding: 16px;
+      background: var(--bg-assistant);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: left;
+    }
+
+    .example-prompt:hover {
+      border-color: var(--accent);
+      background: var(--bg-user);
+    }
+
+    .example-prompt h4 {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--text-primary);
+    }
+
+    .example-prompt p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .sidebar {
+        width: 100%;
+        position: fixed;
+        top: 0;
+        left: -100%;
+        z-index: 1000;
+        transition: left 0.3s;
+      }
+
+      .sidebar.open {
+        left: 0;
+      }
+
+      .main-content {
+        width: 100%;
+      }
+
+      .sidebar-footer {
+        font-size: 10px;
+        padding-top: 6px;
+        margin-top: 6px;
+      }
+
+      .message-content {
+        max-width: 85%;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <div class="logo-icon" id="logoIcon">
+            <img src="logo.png" alt="Logo"
+              onerror="this.style.display='none'; this.parentNode.innerHTML='<span style=&quot;font-size:24px; font-weight:bold;&quot;>HQ</span>';"
+              style="display: block;">
+          </div>
+          <span>HVHQ RAG Assistant</span>
+        </div>
+        <button class="theme-toggle" id="themeToggle" title="Chuyển đổi theme">
+          🌙
+        </button>
+      </div>
+
+      <div class="sidebar-content">
+        <div class="settings-section">
+          <div class="settings-title">Cài đặt</div>
+
+          <div class="setting-item">
+            <label class="setting-label">Knowledge Base</label>
+            <select id="kb"></select>
+          </div>
+
+          <div class="setting-item">
+            <label class="setting-label">LLM Model</label>
+            <select id="llmModel">
+              <option value="">Loading...</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <label class="setting-label">Embedding Model</label>
+            <select id="embModel">
+              <option value="">Loading...</option>
+            </select>
+          </div>
+
+          <div class="setting-item">
+            <label class="setting-label">Top-K Results</label>
+            <input type="number" id="k" value="5" min="1" max="15" />
+          </div>
+
+          <div class="checkbox-item">
+            <input type="checkbox" id="vi" checked />
+            <label>Luôn trả lời tiếng Việt</label>
+          </div>
+
+          <div class="checkbox-item">
+            <input type="checkbox" id="hop" />
+            <label>Multi-hop (nâng cao)</label>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-title">Knowledge Base</div>
+
+          <div class="setting-item">
+            <button class="btn btn-success btn-small" id="createKbBtn" style="width:100%; margin-bottom:8px;">
+              ➕ Tạo KB mới
+            </button>
+            <button class="btn btn-secondary btn-small" id="refreshKbBtn" style="width:100%; margin-bottom:8px;">
+              🔄 Làm mới danh sách
+            </button>
+          </div>
+
+          <div id="kbList" class="kb-grid" style="max-height: 300px; overflow-y: auto;">
+            <!-- KB cards will be loaded here -->
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-title">Quản lý</div>
+
+          <div class="setting-item">
+            <input type="file" id="uploader" style="display:none;" />
+            <button class="btn btn-secondary btn-small" id="uploadBtn" style="width:100%; margin-bottom:8px;">
+              📁 Tải tài liệu
+            </button>
+            <button class="btn btn-secondary btn-small" id="rebuild" style="width:100%; margin-bottom:8px;">
+              🔄 Xây lại chỉ mục
+            </button>
+            <button class="btn btn-danger btn-small" id="clearHistory" style="width:100%;">
+              🗑️ Xóa lịch sử
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-title">Thống kê</div>
+          <div style="font-size:13px; color:var(--text-muted);">
+            <div id="historyCount">0 cuộc hội thoại</div>
+            <div style="margin-top:4px;">v6.5 - HVHQ Edition</div>
+            <div class="sidebar-footer">
+              Khoa Kỹ thuật Cơ sở<br>Học viện Hải quân
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+      <div class="chat-header">
+        <div class="chat-header-content">
+          <div class="chat-title">Trợ lý AI nội bộ Học viện Hải quân</div>
+          <div class="chat-subtitle">Hybrid + Rerank + Multi-DB + Multi-hop</div>
+        </div>
+        <div class="chat-header-actions">
+          <a href="/static/logging_dashboard.html" target="_blank" class="dashboard-btn">
+            📊 Logging Dashboard
+          </a>
+          <a href="/static/enhanced_debug_dashboard.html" target="_blank" class="dashboard-btn">
+            🔍 Enhanced RAG Debug Dashboard
+          </a>
+        </div>
+      </div>
+
+      <div class="chat-container">
+        <div class="chat-messages" id="chatMessages">
+          <div class="empty-state" id="emptyState">
+            <h3>👋 Chào mừng đến với HVHQ RAG Assistant</h3>
+            <p>Hãy bắt đầu cuộc hội thoại bằng cách đặt câu hỏi bên dưới</p>
+
+            <div class="example-prompts">
+              <div class="example-prompt"
+                onclick="setQuestion('Sinh viên không đạt một học phần thì xử lý thế nào theo Quy chế?')">
+                <h4>📚 Quy chế đào tạo</h4>
+                <p>Hỏi về quy định học tập, thi cử</p>
+              </div>
+              <div class="example-prompt" onclick="setQuestion('Điều kiện để được miễn ngoại ngữ là gì?')">
+                <h4>🌐 Miễn ngoại ngữ</h4>
+                <p>Tìm hiểu điều kiện miễn học</p>
+              </div>
+              <div class="example-prompt" onclick="setQuestion('Quy trình nâng ngạch chức danh như thế nào?')">
+                <h4>📈 Nâng ngạch</h4>
+                <p>Hướng dẫn thủ tục nâng ngạch</p>
+              </div>
+              <div class="example-prompt" onclick="setQuestion('Tiêu chuẩn chức danh giảng viên là gì?')">
+                <h4>👨‍🏫 Chức danh</h4>
+                <p>Tìm hiểu tiêu chuẩn nghề nghiệp</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="input-area">
+        <div class="input-container">
+          <div class="input-wrapper">
+            <textarea id="q" class="input-field" placeholder="Nhập câu hỏi tại đây..." rows="1"></textarea>
+            <button class="send-btn" id="ask">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M7 11L12 6L17 11M12 18V7" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+          <div class="input-guidance">
+            <span class="guidance-text">
+              💡 <strong>Lưu ý:</strong> Mô hình có thể đưa ra câu trả lời không chính xác ở một số trường hợp, vì vậy
+              hãy luôn kiểm tra thông tin bạn nhé!
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create KB Modal -->
+  <div id="createKbModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Tạo Knowledge Base mới</span>
+        <button class="close" onclick="closeCreateKbModal()">&times;</button>
+      </div>
+      <form id="createKbForm">
+        <div class="form-group">
+          <label class="form-label" for="kbName">Tên KB (ID):</label>
+          <input type="text" id="kbName" class="form-input" placeholder="vd: chucdanh, quydinh..." required>
+          <small style="color: var(--text-muted); font-size: 12px;">Chỉ sử dụng chữ cái, số, dấu gạch ngang và gạch
+            dưới</small>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="kbDisplayName">Tên hiển thị:</label>
+          <input type="text" id="kbDisplayName" class="form-input" placeholder="vd: Quy định Chức danh">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="kbDescription">Mô tả:</label>
+          <textarea id="kbDescription" class="form-textarea"
+            placeholder="Mô tả ngắn gọn về nội dung Knowledge Base..."></textarea>
+        </div>
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeCreateKbModal()">Hủy</button>
+          <button type="submit" class="btn btn-success">Tạo KB</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- KB Info Modal -->
+  <div id="kbInfoModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title" id="kbInfoTitle">Thông tin Knowledge Base</span>
+        <button class="close" onclick="closeKbInfoModal()">&times;</button>
+      </div>
+      <div id="kbInfoContent">
+        <!-- KB info will be loaded here -->
+      </div>
+
+      <!-- Documents Tab -->
+      <div style="margin-top: 20px;">
+        <div
+          style="display: flex; gap: 10px; margin-bottom: 15px; border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+          <button class="btn btn-secondary btn-small" id="kbInfoTab" onclick="showKbInfoTab()">📊 Thông tin</button>
+          <button class="btn btn-secondary btn-small" id="kbDocsTab" onclick="showKbDocsTab()">📁 Tài liệu</button>
+          <button class="btn btn-secondary btn-small" id="kbAnalysisTab" onclick="showKbAnalysisTab()">🔍 Phân
+            tích</button>
+        </div>
+
+        <div id="kbDocsContent" style="display: none;">
+          <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+            <input type="file" id="kbDocUploader" style="display: none;" accept=".pdf,.doc,.docx,.txt">
+            <button class="btn btn-success btn-small" onclick="document.getElementById('kbDocUploader').click()">
+              📤 Tải tài liệu
+            </button>
+            <button class="btn btn-secondary btn-small" onclick="refreshKbDocuments()">
+              🔄 Làm mới
+            </button>
+          </div>
+          <div id="kbDocumentsList">
+            <!-- Documents list will be loaded here -->
+          </div>
+        </div>
+
+        <div id="kbAnalysisContent" style="display: none;">
+          <div id="kbAnalysisData">
+            <!-- Analysis data will be loaded here -->
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+        <button type="button" class="btn btn-secondary" onclick="closeKbInfoModal()">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div id="confirmDeleteModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span class="modal-title">Xác nhận xóa Knowledge Base</span>
+        <button class="close" onclick="closeConfirmDeleteModal()">&times;</button>
+      </div>
+      <div style="margin-bottom: 20px;">
+        <p>Bạn có chắc chắn muốn xóa Knowledge Base <strong id="deleteKbName"></strong>?</p>
+        <p style="color: #e53e3e; font-size: 14px;">⚠️ Hành động này không thể hoàn tác!</p>
+      </div>
+      <div style="display: flex; gap: 10px; justify-content: flex-end;">
+        <button type="button" class="btn btn-secondary" onclick="closeConfirmDeleteModal()">Hủy</button>
+        <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Xóa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Model Loading Overlay -->
+  <div id="modelLoadingOverlay" class="model-loading-overlay">
+    <div class="model-loading-content">
+      <div class="model-loading-spinner"></div>
+      <div class="model-loading-text" id="modelLoadingText">Đang tải model...</div>
+      <div class="model-loading-subtext" id="modelLoadingSubtext">Vui lòng đợi trong giây lát</div>
+    </div>
+  </div>
+
+  <script>
+    // Theme management
+    const THEME_KEY = 'rag-assistant-theme';
+    let currentTheme = localStorage.getItem(THEME_KEY) || 'dark';
+
+    function initTheme() {
+      document.documentElement.setAttribute('data-theme', currentTheme);
+      updateThemeToggle();
+    }
+
+    function toggleTheme() {
+      currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', currentTheme);
+      localStorage.setItem(THEME_KEY, currentTheme);
+      updateThemeToggle();
+    }
+
+    function updateThemeToggle() {
+      const toggle = document.getElementById('themeToggle');
+      if (toggle) {
+        toggle.textContent = currentTheme === 'dark' ? '☀️' : '🌙';
+        toggle.title = currentTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
+      }
+    }
+
+    // Chat history management
+    let chatHistory = JSON.parse(localStorage.getItem('chatHistory') || '[]');
+    let isProcessing = false;
+
+    function saveChatHistory() {
+      localStorage.setItem('chatHistory', JSON.stringify(chatHistory));
+      updateHistoryDisplay();
+    }
+
+    function addToChatHistory(question, answer, citations, kb) {
+      const timestamp = new Date().toLocaleString('vi-VN');
+      chatHistory.unshift({
+        id: Date.now(),
+        question: question,
+        answer: answer,
+        citations: citations || [],
+        kb: kb,
+        timestamp: timestamp
+      });
+
+      // Keep only last 50 conversations
+      if (chatHistory.length > 50) {
+        chatHistory = chatHistory.slice(0, 50);
+      }
+
+      saveChatHistory();
+    }
+
+    function setQuestion(text) {
+      document.getElementById('q').value = text;
+      document.getElementById('q').focus();
+    }
+
+    function autoResizeTextarea() {
+      const textarea = document.getElementById('q');
+      textarea.style.height = 'auto';
+      textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
+    }
+
+    function clearChatHistory() {
+      if (confirm('Bạn có chắc muốn xóa toàn bộ lịch sử hội thoại?')) {
+        chatHistory = [];
+        saveChatHistory();
+        renderChatMessages();
+      }
+    }
+
+    function updateHistoryDisplay() {
+      const countEl = document.getElementById('historyCount');
+      countEl.textContent = `${chatHistory.length} cuộc hội thoại`;
+      console.log('Updating history display, chat history length:', chatHistory.length);
+      renderChatMessages();
+    }
+
+    function renderChatMessages() {
+      const messagesContainer = document.getElementById('chatMessages');
+      const emptyState = document.getElementById('emptyState');
+
+      console.log('Rendering chat messages, history length:', chatHistory.length);
+
+      if (chatHistory.length === 0) {
+        console.log('No chat history, showing empty state');
+        emptyState.style.display = 'block';
+        // Clear any existing messages
+        const existingMessages = messagesContainer.querySelectorAll('.message');
+        existingMessages.forEach(msg => msg.remove());
+        return;
+      }
+
+      console.log('Chat history exists, hiding empty state and rendering messages');
+      emptyState.style.display = 'none';
+
+      // Clear existing messages
+      const existingMessages = messagesContainer.querySelectorAll('.message');
+      existingMessages.forEach(msg => msg.remove());
+
+      // Render messages in reverse order (oldest first)
+      const reversedHistory = [...chatHistory].reverse();
+
+      reversedHistory.forEach((item, index) => {
+        // User message
+        const userMessage = createMessage('user', item.question, item.timestamp, item.kb);
+        messagesContainer.appendChild(userMessage);
+
+        // Assistant message
+        const assistantMessage = createMessage('assistant', item.answer, item.timestamp, item.kb, item.citations);
+        messagesContainer.appendChild(assistantMessage);
+      });
+
+      // Scroll to bottom
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+
+    function createMessage(type, content, timestamp, kb, citations = null) {
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `message ${type}`;
+
+      const avatar = document.createElement('div');
+      avatar.className = 'message-avatar';
+      avatar.textContent = type === 'user' ? 'U' : 'AI';
+
+      const contentDiv = document.createElement('div');
+      contentDiv.className = 'message-content';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'message-bubble';
+
+      // Enhanced formatting for assistant messages
+      if (type === 'assistant') {
+        bubble.innerHTML = formatAssistantAnswer(content, citations);
+      } else {
+        bubble.textContent = content;
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'message-meta';
+      meta.innerHTML = `<span>${timestamp} • KB: ${kb}</span>`;
+
+      contentDiv.appendChild(bubble);
+
+      // Add citations for assistant messages
+      if (type === 'assistant' && citations && citations.length > 0) {
+        const citationsDiv = document.createElement('div');
+        citationsDiv.className = 'citations';
+
+        citations.forEach((c, index) => {
+          const citation = document.createElement('span');
+          citation.className = 'citation';
+          citation.setAttribute('data-citation-id', index + 1);
+          const left = (c.article || "").trim();
+          citation.textContent = `[${index + 1}] ${(left ? left + " · " : "")}${(c.title || "Tài liệu")}`;
+          citation.title = c.source || c.title;
+          citation.onclick = () => {
+            if (navigator.clipboard) {
+              navigator.clipboard.writeText(c.source || c.title);
+              citation.textContent = '✓ Đã sao chép';
+              setTimeout(() => {
+                citation.textContent = `[${index + 1}] ${(left ? left + " · " : "")}${(c.title || "Tài liệu")}`;
+              }, 1000);
+            }
+          };
+          citationsDiv.appendChild(citation);
+        });
+
+        contentDiv.appendChild(citationsDiv);
+      }
+
+      contentDiv.appendChild(meta);
+
+      messageDiv.appendChild(avatar);
+      messageDiv.appendChild(contentDiv);
+
+      return messageDiv;
+    }
+
+    function removeHistoryItem(id) {
+      chatHistory = chatHistory.filter(item => item.id !== id);
+      saveChatHistory();
+    }
+
+    function formatAssistantAnswer(content, citations = null) {
+      // Use marked.js library for proper markdown parsing
+      // This handles lists, headers, bold, italic correctly
+
+      let processedContent = content;
+
+      // Normalize line breaks
+      processedContent = processedContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+      // Configure marked options for better rendering
+      if (typeof marked !== 'undefined') {
+        marked.setOptions({
+          breaks: true,      // Convert \n to <br>
+          gfm: true,         // GitHub Flavored Markdown
+          headerIds: false,  // Don't add IDs to headers
+          mangle: false      // Don't escape autolinks
+        });
+
+        // Pre-process: Format citations [n] before markdown parsing
+        if (citations && Array.isArray(citations) && citations.length > 0) {
+          citations.forEach((citation, index) => {
+            const citationNum = index + 1;
+            const citationPattern = new RegExp(`\\[${citationNum}\\]`, 'g');
+            processedContent = processedContent.replace(citationPattern,
+              `<span class="citation-ref" onclick="highlightCitation(${citationNum})" title="${citation.title || 'Nguồn tham khảo'}">[${citationNum}]</span>`
+            );
+          });
+        } else {
+          // Handle citations without detailed info
+          processedContent = processedContent.replace(/\[(\d+)\]/g,
+            '<span class="citation-ref" onclick="highlightCitation($1)" title="Nguồn tham khảo $1">[$1]</span>'
+          );
+        }
+
+        // Parse markdown to HTML using marked.js
+        let htmlContent = marked.parse(processedContent);
+
+        // Post-process: Add custom classes for styling
+        // Add class to unordered lists
+        htmlContent = htmlContent.replace(/<ul>/g, '<ul class="answer-list">');
+        // Add class to ordered lists - default starts at 1
+        htmlContent = htmlContent.replace(/<ol>/g, '<ol class="answer-numbered-list" style="--start-num: 0">');
+        // Handle ordered lists with start attribute - set --start-num to (start - 1) for counter
+        htmlContent = htmlContent.replace(/<ol start="(\d+)">/g, (match, startNum) => {
+          const counterStart = parseInt(startNum) - 1;
+          return `<ol class="answer-numbered-list" start="${startNum}" style="--start-num: ${counterStart}">`;
+        });
+
+        // POST-PROCESS: Merge numbered headers with following bullet lists into sections
+        // Pattern: <ol>...<li>Header</li></ol>\n<ul>...bullets...</ul>
+        // Wrap them in a section div for better styling
+        htmlContent = htmlContent.replace(
+          /(<ol class="answer-numbered-list"[^>]*>[\s\S]*?<\/ol>)\s*(<ul class="answer-list">[\s\S]*?<\/ul>)/g,
+          '<div class="numbered-section">$1$2</div>'
+        );
+
+        // Highlight important Vietnamese terms
+        const importantTerms = [
+          /(Giảng viên chính)/gi,
+          /(Giảng viên cao cấp)/gi,
+          /(Phó giáo sư)/gi,
+          /(Giáo sư)/gi,
+          /(Tiến sĩ)/gi,
+          /(Thạc sĩ)/gi,
+          /(Học viện Hải quân)/gi
+        ];
+
+        importantTerms.forEach(pattern => {
+          htmlContent = htmlContent.replace(pattern, '<span class="highlight-term">$1</span>');
+        });
+
+        // Format regulatory references
+        htmlContent = htmlContent.replace(/(Điều\s+\d+)/gi, '<span class="regulation-ref">$1</span>');
+        htmlContent = htmlContent.replace(/(Khoản\s+\d+)/gi, '<span class="regulation-ref">$1</span>');
+
+        // Format time periods
+        htmlContent = htmlContent.replace(/(\d+\s+(năm|tháng|tuần|ngày))/gi, '<span class="time-period">$1</span>');
+
+        return `<div class="answer-content">${htmlContent}</div>`;
+      }
+
+      // Fallback: Simple formatting if marked.js not loaded
+      return `<div class="answer-content"><p>${processedContent.replace(/\n/g, '<br>')}</p></div>`;
+    }
+
+    // Helper function to format inline content (bold, citations, etc.)
+    function formatInlineContent(text, citations = null) {
+      if (!text) return '';
+
+      let processedText = text;
+
+      // Enhanced bold formatting - handle multiple patterns
+      processedText = processedText.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+      processedText = processedText.replace(/\*([^\*]+)\*/g, '<em>$1</em>');
+
+      // Format citations with better detection and handling
+      if (citations && Array.isArray(citations) && citations.length > 0) {
+        citations.forEach((citation, index) => {
+          const citationNum = index + 1;
+          const citationPattern = new RegExp(`\\[${citationNum}\\]`, 'g');
+          processedText = processedText.replace(citationPattern,
+            `<span class="citation-ref" onclick="highlightCitation(${citationNum})" title="${citation.title || 'Nguồn tham khảo'}">[${citationNum}]</span>`
+          );
+        });
+
+        // Handle [n] placeholders
+        let citationCounter = 1;
+        processedText = processedText.replace(/\[n\]/g, () => {
+          const citationNum = citationCounter++;
+          return `<span class="citation-ref" onclick="highlightCitation(${citationNum})">[${citationNum}]</span>`;
+        });
+
+        // Handle [n] – [n] patterns
+        processedText = processedText.replace(/\[n\]\s*[–-]\s*\[n\]/g, () => {
+          const citationNum = citationCounter++;
+          return `<span class="citation-ref" onclick="highlightCitation(${citationNum})">[${citationNum}]</span>`;
+        });
+      } else {
+        // Handle any remaining citation patterns without detailed citation info
+        processedText = processedText.replace(/\[(\d+)\]/g,
+          '<span class="citation-ref" onclick="highlightCitation($1)" title="Nguồn tham khảo $1">[$1]</span>'
+        );
+      }
+
+      // Format regulatory references for Vietnamese legal documents
+      processedText = processedText.replace(/(Điều\s+\d+)/gi, '<span class="regulation-ref">$1</span>');
+      processedText = processedText.replace(/(Khoản\s+\d+)/gi, '<span class="regulation-ref">$1</span>');
+      processedText = processedText.replace(/(Phụ lục\s+[IVX\d]+)/gi, '<span class="regulation-ref">$1</span>');
+      processedText = processedText.replace(/(Mục\s+\d+)/gi, '<span class="regulation-ref">$1</span>');
+
+      // Highlight important terms specific to Vietnamese academic context
+      const importantTerms = [
+        /(Giảng viên chính)/gi,
+        /(Phó giáo sư)/gi,
+        /(Giáo sư)/gi,
+        /(Tiến sĩ)/gi,
+        /(Thạc sĩ)/gi,
+        /(Học viện Hải quân)/gi,
+        /(tiêu chuẩn chức danh)/gi,
+        /(học hàm)/gi,
+        /(học vị)/gi
+      ];
+
+      importantTerms.forEach(pattern => {
+        processedText = processedText.replace(pattern, '<span class="highlight-term">$1</span>');
+      });
+
+      // Format numbers and time periods
+      processedText = processedText.replace(/(\d+%)/g, '<span class="percentage">$1</span>');
+      processedText = processedText.replace(/(\d+\s+(năm|tháng|tuần|ngày))/gi, '<span class="time-period">$1</span>');
+
+      // Clean up any double formatting
+      processedText = processedText.replace(/<strong><strong>/g, '<strong>');
+      processedText = processedText.replace(/<\/strong><\/strong>/g, '</strong>');
+
+      return processedText;
+    }
+
+    function highlightCitation(citationNumber) {
+      // Highlight the corresponding citation
+      const citations = document.querySelectorAll('.citation');
+      citations.forEach(citation => {
+        citation.style.background = 'var(--bg-chat)';
+        citation.style.color = 'var(--text-secondary)';
+      });
+
+      const targetCitation = document.querySelector(`[data-citation-id="${citationNumber}"]`);
+      if (targetCitation) {
+        targetCitation.style.background = 'var(--accent)';
+        targetCitation.style.color = 'white';
+        targetCitation.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        // Reset highlight after 3 seconds
+        setTimeout(() => {
+          targetCitation.style.background = 'var(--bg-chat)';
+          targetCitation.style.color = 'var(--text-secondary)';
+        }, 3000);
+      } else {
+        // If no specific citation found, show a general notification
+        showNotification(`Tham khảo nguồn số ${citationNumber}`, 'info');
+      }
+    }
+
+    // Enhanced citation display function
+    function showCitation(citationNumber, title = '') {
+      // First try to highlight the citation
+      highlightCitation(citationNumber);
+
+      // Show additional info if title is provided
+      if (title) {
+        showNotification(`Nguồn ${citationNumber}: ${title}`, 'info');
+      }
+    }
+
+    // Utility function to show notifications
+    function showNotification(message, type = 'info') {
+      // Create notification element
+      const notification = document.createElement('div');
+      notification.className = `notification notification-${type}`;
+      notification.innerHTML = `
+        <div class="notification-content">
+          <span class="notification-icon">${type === 'info' ? 'ℹ️' : '⚠️'}</span>
+          <span class="notification-message">${message}</span>
+        </div>
+      `;
+
+      // Add styles if not already present
+      if (!document.querySelector('#notification-styles')) {
+        const styles = document.createElement('style');
+        styles.id = 'notification-styles';
+        styles.textContent = `
+          .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px 16px;
+            box-shadow: var(--shadow);
+            z-index: 1000;
+            max-width: 350px;
+            animation: slideInRight 0.3s ease-out;
+          }
+          
+          .notification-info {
+            border-left: 4px solid var(--accent);
+          }
+          
+          .notification-content {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+          }
+          
+          .notification-message {
+            color: var(--text-primary);
+            font-size: 14px;
+            line-height: 1.4;
+          }
+          
+          @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+          }
+          
+          @keyframes slideOutRight {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(100%); opacity: 0; }
+          }
+        `;
+        document.head.appendChild(styles);
+      }
+
+      // Add to page
+      document.body.appendChild(notification);
+
+      // Auto remove after 4 seconds
+      setTimeout(() => {
+        notification.style.animation = 'slideOutRight 0.3s ease-in forwards';
+        setTimeout(() => {
+          if (notification.parentNode) {
+            notification.parentNode.removeChild(notification);
+          }
+        }, 300);
+      }, 4000);
+    }
+
+    async function getKbs() {
+      const r = await fetch("/kbs");
+      const js = await r.json();
+      const sel = document.getElementById("kb");
+      sel.innerHTML = "";
+      (js.kbs || ["default"]).forEach(k => {
+        const opt = document.createElement("option"); opt.value = k; opt.textContent = k; sel.appendChild(opt);
+      });
+    }
+
+    async function getModels() {
+      try {
+        const r = await fetch("/models");
+        const data = await r.json();
+
+        // Populate LLM models
+        const llmSel = document.getElementById("llmModel");
+        llmSel.innerHTML = '<option value="">Mặc định</option>';
+        (data.llm_models || []).forEach(model => {
+          const opt = document.createElement("option");
+          opt.value = model.path;
+          opt.textContent = `${model.name} ${model.active ? '(active)' : ''}`;
+          if (model.active) opt.selected = true;
+          llmSel.appendChild(opt);
+        });
+
+        // Populate embedding models
+        const embSel = document.getElementById("embModel");
+        embSel.innerHTML = '<option value="">Mặc định</option>';
+        (data.embedding_models || []).forEach(model => {
+          const opt = document.createElement("option");
+          opt.value = model.path;
+          opt.textContent = `${model.name} ${model.active ? '(active)' : ''}`;
+          if (model.active) opt.selected = true;
+          embSel.appendChild(opt);
+        });
+
+        // Load saved selections from localStorage
+        const savedLlm = localStorage.getItem('selectedLlmModel');
+        const savedEmb = localStorage.getItem('selectedEmbModel');
+        if (savedLlm) llmSel.value = savedLlm;
+        if (savedEmb) embSel.value = savedEmb;
+
+      } catch (error) {
+        console.error('Error loading models:', error);
+        document.getElementById("llmModel").innerHTML = '<option value="">Lỗi tải models</option>';
+        document.getElementById("embModel").innerHTML = '<option value="">Lỗi tải models</option>';
+      }
+    }
+
+    async function changeModel(modelType, modelPath) {
+      const selector = modelType === 'llm' ? document.getElementById("llmModel") : document.getElementById("embModel");
+      const originalText = selector.options[selector.selectedIndex].text;
+      const modelName = originalText.split(' (')[0]; // Extract model name without status
+
+      try {
+        console.log(`[DEBUG] Starting model change: ${modelType} -> ${modelPath}`);
+
+        // Show enhanced loading overlay
+        showModelLoadingOverlay(modelType, modelName);
+
+        // Also disable the selector
+        selector.disabled = true;
+
+        // Add timeout for model loading (30 seconds)
+        const timeoutPromise = new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('Model loading timeout (30s)')), 30000);
+        });
+
+        console.log('[DEBUG] Sending model change request...');
+        const modelChangePromise = postJSON("/models/change", {
+          model_type: modelType,
+          model_path: modelPath
+        });
+
+        const response = await Promise.race([modelChangePromise, timeoutPromise]);
+        console.log('[DEBUG] Model change response received:', response);
+
+        if (response.ok) {
+          // Save to localStorage
+          localStorage.setItem(modelType === 'llm' ? 'selectedLlmModel' : 'selectedEmbModel', modelPath);
+
+          // Show success message
+          showNotification(`✅ ${modelType.toUpperCase()} model loaded successfully: ${modelName}`, 'success');
+
+          // Refresh model list to update active status
+          setTimeout(() => getModels(), 1000);
+        } else {
+          throw new Error(response.error || 'Unknown error');
+        }
+      } catch (error) {
+        console.error('Error changing model:', error);
+        showNotification(`❌ Lỗi thay đổi ${modelType.toUpperCase()} model: ${error.message}`, 'error');
+
+        // Reset selection
+        selector.value = '';
+      } finally {
+        // Hide loading overlay and re-enable selector
+        hideModelLoadingOverlay();
+        selector.disabled = false;
+      }
+    }
+
+    function showNotification(message, type = 'info') {
+      // Create notification element
+      const notification = document.createElement('div');
+      notification.className = `notification notification-${type}`;
+      notification.textContent = message;
+      notification.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        padding: 12px 20px;
+        border-radius: 8px;
+        color: white;
+        font-weight: 500;
+        z-index: 10000;
+        max-width: 400px;
+        word-wrap: break-word;
+        background: ${type === 'success' ? '#10b981' : type === 'error' ? '#ef4444' : '#3b82f6'};
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        transform: translateX(100%);
+        transition: transform 0.3s ease;
+      `;
+
+      document.body.appendChild(notification);
+
+      // Animate in
+      setTimeout(() => {
+        notification.style.transform = 'translateX(0)';
+      }, 100);
+
+      // Auto remove after 3 seconds
+      setTimeout(() => {
+        notification.style.transform = 'translateX(100%)';
+        setTimeout(() => {
+          if (notification.parentNode) {
+            notification.parentNode.removeChild(notification);
+          }
+        }, 300);
+      }, 3000);
+    }
+
+    function showModelLoadingOverlay(modelType, modelName) {
+      console.log(`[DEBUG] Showing loading overlay for ${modelType} model: ${modelName}`);
+      const overlay = document.getElementById('modelLoadingOverlay');
+      const textEl = document.getElementById('modelLoadingText');
+      const subtextEl = document.getElementById('modelLoadingSubtext');
+
+      textEl.textContent = `Đang tải ${modelType.toUpperCase()} model...`;
+      subtextEl.textContent = `Model: ${modelName}`;
+
+      overlay.classList.add('show');
+    }
+
+    function hideModelLoadingOverlay() {
+      console.log('[DEBUG] Hiding loading overlay');
+      const overlay = document.getElementById('modelLoadingOverlay');
+      overlay.classList.remove('show');
+    }
+
+    async function postJSON(url, data) {
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+
+      if (!r.ok) {
+        const errorText = await r.text();
+        throw new Error(`HTTP ${r.status}: ${errorText}`);
+      }
+
+      return r.json();
+    }
+
+    function addTypingIndicator() {
+      const messagesContainer = document.getElementById('chatMessages');
+      const emptyState = document.getElementById('emptyState');
+      emptyState.style.display = 'none';
+
+      const typingDiv = document.createElement('div');
+      typingDiv.className = 'message assistant';
+      typingDiv.id = 'typing-indicator';
+
+      const avatar = document.createElement('div');
+      avatar.className = 'message-avatar';
+      avatar.textContent = 'AI';
+
+      const contentDiv = document.createElement('div');
+      contentDiv.className = 'message-content';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'message-bubble';
+      bubble.innerHTML = `
+        <div style="display: flex; align-items: center; gap: 8px; opacity: 0.8;">
+          <span>Đang xử lý</span>
+          <div class="typing-dots">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+        </div>
+      `;
+
+      contentDiv.appendChild(bubble);
+      typingDiv.appendChild(avatar);
+      typingDiv.appendChild(contentDiv);
+
+      messagesContainer.appendChild(typingDiv);
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+
+    function removeTypingIndicator() {
+      const typing = document.getElementById('typing-indicator');
+      if (typing) typing.remove();
+    }
+    async function sendMessage() {
+      if (isProcessing) return;
+
+      const q = document.getElementById("q").value.trim();
+      if (!q) return;
+
+      const vi = document.getElementById("vi").checked;
+      const hop = document.getElementById("hop").checked;
+      const k = parseInt(document.getElementById("k").value || "5");
+      const kb = document.getElementById("kb").value || "default";
+      const llmModel = document.getElementById("llmModel").value || null;
+      const embModel = document.getElementById("embModel").value || null;
+
+      // Disable input and show processing state
+      isProcessing = true;
+      const sendBtn = document.getElementById("ask");
+      const input = document.getElementById("q");
+
+      sendBtn.disabled = true;
+      input.disabled = true;
+
+      // Add user message immediately
+      const timestamp = new Date().toLocaleString('vi-VN');
+      const userMessage = createMessage('user', q, timestamp, kb);
+      const messagesContainer = document.getElementById('chatMessages');
+      const emptyState = document.getElementById('emptyState');
+
+      emptyState.style.display = 'none';
+      messagesContainer.appendChild(userMessage);
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+      // Clear input
+      input.value = "";
+      autoResizeTextarea();
+
+      // Add typing indicator
+      addTypingIndicator();
+
+      try {
+        const res = await postJSON("/ask", {
+          question: q,
+          force_vietnamese: vi,
+          top_k: k,
+          kb: kb,
+          multi_hop: hop,
+          llm_model: llmModel,
+          emb_model: embModel
+        });
+        const answer = res.answer || "(không có)";
+        const citations = res.citations || [];
+
+        // Remove typing indicator
+        removeTypingIndicator();
+
+        // Add assistant message
+        const assistantMessage = createMessage('assistant', answer, timestamp, kb, citations);
+        messagesContainer.appendChild(assistantMessage);
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+        // Add to chat history
+        addToChatHistory(q, answer, citations, kb);
+
+      } catch (e) {
+        removeTypingIndicator();
+        const errorMessage = createMessage('assistant', `Lỗi: ${e}`, timestamp, kb);
+        messagesContainer.appendChild(errorMessage);
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+      } finally {
+        // Re-enable input
+        isProcessing = false;
+        sendBtn.disabled = false;
+        input.disabled = false;
+        input.focus();
+      }
+    }
+
+    document.getElementById("ask").onclick = sendMessage;
+    document.getElementById("rebuild").onclick = async () => {
+      const kb = document.getElementById("kb").value || "default";
+      const btn = document.getElementById("rebuild");
+      const originalText = btn.textContent;
+
+      btn.disabled = true;
+      btn.textContent = "🔄 Đang xây dựng...";
+
+      try {
+        const r = await fetch(`/build-index?kb=${encodeURIComponent(kb)}`, { method: "POST" });
+        const js = await r.json().catch(() => ({}));
+        alert("Rebuild KB '" + kb + "': " + JSON.stringify(js));
+      } catch (e) {
+        alert("Lỗi rebuild: " + e);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    };
+
+    document.getElementById("uploadBtn").onclick = async () => {
+      document.getElementById("uploader").click();
+    };
+
+    document.getElementById("uploader").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+
+      const btn = document.getElementById("uploadBtn");
+      const originalText = btn.textContent;
+
+      btn.disabled = true;
+      btn.textContent = "📤 Đang tải...";
+
+      try {
+        const fd = new FormData();
+        fd.append("file", f);
+        const r = await fetch("/upload", { method: "POST", body: fd });
+
+        if (r.ok) {
+          alert("✅ Tải lên thành công! Hãy Rebuild để cập nhật chỉ mục.");
+        } else {
+          alert("❌ Lỗi tải lên: " + r.status);
+        }
+      } catch (e) {
+        alert("❌ Lỗi: " + e);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+        e.target.value = ""; // Clear file input
+      }
+    };
+
+    document.getElementById("clearHistory").onclick = clearChatHistory;
+
+    // Theme toggle
+    document.getElementById("themeToggle").onclick = toggleTheme;
+
+    // Add Enter key support for question textarea
+    const textarea = document.getElementById("q");
+    textarea.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    // Auto-resize textarea
+    textarea.addEventListener("input", autoResizeTextarea);
+
+    // Model selection event listeners
+    document.getElementById("llmModel").addEventListener("change", function (e) {
+      if (e.target.value) {
+        changeModel('llm', e.target.value);
+      }
+    });
+
+    document.getElementById("embModel").addEventListener("change", function (e) {
+      if (e.target.value) {
+        changeModel('embedding', e.target.value);
+      }
+    });
+
+    // =============================================================================
+    //                           KB MANAGEMENT FUNCTIONS
+    // =============================================================================
+
+    async function loadKBList() {
+      try {
+        const response = await fetch('/kbs');
+        const data = await response.json();
+
+        if (data.ok !== false && data.kbs_info) {
+          displayKBList(data.kbs_info);
+        } else {
+          console.error('Failed to load KB list:', data.error);
+        }
+      } catch (error) {
+        console.error('Error loading KB list:', error);
+      }
+    }
+
+    function displayKBList(kbsInfo) {
+      const kbList = document.getElementById('kbList');
+      kbList.innerHTML = '';
+
+      kbsInfo.forEach(kb => {
+        const kbCard = document.createElement('div');
+        kbCard.className = 'kb-card';
+
+        const currentKb = document.getElementById('kb').value;
+        if (kb.name === currentKb) {
+          kbCard.classList.add('active');
+        }
+
+        // Determine KB icon based on name or type
+        let kbIcon = '📚';
+        if (kb.name === 'default') kbIcon = '🏠';
+        else if (kb.name.includes('regulation') || kb.name.includes('quy')) kbIcon = '📋';
+        else if (kb.name.includes('law') || kb.name.includes('luat')) kbIcon = '⚖️';
+        else if (kb.name.includes('guide') || kb.name.includes('huong')) kbIcon = '📖';
+
+        // Determine status
+        const statusClass = kb.has_index ? 'indexed' : 'building';
+        const statusText = kb.has_index ? '✓ Indexed' : '⚠ Building';
+
+        kbCard.innerHTML = `
+          <div class="kb-card-header">
+            <div class="kb-card-title" onclick="selectKB('${kb.name}')">
+              <span class="kb-card-icon">${kbIcon}</span>
+              ${kb.display_name || kb.name}
+            </div>
+            <div class="kb-card-actions">
+              <button class="kb-card-btn" onclick="showKBInfo('${kb.name}')" title="Xem thông tin">
+                ℹ️
+              </button>
+              <button class="kb-card-btn" onclick="rebuildKB('${kb.name}')" title="Rebuild index">
+                🔄
+              </button>
+              ${kb.name !== 'default' ? `<button class="kb-card-btn" onclick="confirmDeleteKB('${kb.name}')" title="Xóa KB">🗑️</button>` : ''}
+            </div>
+          </div>
+          <div class="kb-card-info">
+            <span>${kb.total_chunks || 0} chunks • ${kb.document_count || 0} docs</span>
+            <span class="kb-status ${statusClass}">${statusText}</span>
+          </div>
+        `;
+
+        kbList.appendChild(kbCard);
+      });
+    }
+
+    function selectKB(kbName) {
+      document.getElementById('kb').value = kbName;
+      loadKBList(); // Refresh to update selection highlight
+    }
+
+    async function showKBInfo(kbName) {
+      try {
+        const response = await fetch(`/kbs/${kbName}`);
+        const data = await response.json();
+
+        if (data.ok && data.kb_info) {
+          displayKBInfo(data.kb_info);
+        } else {
+          alert('Không thể tải thông tin KB: ' + (data.error || 'Unknown error'));
+        }
+      } catch (error) {
+        alert('Lỗi khi tải thông tin KB: ' + error.message);
+      }
+    }
+
+    let currentKbName = '';
+
+    function displayKBInfo(kbInfo) {
+      const modal = document.getElementById('kbInfoModal');
+      const title = document.getElementById('kbInfoTitle');
+      const content = document.getElementById('kbInfoContent');
+
+      currentKbName = kbInfo.name;
+      title.textContent = `Thông tin KB: ${kbInfo.metadata?.display_name || kbInfo.name}`;
+
+      const metadata = kbInfo.metadata || {};
+      const stats = metadata.statistics || {};
+      const quality = metadata.quality_metrics || {};
+
+      content.innerHTML = `
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+          <div>
+            <h4 style="margin-bottom: 10px; color: var(--text-primary);">Thông tin cơ bản</h4>
+            <p><strong>Tên:</strong> ${kbInfo.name}</p>
+            <p><strong>Tên hiển thị:</strong> ${metadata.display_name || 'N/A'}</p>
+            <p><strong>Mô tả:</strong> ${metadata.description || 'N/A'}</p>
+            <p><strong>Tạo lúc:</strong> ${metadata.created_at ? new Date(metadata.created_at).toLocaleString('vi-VN') : 'N/A'}</p>
+            <p><strong>Cập nhật:</strong> ${metadata.updated_at ? new Date(metadata.updated_at).toLocaleString('vi-VN') : 'N/A'}</p>
+          </div>
+          <div>
+            <h4 style="margin-bottom: 10px; color: var(--text-primary);">Thống kê</h4>
+            <p><strong>Tài liệu:</strong> ${metadata.total_documents || 0}</p>
+            <p><strong>Chunks:</strong> ${metadata.total_chunks || 0}</p>
+            <p><strong>Kích thước:</strong> ${metadata.total_size_bytes ? (metadata.total_size_bytes / 1024 / 1024).toFixed(2) + ' MB' : 'N/A'}</p>
+            <p><strong>Embedding model:</strong> ${metadata.embedding_model_name || 'N/A'}</p>
+            <p><strong>Dimension:</strong> ${metadata.embedding_dimension || 'N/A'}</p>
+          </div>
+        </div>
+
+        ${quality.overall_score !== undefined ? `
+        <div style="margin-top: 20px;">
+          <h4 style="margin-bottom: 10px; color: var(--text-primary);">Chất lượng Index</h4>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <p><strong>Điểm tổng:</strong> ${quality.overall_score.toFixed(1)}/100</p>
+            <p><strong>Chunks trống:</strong> ${quality.empty_chunks || 0}</p>
+            <p><strong>Chunks trùng:</strong> ${quality.duplicate_chunks || 0}</p>
+            <p><strong>Validation:</strong> ${quality.validation_passed ? '✅ Passed' : '❌ Failed'}</p>
+          </div>
+        </div>
+        ` : ''}
+
+        ${stats.avg_chunk_length ? `
+        <div style="margin-top: 20px;">
+          <h4 style="margin-bottom: 10px; color: var(--text-primary);">Thống kê Chunks</h4>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <p><strong>Độ dài TB:</strong> ${Math.round(stats.avg_chunk_length)} ký tự</p>
+            <p><strong>Min/Max:</strong> ${stats.min_chunk_length}/${stats.max_chunk_length}</p>
+            <p><strong>Điều khoản:</strong> ${stats.articles_detected || 0}</p>
+            <p><strong>Phụ lục:</strong> ${stats.annexes_detected || 0}</p>
+          </div>
+        </div>
+        ` : ''}
+      `;
+
+      // Reset tabs
+      showKbInfoTab();
+
+      modal.style.display = 'block';
+    }
+
+    // Tab management functions
+    function showKbInfoTab() {
+      document.getElementById('kbInfoTab').className = 'btn btn-primary btn-small';
+      document.getElementById('kbDocsTab').className = 'btn btn-secondary btn-small';
+      document.getElementById('kbAnalysisTab').className = 'btn btn-secondary btn-small';
+
+      document.getElementById('kbDocsContent').style.display = 'none';
+      document.getElementById('kbAnalysisContent').style.display = 'none';
+    }
+
+    function showKbDocsTab() {
+      document.getElementById('kbInfoTab').className = 'btn btn-secondary btn-small';
+      document.getElementById('kbDocsTab').className = 'btn btn-primary btn-small';
+      document.getElementById('kbAnalysisTab').className = 'btn btn-secondary btn-small';
+
+      document.getElementById('kbDocsContent').style.display = 'block';
+      document.getElementById('kbAnalysisContent').style.display = 'none';
+
+      loadKbDocuments();
+    }
+
+    function showKbAnalysisTab() {
+      document.getElementById('kbInfoTab').className = 'btn btn-secondary btn-small';
+      document.getElementById('kbDocsTab').className = 'btn btn-secondary btn-small';
+      document.getElementById('kbAnalysisTab').className = 'btn btn-primary btn-small';
+
+      document.getElementById('kbDocsContent').style.display = 'none';
+      document.getElementById('kbAnalysisContent').style.display = 'block';
+
+      loadKbAnalysis();
+    }
+
+    // Document management functions
+    async function loadKbDocuments() {
+      if (!currentKbName) return;
+
+      try {
+        const response = await fetch(`/kbs/${currentKbName}/documents`);
+        const data = await response.json();
+
+        if (data.ok) {
+          displayKbDocuments(data.documents, data.total_size_bytes);
+        } else {
+          document.getElementById('kbDocumentsList').innerHTML = `<p style="color: #e53e3e;">Lỗi: ${data.error}</p>`;
+        }
+      } catch (error) {
+        document.getElementById('kbDocumentsList').innerHTML = `<p style="color: #e53e3e;">Lỗi: ${error.message}</p>`;
+      }
+    }
+
+    function displayKbDocuments(documents, totalSize) {
+      const container = document.getElementById('kbDocumentsList');
+
+      if (documents.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-muted); text-align: center;">Chưa có tài liệu nào</p>';
+        return;
+      }
+
+      const totalSizeMB = (totalSize / 1024 / 1024).toFixed(2);
+
+      container.innerHTML = `
+        <div style="margin-bottom: 15px; padding: 10px; background: var(--bg-chat); border-radius: 6px;">
+          <strong>Tổng cộng:</strong> ${documents.length} tài liệu • ${totalSizeMB} MB
+        </div>
+        <div style="max-height: 300px; overflow-y: auto;">
+          ${documents.map(doc => `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; margin: 5px 0; background: var(--bg-secondary); border-radius: 6px; border: 1px solid var(--border);">
+              <div style="flex: 1; min-width: 0;">
+                <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">
+                  ${doc.filename}
+                  ${!doc.exists ? ' <span style="color: #e53e3e;">❌ Không tồn tại</span>' : ''}
+                </div>
+                <div style="font-size: 12px; color: var(--text-muted);">
+                  ${doc.size_mb} MB • ${doc.text_length.toLocaleString()} ký tự
+                  ${doc.modified_at ? ` • ${new Date(doc.modified_at).toLocaleString('vi-VN')}` : ''}
+                </div>
+              </div>
+              <div style="display: flex; gap: 5px; margin-left: 10px;">
+                <button class="kb-action-btn btn-danger" onclick="deleteKbDocument('${doc.path}')" title="Xóa tài liệu">
+                  🗑️
+                </button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    async function deleteKbDocument(filePath) {
+      if (!confirm(`Bạn có chắc muốn xóa tài liệu "${filePath.split('/').pop()}"?`)) {
+        return;
+      }
+
+      try {
+        const response = await fetch(`/kbs/${currentKbName}/documents?file_path=${encodeURIComponent(filePath)}`, {
+          method: 'DELETE'
+        });
+        const data = await response.json();
+
+        if (data.ok) {
+          alert('✅ Xóa tài liệu thành công!');
+          loadKbDocuments(); // Refresh documents list
+        } else {
+          alert(`❌ Lỗi xóa tài liệu: ${data.error}`);
+        }
+      } catch (error) {
+        alert(`❌ Lỗi xóa tài liệu: ${error.message}`);
+      }
+    }
+
+    function refreshKbDocuments() {
+      loadKbDocuments();
+    }
+
+    // Document upload handler
+    document.getElementById('kbDocUploader').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file || !currentKbName) return;
+
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const response = await fetch(`/kbs/${currentKbName}/upload`, {
+          method: 'POST',
+          body: formData
+        });
+
+        const data = await response.json();
+
+        if (data.ok) {
+          alert(`✅ Tải tài liệu thành công!\nFile: ${data.filename}\nKích thước: ${(data.size_bytes / 1024 / 1024).toFixed(2)} MB`);
+          loadKbDocuments(); // Refresh documents list
+        } else {
+          alert(`❌ Lỗi tải tài liệu: ${data.error}`);
+        }
+      } catch (error) {
+        alert(`❌ Lỗi tải tài liệu: ${error.message}`);
+      } finally {
+        e.target.value = ''; // Clear file input
+      }
+    };
+
+    // Analysis functions
+    async function loadKbAnalysis() {
+      if (!currentKbName) return;
+
+      try {
+        const response = await fetch(`/kbs/${currentKbName}/documents/analyze`);
+        const data = await response.json();
+
+        if (data.ok) {
+          displayKbAnalysis(data.analysis);
+        } else {
+          document.getElementById('kbAnalysisData').innerHTML = `<p style="color: #e53e3e;">Lỗi: ${data.error}</p>`;
+        }
+      } catch (error) {
+        document.getElementById('kbAnalysisData').innerHTML = `<p style="color: #e53e3e;">Lỗi: ${error.message}</p>`;
+      }
+    }
+
+    function displayKbAnalysis(analysis) {
+      const container = document.getElementById('kbAnalysisData');
+
+      container.innerHTML = `
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+          <div>
+            <h4 style="margin-bottom: 10px; color: var(--text-primary);">Thống kê tổng quan</h4>
+            <p><strong>Tổng tài liệu:</strong> ${analysis.total_documents}</p>
+            <p><strong>Tổng ký tự:</strong> ${analysis.total_characters.toLocaleString()}</p>
+            <p><strong>Độ dài TB:</strong> ${Math.round(analysis.avg_document_length).toLocaleString()} ký tự</p>
+
+            <h4 style="margin: 15px 0 10px; color: var(--text-primary);">Loại file</h4>
+            ${Object.entries(analysis.file_types).map(([ext, count]) =>
+        `<p><strong>${ext || 'Không rõ'}:</strong> ${count} file</p>`
+      ).join('')}
+          </div>
+
+          <div>
+            <h4 style="margin-bottom: 10px; color: var(--text-primary);">Phân tích nội dung</h4>
+            <p><strong>Điều khoản:</strong> ${analysis.content_analysis.articles_detected}</p>
+            <p><strong>Chương/Phần:</strong> ${analysis.content_analysis.sections_detected}</p>
+            <p><strong>Bảng:</strong> ${analysis.content_analysis.tables_detected}</p>
+            <p><strong>Danh sách:</strong> ${analysis.content_analysis.lists_detected}</p>
+
+            <h4 style="margin: 15px 0 10px; color: var(--text-primary);">Từ khóa phổ biến</h4>
+            ${Object.entries(analysis.keyword_frequency)
+          .sort(([, a], [, b]) => b - a)
+          .slice(0, 5)
+          .map(([keyword, count]) =>
+            `<p><strong>${keyword}:</strong> ${count} lần</p>`
+          ).join('')}
+          </div>
+        </div>
+
+        <div style="margin-top: 20px;">
+          <h4 style="margin-bottom: 10px; color: var(--text-primary);">Chi tiết từng tài liệu</h4>
+          <div style="max-height: 200px; overflow-y: auto;">
+            ${analysis.documents.map(doc => `
+              <div style="padding: 8px; margin: 4px 0; background: var(--bg-chat); border-radius: 4px;">
+                <div style="font-weight: 600; margin-bottom: 4px;">${doc.filename}</div>
+                <div style="font-size: 12px; color: var(--text-muted);">
+                  ${doc.length.toLocaleString()} ký tự
+                  ${Object.keys(doc.keywords).length > 0 ?
+              ` • Từ khóa: ${Object.entries(doc.keywords).map(([k, v]) => `${k}(${v})`).join(', ')}`
+              : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    async function rebuildKB(kbName) {
+      if (!confirm(`Bạn có chắc muốn rebuild index cho KB "${kbName}"?`)) {
+        return;
+      }
+
+      try {
+        const response = await fetch(`/build-index?kb=${encodeURIComponent(kbName)}`, {
+          method: 'POST'
+        });
+        const data = await response.json();
+
+        if (data.ok) {
+          alert(`✅ Rebuild thành công cho KB "${kbName}"!\nSố chunks: ${data.chunks}`);
+          loadKBList(); // Refresh KB list
+        } else {
+          alert(`❌ Lỗi rebuild KB "${kbName}": ${data.error}`);
+        }
+      } catch (error) {
+        alert(`❌ Lỗi rebuild KB "${kbName}": ${error.message}`);
+      }
+    }
+
+    function confirmDeleteKB(kbName) {
+      document.getElementById('deleteKbName').textContent = kbName;
+      document.getElementById('confirmDeleteModal').style.display = 'block';
+
+      document.getElementById('confirmDeleteBtn').onclick = () => deleteKB(kbName);
+    }
+
+    async function deleteKB(kbName) {
+      try {
+        const response = await fetch(`/kbs/${kbName}`, {
+          method: 'DELETE'
+        });
+        const data = await response.json();
+
+        if (data.ok) {
+          alert(`✅ Đã xóa KB "${kbName}" thành công!`);
+          closeConfirmDeleteModal();
+          loadKBList(); // Refresh KB list
+          getKbs(); // Refresh KB dropdown
+        } else {
+          alert(`❌ Lỗi xóa KB "${kbName}": ${data.error}`);
+        }
+      } catch (error) {
+        alert(`❌ Lỗi xóa KB "${kbName}": ${error.message}`);
+      }
+    }
+
+    // Modal functions
+    function openCreateKbModal() {
+      document.getElementById('createKbModal').style.display = 'block';
+    }
+
+    function closeCreateKbModal() {
+      document.getElementById('createKbModal').style.display = 'none';
+      document.getElementById('createKbForm').reset();
+    }
+
+    function closeKbInfoModal() {
+      document.getElementById('kbInfoModal').style.display = 'none';
+    }
+
+    function closeConfirmDeleteModal() {
+      document.getElementById('confirmDeleteModal').style.display = 'none';
+    }
+
+    // Event listeners for KB management
+    document.getElementById('createKbBtn').onclick = openCreateKbModal;
+    document.getElementById('refreshKbBtn').onclick = loadKBList;
+
+    document.getElementById('createKbForm').onsubmit = async (e) => {
+      e.preventDefault();
+
+      const name = document.getElementById('kbName').value.trim();
+      const displayName = document.getElementById('kbDisplayName').value.trim();
+      const description = document.getElementById('kbDescription').value.trim();
+
+      if (!name) {
+        alert('Vui lòng nhập tên KB!');
+        return;
+      }
+
+      try {
+        const response = await fetch('/kbs', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            name: name,
+            display_name: displayName || name,
+            description: description
+          })
+        });
+
+        const data = await response.json();
+
+        if (data.ok) {
+          alert(`✅ Tạo KB "${name}" thành công!`);
+          closeCreateKbModal();
+          loadKBList(); // Refresh KB list
+          getKbs(); // Refresh KB dropdown
+        } else {
+          alert(`❌ Lỗi tạo KB: ${data.error}`);
+        }
+      } catch (error) {
+        alert(`❌ Lỗi tạo KB: ${error.message}`);
+      }
+    };
+
+    // Close modals when clicking outside
+    window.onclick = function (event) {
+      const modals = ['createKbModal', 'kbInfoModal', 'confirmDeleteModal'];
+      modals.forEach(modalId => {
+        const modal = document.getElementById(modalId);
+        if (event.target === modal) {
+          modal.style.display = 'none';
+        }
+      });
+    };
+
+    // Initialize
+    initTheme();
+    getKbs();
+    getModels();
+    updateHistoryDisplay();
+    loadKBList();
+
+    // Focus on input
+    textarea.focus();
+  </script>
+</body>
+
+</html>
