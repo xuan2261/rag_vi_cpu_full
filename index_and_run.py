@@ -3542,11 +3542,11 @@ def api_ask(req: AskReq):
 [CÂU HỎI]
 {q}
 
-[YÊU CẦU FORMAT]
-- KHÔNG viết **Tóm tắt:** hoặc **Nội dung:** - BỎ tiêu đề in đậm
-- Mỗi bullet point (-) PHẢI trên DÒNG RIÊNG, có DÒNG TRỐNG trước danh sách
-- Mỗi thông tin PHẢI có trích dẫn [n]
-- Chỉ trả lời ĐÚNG câu hỏi
+[YÊU CẦU QUAN TRỌNG]
+- Viết câu trả lời trực tiếp, sau đó xuống dòng và liệt kê chi tiết.
+- Mỗi ý chi tiết PHẢI bắt đầu bằng "-" và nằm trên một dòng riêng.
+- KHÔNG dùng tiêu đề in đậm như **Tóm tắt:** hay **Nội dung:**.
+- LUÔN trích dẫn [n] chính xác.
 {tail}"""
 
     # Log prompts for debugging
