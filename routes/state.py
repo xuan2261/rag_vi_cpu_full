@@ -45,6 +45,10 @@ class AppState:
         # Configuration values
         self._config: dict = {}
 
+        # Current model paths
+        self._current_llm_path: str = ""
+        self._current_emb_path: str = ""
+
     # ==================== Setters ====================
 
     def set_llm_loader(self, loader: Callable):
@@ -76,6 +80,12 @@ class AppState:
 
     def set_config(self, key: str, value: Any):
         self._config[key] = value
+
+    def set_current_llm_path(self, path: str):
+        self._current_llm_path = path
+
+    def set_current_emb_path(self, path: str):
+        self._current_emb_path = path
 
     # ==================== Getters ====================
 
@@ -119,6 +129,22 @@ class AppState:
     def model_tracker(self):
         return self._model_tracker
 
+    @property
+    def current_llm_path(self):
+        return self._current_llm_path
+
+    @property
+    def current_emb_path(self):
+        return self._current_emb_path
+
+    @property
+    def llm_loader(self):
+        return self._llm_loader
+
+    @property
+    def emb_loader(self):
+        return self._emb_loader
+
     def get_config(self, key: str, default=None):
         return self._config.get(key, default)
 
@@ -145,6 +171,8 @@ def init_app_state(
     rag_logger=None,
     rag_debugger=None,
     model_tracker=None,
+    current_llm_path=None,
+    current_emb_path=None,
     **config,
 ) -> AppState:
     """
@@ -171,6 +199,10 @@ def init_app_state(
         state.set_rag_debugger(rag_debugger)
     if model_tracker:
         state.set_model_tracker(model_tracker)
+    if current_llm_path:
+        state.set_current_llm_path(current_llm_path)
+    if current_emb_path:
+        state.set_current_emb_path(current_emb_path)
 
     for key, value in config.items():
         state.set_config(key, value)
