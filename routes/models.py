@@ -14,6 +14,7 @@ router = APIRouter(tags=["Models"])
 
 
 class ModelChangeReq(BaseModel):
+    model_config = {"protected_namespaces": ()}
     model_type: str  # "llm" or "embedding"
     model_path: str
 
