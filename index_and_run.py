@@ -71,10 +71,6 @@ from core.detection import (
     normalize_legal_terms,
 )
 from core.model_loader import (
-    calculate_model_size,
-    get_model_quantization,
-)
-from core.model_loader import (
     normalize_embedding_model_path as core_normalize_emb_path,
 )
 from core.query import (
@@ -281,8 +277,6 @@ rag_logger.info("STARTUP", "Configuration loading completed")
 #                           CÁC HÀM TIỆN ÍCH
 # =============================================================================
 rag_logger.info("STARTUP", "Defining utility functions...")
-
-# NOTE: normalize_text, tokenize_vi imported from core.text_processing
 
 
 def kb_paths(kb: str):
@@ -615,11 +609,6 @@ def load_index(kb: str):
     return _index_cache[kb]
 
 
-# NOTE: Constants (RE_ARTICLE, RE_ANNEX, RE_SECTION, ROLE_HINTS, etc.) imported from core.constants
-# NOTE: Detection functions (guess_role_from_text, detect_role_from_chunk, etc.) imported from core.detection
-# NOTE: section_aware_chunks, legal_chunk_article_based, legal_chunk imported from core.chunking
-
-
 def load_docs_for_kb(kb: str):
     docs = []
     base = DATA_DIR if kb == "default" else DATA_DIR / kb
@@ -807,27 +796,7 @@ def build_index_for_kb(kb: str):
 #                           QUERY EXPANSION - CHUYÊN BIỆT CHO CHỨC DANH
 # =============================================================================
 
-# Từ điển mở rộng cho giáo dục
-EDU_EXPANSIONS = [
-    (
-        "không đạt",
-        "học lại thi lại cải thiện điểm đăng ký học lại điểm F điểm D đánh giá lại phúc khảo",
-    ),
-    ("học phần", "môn học mô-đun tín chỉ chương trình đào tạo"),
-    ("điểm", "điểm chữ điểm số thang điểm quy định đánh giá kết quả"),
-]
-
-# NOTE: ROLE_EXPANSIONS, ROLE_KEYWORDS imported from core.query and core.constants
-
-
-# NOTE: detect_role_from_query, expand_query imported from core.query
-
-
-# NOTE: nice_title, clean_response_text imported from core.text_processing
-
-
-# NOTE: filter_context_by_query_intent, validate_citations_against_query imported from core.context
-# NOTE: estimate_tokens imported from core.text_processing
+# EDU_EXPANSIONS, ROLE_EXPANSIONS imported from core.query
 
 
 def format_context_with_token_limit(items, max_tokens=12000):
