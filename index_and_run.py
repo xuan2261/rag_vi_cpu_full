@@ -43,32 +43,16 @@ from sentence_transformers import SentenceTransformer
 # Import App Config Manager for settings persistence
 from app_config import get_app_config
 from core.chunking import (
-    legal_chunk,
     legal_chunk_article_based,
-    section_aware_chunks,
 )
 from core.constants import (
-    EXACT_ROLE_RANK_PATTERNS,
-    INTENT_KWS,
-    NEONODES,
-    RE_ANNEX,
     RE_ARTICLE,
     RE_SECTION,
     ROLE_HINTS,
     ROLE_KEYWORDS,
-    TERM_NORMALIZATION,
 )
 from core.context import (
     filter_context_by_query_intent,
-    reorder_context_by_relevance,
-    validate_citations_against_query,
-)
-from core.detection import (
-    detect_intents,
-    detect_role_from_chunk,
-    detect_role_rank_from_chunk,
-    guess_role_from_text,
-    normalize_legal_terms,
 )
 from core.model_loader import (
     normalize_embedding_model_path as core_normalize_emb_path,
@@ -76,20 +60,11 @@ from core.model_loader import (
 from core.query import (
     EDU_EXPANSIONS,
     ROLE_EXPANSIONS,
-    detect_rank_from_query,
     detect_role_from_query,
     expand_query,
 )
-from core.search import (
-    apply_role_rank_boost,
-    calculate_hybrid_score,
-    format_context,
-    reorder_context,
-)
-from core.search import (
-    format_context_with_token_limit as search_format_context_with_token_limit,
-)
 
+# Note: format_context, reorder_context are defined locally with rag_logger support
 # Import core modules (refactored functions)
 from core.text_processing import (
     clean_response_text,
