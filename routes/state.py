@@ -57,6 +57,14 @@ class AppState:
         self._format_context: Optional[Callable] = None
         self._reorder_context: Optional[Callable] = None
         self._system_prompt: str = ""
+        self._filter_context_by_query_intent: Optional[Callable] = None
+        self._normalize_text: Optional[Callable] = None
+        self._clean_response_text: Optional[Callable] = None
+        self._nice_title: Optional[Callable] = None
+
+        # Config flags
+        self._strict_mode: bool = True
+        self._hybrid_pool: int = 100
 
     # ==================== Setters ====================
 
@@ -116,6 +124,24 @@ class AppState:
 
     def set_system_prompt(self, prompt: str):
         self._system_prompt = prompt
+
+    def set_filter_context_by_query_intent(self, fn: Callable):
+        self._filter_context_by_query_intent = fn
+
+    def set_normalize_text(self, fn: Callable):
+        self._normalize_text = fn
+
+    def set_clean_response_text(self, fn: Callable):
+        self._clean_response_text = fn
+
+    def set_nice_title(self, fn: Callable):
+        self._nice_title = fn
+
+    def set_strict_mode(self, value: bool):
+        self._strict_mode = value
+
+    def set_hybrid_pool(self, value: int):
+        self._hybrid_pool = value
 
     # ==================== Getters ====================
 
@@ -206,6 +232,30 @@ class AppState:
     def system_prompt(self):
         return self._system_prompt
 
+    @property
+    def filter_context_by_query_intent(self):
+        return self._filter_context_by_query_intent
+
+    @property
+    def normalize_text(self):
+        return self._normalize_text
+
+    @property
+    def clean_response_text(self):
+        return self._clean_response_text
+
+    @property
+    def nice_title(self):
+        return self._nice_title
+
+    @property
+    def strict_mode(self):
+        return self._strict_mode
+
+    @property
+    def hybrid_pool(self):
+        return self._hybrid_pool
+
 
 # Singleton instance
 _app_state = None
@@ -238,6 +288,12 @@ def init_app_state(
     format_context=None,
     reorder_context=None,
     system_prompt=None,
+    filter_context_by_query_intent=None,
+    normalize_text=None,
+    clean_response_text=None,
+    nice_title=None,
+    strict_mode=None,
+    hybrid_pool=None,
     **config,
 ) -> AppState:
     """
@@ -282,6 +338,18 @@ def init_app_state(
         state.set_reorder_context(reorder_context)
     if system_prompt:
         state.set_system_prompt(system_prompt)
+    if filter_context_by_query_intent:
+        state.set_filter_context_by_query_intent(filter_context_by_query_intent)
+    if normalize_text:
+        state.set_normalize_text(normalize_text)
+    if clean_response_text:
+        state.set_clean_response_text(clean_response_text)
+    if nice_title:
+        state.set_nice_title(nice_title)
+    if strict_mode is not None:
+        state.set_strict_mode(strict_mode)
+    if hybrid_pool is not None:
+        state.set_hybrid_pool(hybrid_pool)
 
     for key, value in config.items():
         state.set_config(key, value)

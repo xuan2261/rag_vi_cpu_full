@@ -1,0 +1,912 @@
+"""
+RAG Ask Endpoints - Main query endpoints for the RAG system
+"""
+
+import json
+import re
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, Iterator, List, Optional
+
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from model_performance_tracker import ModelInfo
+
+from .state import get_app_state
+
+
+# Request model
+class AskReq(BaseModel):
+    question: str
+    kb: str = "default"
+    top_k: int = 5
+    use_hybrid: bool = True
+    use_reranker: bool = True
+    multi_hop: bool = False
+    llm_model: Optional[str] = None
+    emb_model: Optional[str] = None
+    force_vietnamese: bool = False
+    include_debug: bool = False
+
+    model_config = {"protected_namespaces": ()}
+
+
+router = APIRouter(tags=["ask"])
+
+
+def create_streaming_response_generator(
+    req: AskReq,
+    debug_session_id: str,
+    emb_model,
+    llm,
+    index,
+    chunks,
+    bm25,
+    ctx_items: List[Dict],
+    context: str,
+    sys: str,
+    user_prompt: str,
+    q: str,
+    retrieval_time: float,
+    emb_session_id: str,
+    llm_session_id: str,
+    request_start_time: float,
+) -> Iterator[str]:
+    """Generator for streaming LLM response, yields JSON-encoded chunks"""
+    # Suppress unused parameter warnings
+    _ = emb_model, index, chunks, bm25, q
+
+    state = get_app_state()
+    rag_logger = state.rag_logger
+    rag_debugger = state.rag_debugger
+    model_tracker = state.model_tracker
+    clean_response_text = state.clean_response_text
+    nice_title = state.nice_title
+    current_llm_path = state.current_llm_path
+    current_emb_path = state.current_emb_path
+
+    try:
+        rag_logger.info("STREAMING", "Starting streaming response generator")
+        # Yield initial metadata
+        initial_data = {
+            "type": "metadata",
+            "data": {
+                "session_id": debug_session_id,
+                "kb": req.kb,
+                "question": req.question,
+                "context_length": len(context),
+                "citations_count": len(ctx_items),
+                "retrieval_time": retrieval_time,
+                "models": {
+                    "llm": req.llm_model or current_llm_path,
+                    "embedding": req.emb_model or current_emb_path,
+                },
+            },
+        }
+        yield f"data: {json.dumps(initial_data, ensure_ascii=False)}\n\n"
+        rag_logger.info("STREAMING", "Yielded initial metadata")
+
+        # Start LLM generation with streaming
+        rag_logger.start_timer("llm_generation")
+        rag_logger.info("STREAMING", "Starting LLM generation")
+
+        # Create streaming chat completion with enhanced parameters
+        stream = llm.create_chat_completion(
+            messages=[
+                {"role": "system", "content": sys},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.1,
+            max_tokens=1200,
+            top_p=0.9,
+            repeat_penalty=1.1,
+            stream=True,
+        )
+
+        # Track streaming generation
+        full_answer = ""
+        tokens_count = 0
+
+        for chunk in stream:
+            if chunk and "choices" in chunk and len(chunk["choices"]) > 0:
+                delta = chunk["choices"][0].get("delta", {})
+                content = delta.get("content", "")
+
+                if content:
+                    full_answer += content
+                    tokens_count += 1
+
+                    # Yield content chunk
+                    chunk_data = {
+                        "type": "content",
+                        "data": {"content": content, "tokens_so_far": tokens_count},
+                    }
+                    yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+
+        try:
+            generation_time = rag_logger.end_timer("llm_generation", log_result=False)
+        except:
+            generation_time = 0.0
+
+        # Clean the response
+        ans = clean_response_text(full_answer)
+
+        # Calculate final metrics
+        total_time = time.perf_counter() - request_start_time
+        tokens_per_second = tokens_count / generation_time if generation_time > 0 else 0
+
+        # End performance tracking sessions
+        model_tracker.end_session(
+            emb_session_id,
+            {
+                "retrieval_time": retrieval_time,
+                "context_length": len(context),
+                "chunks_retrieved": len(ctx_items),
+            },
+        )
+
+        model_tracker.end_session(
+            llm_session_id,
+            {
+                "tokens_generated": tokens_count,
+                "tokens_per_second": tokens_per_second,
+                "answer_length": len(ans),
+                "context_utilization": len(context) / 8000,
+            },
+        )
+
+        # Create citations
+        cites = []
+        for i, s in enumerate(ctx_items):
+            source_path = s["meta"]["source"]
+            title = nice_title(source_path)
+            article = s["meta"].get("article", "")
+
+            citation = {
+                "source": source_path,
+                "title": title,
+                "article": article,
+                "citation_number": i + 1,
+            }
+            cites.append(citation)
+
+        # Debug logging
+        rag_debugger.breakpoint(
+            "llm_generation",
+            session_id=debug_session_id,
+            prompt_length=len(user_prompt),
+            context_length=len(context),
+            generation_time=generation_time,
+            tokens_used=tokens_count,
+            tokens_per_second=tokens_per_second,
+            answer_length=len(ans),
+            llm_model=req.llm_model or current_llm_path,
+            temperature=0.1,
+            max_tokens=1200,
+            answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
+        )
+
+        rag_debugger.breakpoint(
+            "response_complete",
+            session_id=debug_session_id,
+            answer=ans,
+            answer_length=len(ans),
+            citations_count=len(cites),
+            total_time=total_time,
+            generation_time=generation_time,
+            retrieval_time=retrieval_time,
+            tokens_used=tokens_count,
+            tokens_per_second=tokens_per_second,
+            context_length=len(context),
+            context_passages_count=len(ctx_items),
+            llm_model_used=req.llm_model or current_llm_path,
+            emb_model_used=req.emb_model or current_emb_path,
+            reranker_used=req.use_reranker,
+            hybrid_search_used=req.use_hybrid,
+            multi_hop_used=req.multi_hop,
+            kb_used=req.kb,
+            response_mode="rag_streaming",
+        )
+
+        # Log generation results
+        rag_logger.llm_generation(
+            f"Streaming generation completed - tokens={tokens_count}, gen_time={generation_time:.3f}s, total_time={total_time:.3f}s, tps={tokens_per_second:.1f}"
+        )
+
+        # Track metrics
+        rag_logger.track_metric("generation_time", generation_time, "performance")
+        rag_logger.track_metric("total_request_time", total_time, "performance")
+        rag_logger.track_metric("tokens_used", tokens_count, "usage")
+        rag_logger.track_metric("context_length", len(context), "usage")
+        rag_logger.track_metric("citations_count", len(cites), "usage")
+        rag_logger.track_metric("tokens_per_second", tokens_per_second, "performance")
+
+        # Yield final response with complete data
+        final_data = {
+            "type": "complete",
+            "data": {
+                "answer": ans,
+                "citations": cites,
+                "mode": "rag_streaming",
+                "kb": req.kb,
+                "metrics": {
+                    "total_time": total_time,
+                    "generation_time": generation_time,
+                    "retrieval_time": retrieval_time,
+                    "tokens_used": tokens_count,
+                    "tokens_per_second": tokens_per_second,
+                    "context_length": len(context),
+                    "citations_count": len(cites),
+                },
+            },
+        }
+
+        # Add debug info if requested
+        if hasattr(req, "include_debug") and req.include_debug:
+            debug_summary = rag_debugger.end_session(debug_session_id)
+            final_data["data"]["debug"] = {
+                "session_id": debug_session_id,
+                "summary": debug_summary.summary if debug_summary else None,
+            }
+        else:
+            rag_debugger.end_session(debug_session_id)
+
+        yield f"data: {json.dumps(final_data, ensure_ascii=False)}\n\n"
+
+    except Exception as e:
+        # Handle errors in streaming
+        rag_logger.error("STREAMING", f"Error in streaming response: {e}")
+        error_data = {
+            "type": "error",
+            "data": {"error": str(e), "session_id": debug_session_id},
+        }
+        yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
+
+
+@router.post("/ask/stream")
+def api_ask_stream(req: AskReq):
+    """Streaming RAG query endpoint with real-time LLM generation"""
+    state = get_app_state()
+    rag_logger = state.rag_logger
+    rag_debugger = state.rag_debugger
+    model_tracker = state.model_tracker
+    current_llm_path = state.current_llm_path
+    current_emb_path = state.current_emb_path
+    normalize_text = state.normalize_text
+    filter_context_by_query_intent = state.filter_context_by_query_intent
+    format_context = state.format_context
+    hybrid_pool = state.hybrid_pool
+
+    # Start debug session
+    debug_session_id = rag_debugger.start_session()
+
+    try:
+        request_start_time = time.perf_counter()
+        rag_logger.start_timer("total_request")
+
+        # Log request info
+        rag_logger.info(
+            "ASK_STREAM",
+            f"Streaming request - kb={req.kb} top_k={req.top_k} hybrid={req.use_hybrid} reranker={req.use_reranker} multi_hop={req.multi_hop}",
+        )
+        rag_logger.info(
+            "ASK_STREAM",
+            f"Models - llm={req.llm_model or current_llm_path} emb={req.emb_model or current_emb_path}",
+        )
+
+        # Debug breakpoint
+        rag_debugger.breakpoint(
+            "request_start",
+            session_id=debug_session_id,
+            question=req.question,
+            kb=req.kb,
+            top_k=req.top_k,
+            use_hybrid=req.use_hybrid,
+            use_reranker=req.use_reranker,
+            multi_hop=req.multi_hop,
+            llm_model=req.llm_model or current_llm_path,
+            emb_model=req.emb_model or current_emb_path,
+            request_timestamp=datetime.now().isoformat(),
+            force_vietnamese=getattr(req, "force_vietnamese", False),
+            include_debug=getattr(req, "include_debug", False),
+            streaming=True,
+        )
+
+        # Load models
+        rag_logger.start_timer("model_loading")
+        emb_model = state.get_emb(req.emb_model) if req.emb_model else state.get_emb()
+        rag_logger.end_timer("model_loading", log_result=False)
+
+        # Get model IDs for performance tracking
+        emb_model_info = ModelInfo(
+            name=Path(current_emb_path).name,
+            path=current_emb_path,
+            type="embedding",
+            size_bytes=0,
+        )
+        emb_model_id = model_tracker.register_model(emb_model_info)
+
+        # Start embedding performance session
+        emb_session_id = model_tracker.start_session(
+            emb_model_id,
+            "inference",
+            {
+                "question_length": len(req.question),
+                "kb": req.kb,
+                "top_k": req.top_k,
+                "streaming": True,
+            },
+        )
+
+        q_norm = normalize_text(req.question)
+        canon = state.try_canonical_answer(q_norm, emb_model)
+        if canon:
+            # For canonical answers, return immediately without streaming
+            model_tracker.end_session(emb_session_id)
+            total_time = rag_logger.end_timer("total_request", log_result=False)
+            rag_logger.info(
+                "ASK_STREAM", f"Served from canonical QA - total_time={total_time:.3f}s"
+            )
+
+            def canonical_generator():
+                data = {
+                    "type": "complete",
+                    "data": {
+                        "answer": canon,
+                        "citations": [],
+                        "mode": "canonical",
+                        "kb": req.kb,
+                        "metrics": {
+                            "total_time": total_time,
+                            "generation_time": 0,
+                            "retrieval_time": 0,
+                            "tokens_used": 0,
+                            "tokens_per_second": 0,
+                            "context_length": 0,
+                            "citations_count": 0,
+                        },
+                    },
+                }
+                yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+            rag_debugger.end_session(debug_session_id)
+            return StreamingResponse(
+                canonical_generator(),
+                media_type="text/plain",
+                headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+            )
+
+        # Load LLM and continue with normal RAG pipeline
+        llm = state.get_llm(req.llm_model) if req.llm_model else state.get_llm()
+        index, chunks, bm25 = state.get_index(req.kb)
+
+        # Get LLM model ID for performance tracking
+        llm_model_info = ModelInfo(
+            name=Path(current_llm_path).stem,
+            path=current_llm_path,
+            type="llm",
+            size_bytes=0,
+        )
+        llm_model_id = model_tracker.register_model(llm_model_info)
+
+        # Start LLM performance session
+        llm_session_id = model_tracker.start_session(
+            llm_model_id,
+            "generation",
+            {
+                "question_length": len(q_norm),
+                "max_tokens": 1200,
+                "temperature": 0.1,
+                "streaming": True,
+            },
+        )
+
+        q = q_norm
+
+        # Retrieval phase
+        rag_logger.start_timer("retrieval_phase")
+        if req.multi_hop:
+            ctx_items = state.multi_hop_context(
+                q, req.kb, emb_model, llm, top_k=req.top_k, session_id=debug_session_id
+            )
+            rag_logger.retrieval_performance(
+                f"Multi-hop retrieval completed - items={len(ctx_items)}"
+            )
+        else:
+            # Fetch more candidates to allow for filtering
+            fetch_top_k = min(req.top_k * 2, 15)
+
+            ctx_items = state.hybrid_search(
+                q,
+                index,
+                bm25,
+                chunks,
+                emb_model,
+                top_k=fetch_top_k,
+                pool=hybrid_pool,
+                session_id=debug_session_id,
+            )
+            if req.use_reranker:
+                ctx_items = state.rerank_passages(
+                    q, ctx_items, top_k=fetch_top_k, session_id=debug_session_id
+                )
+                ctx_items = state.reorder_context(ctx_items)
+            rag_logger.retrieval_performance(
+                f"Standard retrieval completed - items={len(ctx_items)} (fetched {fetch_top_k} for filtering)"
+            )
+
+        retrieval_time = rag_logger.end_timer("retrieval_phase", log_result=False)
+
+        # Filter context by query intent
+        filtered_ctx_items, filter_warnings = filter_context_by_query_intent(
+            q_norm, ctx_items
+        )
+        if filter_warnings:
+            for warning in filter_warnings:
+                rag_logger.info("CONTEXT_FILTER", warning)
+            ctx_items = filtered_ctx_items[: req.top_k]
+            rag_logger.info(
+                "CONTEXT_FILTER",
+                f"After filter: {len(ctx_items)} items (requested top_k={req.top_k})",
+            )
+        else:
+            ctx_items = ctx_items[: req.top_k]
+
+        # Context formatting
+        rag_logger.start_timer("context_formatting")
+        context = format_context(ctx_items)
+        format_time = rag_logger.end_timer("context_formatting", log_result=False)
+
+        # System prompt and user prompt preparation
+        sys = state.system_prompt
+        user_prompt = f"Câu hỏi: {q}\n\nThông tin tham khảo:\n{context}\n\nTrả lời:"
+
+        rag_logger.info(
+            "ASK_STREAM",
+            f"Context prepared - length={len(context)} chars, format_time={format_time:.3f}s",
+        )
+
+        # Create streaming response
+        return StreamingResponse(
+            create_streaming_response_generator(
+                req=req,
+                debug_session_id=debug_session_id,
+                emb_model=emb_model,
+                llm=llm,
+                index=index,
+                chunks=chunks,
+                bm25=bm25,
+                ctx_items=ctx_items,
+                context=context,
+                sys=sys,
+                user_prompt=user_prompt,
+                q=q,
+                retrieval_time=retrieval_time,
+                emb_session_id=emb_session_id,
+                llm_session_id=llm_session_id,
+                request_start_time=request_start_time,
+            ),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Headers": "Cache-Control",
+            },
+        )
+
+    except Exception as e:
+        rag_logger.error("ASK_STREAM", f"Streaming request failed: {e}")
+        rag_debugger.end_session(debug_session_id)
+
+        def error_generator():
+            data = {
+                "type": "error",
+                "data": {"error": str(e), "session_id": debug_session_id},
+            }
+            yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            error_generator(),
+            media_type="text/plain",
+            headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+        )
+
+
+@router.post("/ask")
+def api_ask(req: AskReq):
+    """Main RAG query endpoint - retrieval, context formatting, and LLM generation"""
+    state = get_app_state()
+    rag_logger = state.rag_logger
+    rag_debugger = state.rag_debugger
+    model_tracker = state.model_tracker
+    current_llm_path = state.current_llm_path
+    current_emb_path = state.current_emb_path
+    normalize_text = state.normalize_text
+    clean_response_text = state.clean_response_text
+    nice_title = state.nice_title
+    filter_context_by_query_intent = state.filter_context_by_query_intent
+    format_context = state.format_context
+    strict_mode = state.strict_mode
+    hybrid_pool = state.hybrid_pool
+
+    # Start debug session
+    debug_session_id = rag_debugger.start_session()
+
+    rag_logger.start_timer("total_request")
+
+    # Log request info
+    rag_logger.info(
+        "ASK",
+        f"Request - kb={req.kb} top_k={req.top_k} hybrid={req.use_hybrid} reranker={req.use_reranker} multi_hop={req.multi_hop}",
+    )
+    rag_logger.info(
+        "ASK",
+        f"Models - llm={req.llm_model or current_llm_path} emb={req.emb_model or current_emb_path}",
+    )
+    rag_logger.step_debugging(
+        f"Raw question: '{req.question}' | debug_session={debug_session_id}"
+    )
+
+    # Debug: Log request initialization with metadata
+    rag_debugger.breakpoint(
+        "request_start",
+        session_id=debug_session_id,
+        question=req.question,
+        kb=req.kb,
+        top_k=req.top_k,
+        use_hybrid=req.use_hybrid,
+        use_reranker=req.use_reranker,
+        multi_hop=req.multi_hop,
+        llm_model=req.llm_model or current_llm_path,
+        emb_model=req.emb_model or current_emb_path,
+        request_timestamp=datetime.now().isoformat(),
+        force_vietnamese=getattr(req, "force_vietnamese", False),
+        include_debug=getattr(req, "include_debug", False),
+    )
+
+    # Load models with optional custom paths
+    rag_logger.start_timer("model_loading")
+    emb_model = state.get_emb(req.emb_model) if req.emb_model else state.get_emb()
+    rag_logger.end_timer("model_loading", log_result=False)
+
+    # Get model IDs for performance tracking
+    emb_model_info = ModelInfo(
+        name=Path(current_emb_path).name,
+        path=current_emb_path,
+        type="embedding",
+        size_bytes=0,
+    )
+    emb_model_id = model_tracker.register_model(emb_model_info)
+
+    # Start embedding performance session
+    emb_session_id = model_tracker.start_session(
+        emb_model_id,
+        "inference",
+        {"question_length": len(req.question), "kb": req.kb, "top_k": req.top_k},
+    )
+
+    q_norm = normalize_text(req.question)
+    canon = state.try_canonical_answer(q_norm, emb_model)
+    if canon:
+        model_tracker.end_session(emb_session_id)
+        total_time = rag_logger.end_timer("total_request", log_result=False)
+        rag_logger.info(
+            "ASK", f"Served from canonical QA - total_time={total_time:.3f}s"
+        )
+        rag_logger.track_metric("canonical_answers", 1, "usage")
+
+        # Debug: Canonical answer served
+        rag_debugger.breakpoint(
+            "canonical_answer",
+            session_id=debug_session_id,
+            answer=canon,
+            total_time=total_time,
+        )
+
+        rag_debugger.end_session(debug_session_id)
+        return {"answer": canon, "citations": [], "mode": "canonical"}
+
+    llm = state.get_llm(req.llm_model) if req.llm_model else state.get_llm()
+    index, chunks, bm25 = state.get_index(req.kb)
+
+    # Get LLM model ID for performance tracking
+    llm_model_info = ModelInfo(
+        name=Path(current_llm_path).stem,
+        path=current_llm_path,
+        type="llm",
+        size_bytes=Path(current_llm_path).stat().st_size
+        if Path(current_llm_path).exists()
+        else 0,
+    )
+    llm_model_id = model_tracker.register_model(llm_model_info)
+
+    q = q_norm
+
+    # Retrieval phase
+    rag_logger.start_timer("retrieval_phase")
+    if req.multi_hop:
+        ctx_items = state.multi_hop_context(
+            q, req.kb, emb_model, llm, top_k=req.top_k, session_id=debug_session_id
+        )
+        rag_logger.retrieval_performance(
+            f"Multi-hop retrieval completed - items={len(ctx_items)}"
+        )
+    else:
+        # Fetch more candidates to allow for filtering
+        fetch_top_k = min(req.top_k * 2, 15)
+
+        ctx_items = state.hybrid_search(
+            q,
+            index,
+            bm25,
+            chunks,
+            emb_model,
+            top_k=fetch_top_k,
+            pool=hybrid_pool,
+            session_id=debug_session_id,
+        )
+        if req.use_reranker:
+            ctx_items = state.rerank_passages(
+                q, ctx_items, top_k=fetch_top_k, session_id=debug_session_id
+            )
+            ctx_items = state.reorder_context(ctx_items)
+        rag_logger.retrieval_performance(
+            f"Standard retrieval completed - items={len(ctx_items)} (fetched {fetch_top_k} for filtering)"
+        )
+
+    retrieval_time = rag_logger.end_timer("retrieval_phase", log_result=False)
+
+    # Filter context by query intent
+    filtered_ctx_items, filter_warnings = filter_context_by_query_intent(
+        q_norm, ctx_items
+    )
+    if filter_warnings:
+        for warning in filter_warnings:
+            rag_logger.info("CONTEXT_FILTER", warning)
+        ctx_items = filtered_ctx_items[: req.top_k]
+        rag_logger.info(
+            "CONTEXT_FILTER",
+            f"After filter: {len(ctx_items)} items (requested top_k={req.top_k})",
+        )
+    else:
+        ctx_items = ctx_items[: req.top_k]
+
+    # Context formatting
+    rag_logger.start_timer("context_formatting")
+    context = format_context(ctx_items)
+    format_time = rag_logger.end_timer("context_formatting", log_result=False)
+
+    # Debug: Context formatting
+    rag_debugger.breakpoint(
+        "context_formatting",
+        session_id=debug_session_id,
+        raw_passages_count=len(ctx_items),
+        formatted_context_length=len(context),
+        formatting_time=format_time,
+        context_preview=context[:500] + "..." if len(context) > 500 else context,
+        passages_sources=[
+            item["meta"].get("source", "unknown") for item in ctx_items[:5]
+        ],
+    )
+
+    rag_logger.info(
+        "ASK",
+        f"Context prepared - length={len(context)} chars, format_time={format_time:.3f}s",
+    )
+    rag_logger.step_debugging(f"Formatted context:\n{context}")
+
+    # End embedding session with retrieval metrics
+    model_tracker.end_session(
+        emb_session_id,
+        {
+            "retrieval_time": retrieval_time,
+            "context_length": len(context),
+            "chunks_retrieved": len(ctx_items),
+        },
+    )
+
+    sys = state.system_prompt
+    if req.force_vietnamese and "TIẾNG VIỆT" not in sys.upper():
+        sys = "Luôn trả lời bằng TIẾNG VIỆT.\n" + sys
+
+    tail = (
+        "- Nếu thông tin còn thiếu: nêu rõ phần cần kiểm chứng thêm và đưa ra hướng dẫn dựa trên văn bản dẫn chiếu."
+        if not strict_mode
+        else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
+    )
+
+    user_prompt = f"""[THÔNG TIN THAM KHẢO]
+{context}
+
+[CÂU HỎI]
+{q}
+
+[YÊU CẦU BẮT BUỘC]
+1. CHỈ trả lời thông tin về đối tượng được hỏi. LỌC BỎ các đối tượng khác.
+2. KHÔNG dùng markdown CODE BLOCK (```)
+3. Xuống dòng cho mỗi ý. Có dòng trống trước danh sách.
+4. Luôn có trích dẫn [n].
+{tail}"""
+
+    # Log prompts for debugging
+    rag_logger.step_debugging(f"System prompt:\n{sys}")
+    rag_logger.step_debugging(f"User prompt:\n{user_prompt}")
+
+    # Start LLM performance tracking session
+    llm_session_id = model_tracker.start_session(
+        llm_model_id,
+        "generation",
+        {
+            "question_length": len(q),
+            "context_length": len(context),
+            "max_tokens": 1200,
+            "temperature": 0.1,
+        },
+    )
+
+    # LLM generation phase
+    rag_logger.start_timer("llm_generation")
+    out = llm.create_chat_completion(
+        messages=[
+            {"role": "system", "content": sys},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.1,
+        max_tokens=1200,
+        top_p=0.9,
+        repeat_penalty=1.05,
+        stream=False,
+    )
+    generation_time = rag_logger.end_timer("llm_generation", log_result=False)
+
+    raw_ans = out["choices"][0]["message"]["content"] or ""  # type: ignore
+
+    # Clean response text
+    ans = clean_response_text(raw_ans)
+
+    total_time = rag_logger.end_timer("total_request", log_result=False)
+
+    # Calculate tokens per second if available
+    tokens_used = out.get("usage", {}).get("total_tokens", 0)  # type: ignore
+    tokens_per_second = (
+        tokens_used / generation_time
+        if generation_time > 0 and isinstance(tokens_used, (int, float))
+        else 0
+    )
+
+    # End LLM performance tracking with detailed metrics
+    model_tracker.end_session(
+        llm_session_id,
+        {
+            "tokens_generated": tokens_used,
+            "tokens_per_second": tokens_per_second,
+            "answer_length": len(ans),
+            "context_utilization": len(context) / 8000,
+        },
+    )
+
+    # Debug: LLM generation
+    rag_debugger.breakpoint(
+        "llm_generation",
+        session_id=debug_session_id,
+        prompt_length=len(user_prompt),
+        context_length=len(context),
+        generation_time=generation_time,
+        tokens_used=tokens_used,
+        tokens_per_second=tokens_per_second,
+        answer_length=len(ans) if ans else 0,
+        llm_model=req.llm_model or current_llm_path,
+        temperature=0.1,
+        max_tokens=1200,
+        answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
+    )
+
+    # Log generation results
+    rag_logger.llm_generation(
+        f"Generation completed - tokens={tokens_used}, gen_time={generation_time:.3f}s, total_time={total_time:.3f}s, tps={tokens_per_second:.1f}"
+    )
+    rag_logger.step_debugging(f"Generated answer:\n{ans}")
+
+    # Track comprehensive metrics
+    rag_logger.track_metric("generation_time", generation_time, "performance")
+    rag_logger.track_metric("total_request_time", total_time, "performance")
+    rag_logger.track_metric(
+        "tokens_used",
+        tokens_used if isinstance(tokens_used, (int, float)) else 0,
+        "usage",
+    )
+    rag_logger.track_metric("context_length", len(context), "usage")
+    rag_logger.track_metric("citations_count", len(ctx_items), "usage")
+    rag_logger.track_metric("tokens_per_second", tokens_per_second, "performance")
+
+    # System resource tracking
+    system_info = rag_logger.get_system_info()
+    rag_logger.track_metric("cpu_usage", system_info.get("cpu_percent", 0), "system")
+    rag_logger.track_metric(
+        "memory_usage", system_info.get("memory_percent", 0), "system"
+    )
+
+    # Create citations in exact order of ctx_items to match citation numbers in context
+    cites = []
+    for i, s in enumerate(ctx_items):
+        source_path = s["meta"]["source"]
+        title = nice_title(source_path)
+        article = s["meta"].get("article", "")
+
+        # Extract article from text if not in metadata
+        if not article:
+            text = s.get("text", "")
+            # Find pattern "Điều X" or "Điều X. Title"
+            match = re.search(r"Điều\s+(\d+)(?:\.\s*([^\.]{0,50}))?", text)
+            if match:
+                dieu_num = match.group(1)
+                dieu_title = match.group(2).strip() if match.group(2) else ""
+                article = f"Điều {dieu_num}" + (f". {dieu_title}" if dieu_title else "")
+
+        citation = {
+            "source": source_path,
+            "title": title,
+            "article": article,
+            "citation_number": i + 1,
+        }
+        cites.append(citation)
+
+    # Debug logging for citation mapping
+    rag_logger.info(
+        "CITATIONS",
+        f"Created {len(cites)} citations for {len(ctx_items)} context items",
+    )
+    for i, cite in enumerate(cites[:5]):
+        rag_logger.debug(
+            "CITATION_MAP",
+            f"[{i + 1}] -> {cite['title']} (article: {cite.get('article', 'N/A')})",
+        )
+
+    # Debug: Final response with metrics
+    rag_debugger.breakpoint(
+        "response_complete",
+        session_id=debug_session_id,
+        answer=ans,
+        answer_length=len(ans) if ans else 0,
+        citations_count=len(cites),
+        citations_data=[
+            {
+                "source": cite.get("source", ""),
+                "title": cite.get("title", ""),
+                "article": cite.get("article", ""),
+            }
+            for cite in cites[:5]
+        ],
+        total_time=total_time,
+        generation_time=generation_time,
+        retrieval_time=retrieval_time,
+        tokens_used=tokens_used,
+        tokens_per_second=tokens_per_second,
+        context_length=len(context),
+        context_passages_count=len(ctx_items),
+        llm_model_used=req.llm_model or current_llm_path,
+        emb_model_used=req.emb_model or current_emb_path,
+        reranker_used=req.use_reranker,
+        hybrid_search_used=req.use_hybrid,
+        multi_hop_used=req.multi_hop,
+        kb_used=req.kb,
+        response_mode="rag",
+    )
+
+    # End debug session
+    debug_summary = rag_debugger.end_session(debug_session_id)
+
+    response = {"answer": ans, "citations": cites, "mode": "rag", "kb": req.kb}
+
+    # Add debug info if requested
+    if hasattr(req, "include_debug") and req.include_debug:
+        response["debug"] = {
+            "session_id": debug_session_id,
+            "summary": debug_summary.summary if debug_summary else None,
+        }
+
+    return response

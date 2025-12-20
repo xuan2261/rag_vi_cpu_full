@@ -2,7 +2,7 @@
 Search và retrieval utilities cho hệ thống RAG tiếng Việt
 """
 
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .text_processing import estimate_tokens, nice_title
 
@@ -204,3 +204,60 @@ def apply_role_rank_boost(
             adjusted_scores[cid] = score
 
     return adjusted_scores
+
+
+def multi_hop_context(
+    q: str,
+    kb: str,
+    emb_model,
+    llm,
+    load_index_fn: Callable,
+    decompose_query_fn: Callable,
+    hybrid_search_fn: Callable,
+    rerank_passages_fn: Callable,
+    hybrid_pool: int = 100,
+    top_k: int = 5,
+    session_id: Optional[str] = None,
+    logger=None,
+) -> List[Dict]:
+    """Multi-hop reasoning: decompose complex query into sub-queries and aggregate results"""
+    if logger:
+        logger.start_timer("multi_hop")
+
+    index, chunks, bm25 = load_index_fn(kb)
+
+    # Step 1: Decompose query into sub-queries
+    subs = decompose_query_fn(llm, q)
+    if logger:
+        logger.retrieval_performance(f"Multi-hop sub-queries: {subs}")
+
+    bag, seen = [], set()
+    for s in subs:
+        cands = hybrid_search_fn(
+            s,
+            index,
+            bm25,
+            chunks,
+            emb_model,
+            top_k=top_k,
+            pool=hybrid_pool,
+            session_id=session_id,
+        )
+        cands = rerank_passages_fn(s, cands, top_k=min(3, top_k), session_id=session_id)
+        for c in cands:
+            uid = (c["meta"].get("source"), c["meta"].get("order"))
+            if uid not in seen:
+                bag.append(c)
+                seen.add(uid)
+    out = bag[: max(6, top_k)]
+
+    if logger:
+        mhop_time = logger.end_timer("multi_hop", log_result=False)
+        logger.retrieval_performance(f"Multi-hop merged context items: {len(out)}")
+        logger.timing_benchmark(f"Multi-hop total time: {mhop_time:.3f}s")
+        # Track metrics
+        logger.track_metric("multihop_time", mhop_time, "performance")
+        logger.track_metric("subqueries_count", len(subs), "retrieval")
+        logger.track_metric("merged_contexts", len(out), "retrieval")
+
+    return out

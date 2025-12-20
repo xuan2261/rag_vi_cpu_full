@@ -101,6 +101,7 @@ from .search import (
     apply_role_rank_boost,
     calculate_hybrid_score,
     format_context,
+    multi_hop_context,
     reorder_context,
 )
 from .search import (
@@ -162,6 +163,7 @@ __all__ = [
     "reorder_context",
     "calculate_hybrid_score",
     "apply_role_rank_boost",
+    "multi_hop_context",
     # Model loader
     "ModelCache",
     "get_model_cache",
