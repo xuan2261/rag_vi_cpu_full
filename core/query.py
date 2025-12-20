@@ -1,0 +1,213 @@
+"""
+=============================================================================
+                    CORE QUERY PROCESSING MODULE
+                    RAG Vietnamese System - Học viện Hải quân
+=============================================================================
+
+Query processing functions for expansion, role detection, and normalization.
+"""
+
+import re
+from functools import lru_cache
+from typing import List, Optional, Tuple
+
+from core.text_processing import normalize_text
+from utils.legal_utils import (
+    INTENT_KWS,
+    ROLE_KEYWORDS,
+    detect_intents,
+)
+
+# Education-related query expansions
+EDU_EXPANSIONS: List[Tuple[str, str]] = [
+    ("điều kiện", "yêu cầu tiêu chuẩn cần có"),
+    ("yêu cầu", "điều kiện tiêu chuẩn"),
+    ("tiêu chuẩn", "điều kiện yêu cầu"),
+    ("ngoại ngữ", "tiếng anh bậc khung năng lực"),
+    ("tin học", "công nghệ thông tin máy tính"),
+    ("bằng cấp", "học vị chứng chỉ văn bằng"),
+    ("thạc sĩ", "sau đại học cao học"),
+    ("tiến sĩ", "nghiên cứu sinh"),
+    ("kinh nghiệm", "thâm niên năm công tác"),
+    ("giảng dạy", "đứng lớp giảng bài"),
+    ("nghiên cứu", "khoa học công trình"),
+]
+
+# Role-specific expansions
+ROLE_EXPANSIONS = {
+    "giang_vien": [
+        "giảng viên",
+        "giáo viên",
+        "nhà giáo",
+        "giảng dạy",
+        "đứng lớp",
+        "giảng viên chính",
+        "giảng viên cao cấp",
+    ],
+    "nghien_cuu": [
+        "nghiên cứu viên",
+        "nghiên cứu",
+        "khoa học",
+        "nghiên cứu viên chính",
+        "nghiên cứu viên cao cấp",
+    ],
+    "ky_su": [
+        "kỹ sư",
+        "kỹ thuật",
+        "công nghệ",
+        "kỹ sư chính",
+        "kỹ sư cao cấp",
+    ],
+}
+
+
+def detect_role_from_query(q: str) -> Optional[str]:
+    """
+    Phát hiện role/chức danh từ câu hỏi
+
+    Args:
+        q (str): Câu hỏi của người dùng
+
+    Returns:
+        str|None: Role được phát hiện hoặc None
+    """
+    q_lower = q.lower()
+
+    # Kiểm tra từng role theo thứ tự ưu tiên
+    for role, keywords in ROLE_KEYWORDS.items():
+        for keyword in keywords:
+            if keyword in q_lower:
+                return role
+
+    return None
+
+
+def detect_rank_from_query(q: str) -> Optional[str]:
+    """
+    Phát hiện rank (cấp bậc) từ câu hỏi
+
+    Args:
+        q: Query string
+
+    Returns:
+        'cao_cap', 'chinh', or None
+    """
+    q_lower = q.lower()
+
+    # Check cao_cap first (more specific)
+    if "cao cấp" in q_lower or "hạng i" in q_lower:
+        return "cao_cap"
+
+    # Then check chinh
+    if "chính" in q_lower or "hạng ii" in q_lower:
+        return "chinh"
+
+    return None
+
+
+@lru_cache(maxsize=1000)
+def expand_query(q: str, include_role_terms: bool = True) -> str:
+    """
+    Enhanced query expansion với intent detection và legal-aware expansion
+
+    Args:
+        q (str): Câu hỏi gốc
+        include_role_terms: Whether to include role-specific terms
+
+    Returns:
+        str: Câu hỏi đã được mở rộng
+    """
+    q_norm = normalize_text(q)
+    q2 = q_norm
+    low = q_norm.lower()
+
+    # Intent-based expansion
+    intents = detect_intents(q_norm)
+    for intent in intents:
+        if intent in INTENT_KWS:
+            intent_terms = " ".join(INTENT_KWS[intent][:3])  # Limit to 3 terms
+            q2 += " " + intent_terms
+
+    # Mở rộng theo từ điển giáo dục
+    for key, extra in EDU_EXPANSIONS:
+        if key in low:
+            q2 += " " + extra
+
+    # Mở rộng theo chức danh được phát hiện
+    if include_role_terms:
+        detected_role = detect_role_from_query(q_norm)
+        if detected_role and detected_role in ROLE_EXPANSIONS:
+            role_terms_to_add = []
+            base_terms = ROLE_EXPANSIONS[detected_role]
+
+            # Thêm các từ khóa không chứa "chính" hoặc "cao cấp"
+            for term in base_terms:
+                if "chính" not in term and "cao cấp" not in term:
+                    role_terms_to_add.append(term)
+
+            # Nếu query gốc đã có "chính" hoặc "cao cấp", thêm biến thể
+            if "chính" in low:
+                role_terms_to_add.extend([t for t in base_terms if "chính" in t])
+            if "cao cấp" in low:
+                role_terms_to_add.extend([t for t in base_terms if "cao cấp" in t])
+
+            # Loại bỏ trùng lặp
+            final_role_terms = " ".join(
+                sorted(set(role_terms_to_add), key=role_terms_to_add.index)
+            )
+            q2 += " " + final_role_terms
+
+    return q2
+
+
+def extract_query_keywords(q: str) -> List[str]:
+    """
+    Extract important keywords from query for highlighting
+
+    Args:
+        q: Query string
+
+    Returns:
+        List of keywords
+    """
+    q_lower = q.lower()
+    keywords = []
+
+    # Role keywords
+    role = detect_role_from_query(q)
+    if role and role in ROLE_KEYWORDS:
+        for kw in ROLE_KEYWORDS[role]:
+            if kw in q_lower:
+                keywords.append(kw)
+
+    # Rank keywords
+    rank = detect_rank_from_query(q)
+    if rank == "cao_cap":
+        keywords.append("cao cấp")
+    elif rank == "chinh":
+        keywords.append("chính")
+
+    # Intent keywords
+    intents = detect_intents(q)
+    for intent in intents:
+        if intent in INTENT_KWS:
+            for kw in INTENT_KWS[intent]:
+                if kw in q_lower:
+                    keywords.append(kw)
+
+    return list(set(keywords))
+
+
+def is_role_specific_query(q: str) -> bool:
+    """
+    Check if query is asking about a specific role/rank
+
+    Args:
+        q: Query string
+
+    Returns:
+        True if query mentions specific role/rank
+    """
+    role = detect_role_from_query(q)
+    rank = detect_rank_from_query(q)
+    return role is not None or rank is not None
