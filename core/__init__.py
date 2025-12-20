@@ -26,6 +26,15 @@ from .chunking import (
     simple_chunk,
 )
 
+# Config utilities
+from .config import (
+    load_text_file,
+    safe_bool_from_env,
+    safe_float_from_env,
+    safe_int_from_env,
+    safe_str_from_env,
+)
+
 # Constants
 from .constants import (
     EXACT_ROLE_RANK_PATTERNS,

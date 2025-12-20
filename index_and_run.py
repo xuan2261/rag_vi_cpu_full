@@ -45,6 +45,18 @@ from app_config import get_app_config
 from core.chunking import (
     legal_chunk_article_based,
 )
+from core.config import (
+    safe_bool_from_env as _safe_bool,
+)
+from core.config import (
+    safe_float_from_env as _safe_float,
+)
+from core.config import (
+    safe_int_from_env as _safe_int,
+)
+from core.config import (
+    safe_str_from_env,
+)
 from core.constants import (
     RE_ARTICLE,
     RE_SECTION,
@@ -159,83 +171,37 @@ RERANKER_PATH = os.environ.get("RERANKER_PATH", str(MODELS_DIR / "bge-reranker-v
 rag_logger.info("STARTUP", "Model configurations loaded")
 
 
-# ---------- Cấu hình LLM ----------
+# Config helpers with logging
 def safe_int_from_env(env_var, default_value):
-    """Safely parse integer from environment variable, handling comments and whitespace"""
-    try:
-        value = os.environ.get(env_var, str(default_value))
-        # Remove comments and whitespace
-        value = value.split("#")[0].strip()
-        return int(value)
-    except (ValueError, TypeError):
-        rag_logger.warning(
-            "CONFIG", f"Invalid value for {env_var}, using default: {default_value}"
-        )
-        return default_value
+    return _safe_int(env_var, default_value, rag_logger)
 
 
 def safe_float_from_env(env_var, default_value):
-    """Safely parse float from environment variable, handling comments and whitespace"""
-    try:
-        value = os.environ.get(env_var, str(default_value))
-        # Remove comments and whitespace
-        value = value.split("#")[0].strip()
-        return float(value)
-    except (ValueError, TypeError):
-        rag_logger.warning(
-            "CONFIG", f"Invalid value for {env_var}, using default: {default_value}"
-        )
-        return default_value
+    return _safe_float(env_var, default_value, rag_logger)
 
 
-CTX_LEN = safe_int_from_env(
-    "CTX_LEN", 16384
-)  # Độ dài context tối đa cho LLM (increased from 8192)
-N_GPU_LAYERS = safe_int_from_env(
-    "N_GPU_LAYERS", 0
-)  # Số layers chạy trên GPU (0 = CPU only)
-N_THREADS = safe_int_from_env(
-    "N_THREADS", os.cpu_count() or 4
-)  # Số threads cho CPU inference
-
-# ---------- Cấu hình Server ----------
-HOST = (
-    os.environ.get("HOST", "0.0.0.0").split("#")[0].strip()
-)  # Host address cho FastAPI server
-PORT = safe_int_from_env("PORT", 8000)  # Port cho FastAPI server
-
-# ---------- Cấu hình Hybrid Search - TỐI ỨU CHO VĂN BẢN PHÁP QUY ----------
-HYBRID_ALPHA = safe_float_from_env(
-    "HYBRID_ALPHA", 0.9
-)  # Tăng lên 0.9 - nghiêng về FAISS cho semantic search tốt hơn
-BM25_BOOST = safe_float_from_env(
-    "BM25_BOOST", 0.7
-)  # Giảm xuống 0.7 - vẫn bám từ khóa "Điều/Khoản/Phụ lục" nhưng không quá mạnh
-HYBRID_POOL = safe_int_from_env(
-    "HYBRID_POOL", 60
-)  # Giảm xuống 60 - giảm nhiễu, tập trung vào kết quả chất lượng cao
-
-
-# ---------- Cấu hình Processing - TỐI ỨU CHO PHÁP QUY ----------
 def safe_bool_from_env(env_var, default_value):
-    """Safely parse boolean from environment variable"""
-    try:
-        value = os.environ.get(env_var, "1" if default_value else "0")
-        value = value.split("#")[0].strip()
-        return value == "1"
-    except:
-        return default_value
+    return _safe_bool(env_var, default_value)
 
 
-STRICT_MODE = safe_bool_from_env(
-    "STRICT_MODE", False
-)  # Chế độ nghiêm ngặt cho validation
-CHUNK_SIZE = safe_int_from_env(
-    "CHUNK_SIZE", 1200
-)  # Giữ 1200 - đảm bảo tiêu đề + 1-2 khoản trong cùng chunk
-TOP_K_DEFAULT = safe_int_from_env(
-    "TOP_K_DEFAULT", 5
-)  # Giảm top_k mặc định xuống 10 để giảm nhiễu sau rerank
+# ---------- LLM Config ----------
+CTX_LEN = safe_int_from_env("CTX_LEN", 16384)
+N_GPU_LAYERS = safe_int_from_env("N_GPU_LAYERS", 0)
+N_THREADS = safe_int_from_env("N_THREADS", os.cpu_count() or 4)
+
+# ---------- Server Config ----------
+HOST = safe_str_from_env("HOST", "0.0.0.0")
+PORT = safe_int_from_env("PORT", 8000)
+
+# ---------- Hybrid Search Config ----------
+HYBRID_ALPHA = safe_float_from_env("HYBRID_ALPHA", 0.9)
+BM25_BOOST = safe_float_from_env("BM25_BOOST", 0.7)
+HYBRID_POOL = safe_int_from_env("HYBRID_POOL", 60)
+
+# ---------- Processing Config ----------
+STRICT_MODE = safe_bool_from_env("STRICT_MODE", False)
+CHUNK_SIZE = safe_int_from_env("CHUNK_SIZE", 1200)
+TOP_K_DEFAULT = safe_int_from_env("TOP_K_DEFAULT", 5)
 
 # ---------- Cấu hình Prompts và QA ----------
 rag_logger.info("STARTUP", "Loading system prompt...")
@@ -364,19 +330,7 @@ if app_config is not None:
 
 
 def load_llm(model_path=None):
-    """
-    Tải LLM model với caching và performance tracking
-
-    Args:
-        model_path (str, optional): Đường dẫn đến model GGUF.
-                                   Nếu None, sử dụng model mặc định.
-
-    Returns:
-        Llama: Instance của LLM model đã được tải
-
-    Raises:
-        RuntimeError: Nếu không tìm thấy file model
-    """
+    """Load LLM model with caching and performance tracking"""
     global _llm_cache, _current_llm_path
     if model_path is None:
         model_path = _current_llm_path
@@ -464,19 +418,7 @@ def normalize_embedding_model_path(model_path: str) -> str:
 
 
 def load_emb(model_path=None):
-    """
-    Tải Embedding model với caching và performance tracking
-
-    Args:
-        model_path (str, optional): Đường dẫn đến embedding model.
-                                   Nếu None, sử dụng model mặc định.
-
-    Returns:
-        SentenceTransformer: Instance của embedding model đã được tải
-
-    Raises:
-        RuntimeError: Nếu không tìm thấy model
-    """
+    """Load Embedding model with caching and performance tracking"""
     global _emb_cache, _current_emb_path
     if model_path is None:
         model_path = _current_emb_path
@@ -856,30 +798,7 @@ def hybrid_search(
     bm25_boost=None,
     session_id=None,
 ):
-    """
-    Tìm kiếm hybrid kết hợp FAISS vector search và BM25 keyword search
-
-    Quy trình:
-    1. Mở rộng query (query expansion)
-    2. Tìm kiếm vector similarity với FAISS
-    3. Tìm kiếm keyword với BM25
-    4. Chuẩn hóa scores và kết hợp (hybrid fusion)
-    5. Trả về top_k kết quả tốt nhất
-
-    Args:
-        query (str): Câu hỏi của người dùng
-        index (faiss.Index): FAISS vector index
-        bm25 (BM25Okapi): BM25 index cho keyword search
-        chunks (list): Danh sách các text chunks
-        emb_model (SentenceTransformer): Model để encode query
-        top_k (int): Số lượng kết quả trả về
-        pool (int): Số candidates từ mỗi search method
-        alpha (float): Trọng số FAISS vs BM25 (0.85 = 85% FAISS, 15% BM25)
-        bm25_boost (float): Hệ số tăng cường cho BM25 scores
-
-    Returns:
-        list: Danh sách các chunks được ranked theo relevance score
-    """
+    """Hybrid search combining FAISS vector search and BM25 keyword search"""
     t0 = time.perf_counter()
     if pool is None:
         pool = HYBRID_POOL
@@ -1110,21 +1029,7 @@ def load_reranker_singleton():
 
 
 def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
-    """
-    Enhanced rerank với threshold filtering để loại bỏ passages không liên quan
-
-    Reranking là bước tinh chỉnh cuối cùng để sắp xếp lại các passages
-    theo mức độ liên quan thực sự với câu hỏi, sử dụng model chuyên dụng.
-
-    Args:
-        query (str): Câu hỏi của người dùng
-        passages (list): Danh sách passages từ hybrid search
-        top_k (int): Số lượng passages cuối cùng cần trả về
-        min_score (float): Điểm tối thiểu để giữ lại passage (0.15 = 15%)
-
-    Returns:
-        list: Danh sách passages đã được rerank và filtered theo relevance score
-    """
+    """Rerank passages with threshold filtering using cross-encoder model"""
     rag_logger.start_timer("reranking")
     rr = load_reranker_singleton()
     if rr is None or not passages:
