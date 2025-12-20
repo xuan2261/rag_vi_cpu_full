@@ -211,3 +211,24 @@ def is_role_specific_query(q: str) -> bool:
     role = detect_role_from_query(q)
     rank = detect_rank_from_query(q)
     return role is not None or rank is not None
+
+
+def decompose_query(llm, q: str, logger=None) -> List[str]:
+    """Decompose complex query into 1-3 sub-queries using LLM"""
+    prompt = f"""Bạn là trợ lý phân tích câu hỏi tiếng Việt.
+Hãy tách câu hỏi phức tạp thành 1–3 tiểu câu hỏi ngắn gọn, mỗi dòng một mục, không thêm ký tự trang trí.
+Câu hỏi: {q}
+"""
+    out = llm.create_chat_completion(
+        messages=[
+            {"role": "system", "content": "Luôn trả lời tiếng Việt."},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.1,
+        max_tokens=1200,
+    )
+    text = out["choices"][0]["message"]["content"]
+    subs = [normalize_text(s) for s in text.splitlines() if s.strip()]
+    if logger:
+        logger.step_debugging(f"Query decomposition: {subs[:3] if subs else [q]}")
+    return subs[:3] if subs else [q]

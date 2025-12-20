@@ -65,6 +65,13 @@ from .detection import (
     normalize_legal_terms,
 )
 
+# KB utilities
+from .kb_utils import (
+    calculate_chunk_statistics,
+    calculate_quality_metrics,
+    update_kb_metadata_enhanced,
+)
+
 # Model loader utilities
 from .model_loader import (
     ModelCache,
@@ -74,10 +81,14 @@ from .model_loader import (
     normalize_embedding_model_path,
 )
 
+# QA utilities
+from .qa import try_canonical_answer
+
 # Query processing
 from .query import (
     EDU_EXPANSIONS,
     ROLE_EXPANSIONS,
+    decompose_query,
     detect_rank_from_query,
     detect_role_from_query,
     expand_query,
@@ -157,6 +168,10 @@ __all__ = [
     "normalize_embedding_model_path",
     "calculate_model_size",
     "get_model_quantization",
+    # KB utilities
+    "calculate_quality_metrics",
+    "calculate_chunk_statistics",
+    "update_kb_metadata_enhanced",
 ]
 
 __version__ = "1.0.0"

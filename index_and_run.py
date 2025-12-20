@@ -66,14 +66,23 @@ from core.constants import (
 from core.context import (
     filter_context_by_query_intent,
 )
+from core.kb_utils import (
+    calculate_chunk_statistics,
+    calculate_quality_metrics,
+    update_kb_metadata_enhanced,
+)
 from core.model_loader import (
     normalize_embedding_model_path as core_normalize_emb_path,
 )
+from core.qa import try_canonical_answer as core_try_canonical_answer
 from core.query import (
     EDU_EXPANSIONS,
     ROLE_EXPANSIONS,
     detect_role_from_query,
     expand_query,
+)
+from core.query import (
+    decompose_query as core_decompose_query,
 )
 
 # Note: format_context, reorder_context are defined locally with rag_logger support
@@ -1054,245 +1063,14 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
     return out
 
 
-def calculate_quality_metrics(
-    chunks: List[Dict], embeddings: np.ndarray
-) -> Dict[str, Any]:
-    """Calculate quality metrics for the built index"""
-    try:
-        metrics = {
-            "embedding_coverage": 100.0,  # All chunks have embeddings
-            "bm25_coverage": 100.0 if BM25Okapi is not None else 0.0,
-            "duplicate_chunks": 0,
-            "empty_chunks": 0,
-            "validation_passed": True,
-            "overall_score": 0.0,
-        }
-
-        # Check for empty chunks
-        empty_count = sum(1 for chunk in chunks if not chunk.get("text", "").strip())
-        metrics["empty_chunks"] = empty_count
-
-        # Check for duplicate chunks (simple text comparison)
-        texts = [chunk.get("text", "") for chunk in chunks]
-        unique_texts = set(texts)
-        metrics["duplicate_chunks"] = len(texts) - len(unique_texts)
-
-        # Calculate overall quality score
-        total_chunks = len(chunks)
-        if total_chunks > 0:
-            quality_score = (
-                (total_chunks - empty_count) / total_chunks * 0.3  # Non-empty chunks
-                + (total_chunks - metrics["duplicate_chunks"])
-                / total_chunks
-                * 0.3  # Unique chunks
-                + (metrics["embedding_coverage"] / 100.0) * 0.2  # Embedding coverage
-                + (metrics["bm25_coverage"] / 100.0) * 0.2  # BM25 coverage
-            ) * 100
-            metrics["overall_score"] = min(100.0, max(0.0, quality_score))
-
-        # Validation
-        metrics["validation_passed"] = (
-            empty_count == 0
-            and metrics["duplicate_chunks"]
-            < total_chunks * 0.1  # Less than 10% duplicates
-            and embeddings.shape[0] == total_chunks
-        )
-
-        return metrics
-
-    except Exception as e:
-        rag_logger.error("QUALITY_METRICS", f"Failed to calculate quality metrics: {e}")
-        return {
-            "embedding_coverage": 0.0,
-            "bm25_coverage": 0.0,
-            "duplicate_chunks": 0,
-            "empty_chunks": 0,
-            "validation_passed": False,
-            "overall_score": 0.0,
-            "error": str(e),
-        }
-
-
-def calculate_chunk_statistics(chunks: List[Dict]) -> Dict[str, Any]:
-    """Calculate detailed statistics for chunks"""
-    try:
-        if not chunks:
-            return {}
-
-        # Basic length statistics
-        lengths = [len(chunk.get("text", "")) for chunk in chunks]
-
-        statistics = {
-            "avg_chunk_length": sum(lengths) / len(lengths),
-            "min_chunk_length": min(lengths),
-            "max_chunk_length": max(lengths),
-            "articles_detected": 0,
-            "annexes_detected": 0,
-            "sections_detected": 0,
-        }
-
-        # Count legal structure elements
-        for chunk in chunks:
-            meta = chunk.get("meta", {})
-            if meta.get("article"):
-                statistics["articles_detected"] += 1
-            if meta.get("annex"):
-                statistics["annexes_detected"] += 1
-            if meta.get("section_type"):
-                statistics["sections_detected"] += 1
-
-        return statistics
-
-    except Exception as e:
-        rag_logger.error("CHUNK_STATS", f"Failed to calculate chunk statistics: {e}")
-        return {"error": str(e)}
-
-
-def update_kb_metadata_enhanced(
-    kb_manager,
-    kb_name: str,
-    embedding_model_name: str,
-    embedding_model_path: str,
-    embedding_dimension: int,
-    total_documents: int,
-    total_chunks: int,
-    total_size_bytes: int,
-    build_duration: float,
-    docs: List[Dict],
-    chunks: List[Dict],
-    quality_metrics: Dict,
-    statistics: Dict,
-) -> bool:
-    """Update KB metadata with enhanced information"""
-    # Note: docs parameter reserved for future use
-    _ = docs  # Suppress unused parameter warning
-    try:
-        # Basic metadata update
-        success = kb_manager.update_kb_metadata(
-            kb_name=kb_name,
-            embedding_model_name=embedding_model_name,
-            embedding_model_path=embedding_model_path,
-            embedding_dimension=embedding_dimension,
-            total_documents=total_documents,
-            total_chunks=total_chunks,
-            total_size_bytes=total_size_bytes,
-            build_duration=build_duration,
-        )
-
-        if not success:
-            return False
-
-        # Get paths for enhanced metadata
-        _, _, _, _, _, _, kb_metadata_path = kb_manager._get_kb_paths(kb_name)
-
-        # Load existing metadata
-        if kb_metadata_path.exists():
-            with open(kb_metadata_path, "r", encoding="utf-8") as f:
-                metadata = json.load(f)
-        else:
-            return False
-
-        # Add enhanced information (documents field temporarily disabled to avoid KBMetadata compatibility issues)
-        # metadata["documents"] = []
-        # for doc in docs:
-        #     doc_chunks = [c for c in chunks if c.get("meta", {}).get("source") == doc["path"]]
-        #     metadata["documents"].append({
-        #         "path": doc["path"],
-        #         "size_bytes": len(doc["text"].encode('utf-8')),
-        #         "chunks_count": len(doc_chunks),
-        #         "processed_at": datetime.now().isoformat()
-        #     })
-
-        metadata["statistics"] = statistics
-        metadata["quality_metrics"] = quality_metrics
-
-        # Role distribution analysis
-        role_distribution = {}
-        keyword_density = {}
-
-        for chunk in chunks:
-            role = chunk.get("meta", {}).get("role", "khac")
-            role_distribution[role] = role_distribution.get(role, 0) + 1
-
-            # Simple keyword counting
-            text_lower = chunk.get("text", "").lower()
-            for keyword in ["giảng viên", "nghiên cứu", "chức danh", "tiêu chuẩn"]:
-                if keyword in text_lower:
-                    keyword_density[keyword] = keyword_density.get(
-                        keyword, 0
-                    ) + text_lower.count(keyword)
-
-        metadata["search_optimization"] = {
-            "role_distribution": role_distribution,
-            "keyword_density": keyword_density,
-        }
-
-        # Version history
-        if "version_history" not in metadata:
-            metadata["version_history"] = []
-
-        metadata["version_history"].append(
-            {
-                "version": "2.0",
-                "created_at": datetime.now().isoformat(),
-                "embedding_model": embedding_model_name,
-                "chunks": total_chunks,
-                "changes": "Enhanced metadata with quality metrics and statistics",
-            }
-        )
-
-        # Save enhanced metadata
-        with open(kb_metadata_path, "w", encoding="utf-8") as f:
-            json.dump(metadata, f, ensure_ascii=False, indent=2)
-
-        return True
-
-    except Exception as e:
-        rag_logger.error(
-            "ENHANCED_METADATA", f"Failed to update enhanced metadata: {e}"
-        )
-        return False
-
-
 def try_canonical_answer(q_text: str, emb_model, threshold=0.85):
-    if not CANON_QA.exists():
-        return None
-    import csv
-
-    qs, ans = [], []
-    with open(CANON_QA, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for r in reader:
-            qs.append(normalize_text(r["question"]))
-            ans.append(r["answer"])
-    if not qs:
-        return None
-    emb_q = emb_model.encode([q_text], normalize_embeddings=True)
-    emb_c = emb_model.encode(qs, normalize_embeddings=True)
-    sims = (emb_q @ emb_c.T)[0]
-    j = int(np.argmax(sims))
-    if sims[j] >= threshold:
-        return ans[j] + " [Q&A chuẩn]"
-    return None
+    """Wrapper for core try_canonical_answer with local CANON_QA path"""
+    return core_try_canonical_answer(q_text, emb_model, CANON_QA, threshold)
 
 
 def decompose_query(llm, q):
-    prompt = f"""Bạn là trợ lý phân tích câu hỏi tiếng Việt.
-Hãy tách câu hỏi phức tạp thành 1–3 tiểu câu hỏi ngắn gọn, mỗi dòng một mục, không thêm ký tự trang trí.
-Câu hỏi: {q}
-"""
-    out = llm.create_chat_completion(
-        messages=[
-            {"role": "system", "content": "Luôn trả lời tiếng Việt."},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.1,
-        max_tokens=1200,  # OPTIMIZED: Consistent token limit
-    )
-    text = out["choices"][0]["message"]["content"]
-    subs = [normalize_text(s) for s in text.splitlines() if s.strip()]
-    rag_logger.step_debugging(f"Query decomposition: {subs[:3] if subs else [q]}")
-    return subs[:3] if subs else [q]
+    """Wrapper for core decompose_query with local rag_logger"""
+    return core_decompose_query(llm, q, rag_logger)
 
 
 # =============================================================================
