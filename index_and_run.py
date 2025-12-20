@@ -85,7 +85,13 @@ from core.query import (
     decompose_query as core_decompose_query,
 )
 from core.search import (
+    format_context_with_token_limit as core_format_context_with_token_limit,
+)
+from core.search import (
     multi_hop_context as core_multi_hop_context,
+)
+from core.search import (
+    reorder_context as core_reorder_context,
 )
 
 # Note: format_context, reorder_context are defined locally with rag_logger support
@@ -710,57 +716,13 @@ def build_index_for_kb(kb: str):
 
 
 def format_context_with_token_limit(items, max_tokens=12000):
-    """Format context with token limit to prevent context window overflow"""
-    lines = []
-    total_tokens = 0
-
-    for i, it in enumerate(items, 1):
-        art = it["meta"].get("article", "")
-        src = it["meta"]["source"]
-        title = nice_title(src)
-
-        # Format this item
-        item_text = f"[{i}] {art} {title}\n{it['text']}\n"
-        item_tokens = estimate_tokens(item_text)
-
-        # Check if adding this item would exceed token limit
-        if total_tokens + item_tokens > max_tokens:
-            rag_logger.step_debugging(
-                f"Context truncated at item {i - 1} to stay within {max_tokens} token limit"
-            )
-            break
-
-        lines.append(item_text)
-        total_tokens += item_tokens
-
-    context = "\n".join(lines)
-    rag_logger.step_debugging(
-        f"Context formatted: {len(lines)} items, ~{total_tokens} tokens, {len(context)} chars"
-    )
-    return context
+    """Wrapper for core format_context_with_token_limit with rag_logger"""
+    return core_format_context_with_token_limit(items, max_tokens, logger=rag_logger)
 
 
 def reorder_context(items: List[Dict]) -> List[Dict]:
-    """Reorder context to counter 'Lost in the Middle' effect - high scores at start/end"""
-    if not items or "rerank_score" not in items[0]:
-        return items
-
-    # Sort items by rerank_score descending
-    sorted_items = sorted(items, key=lambda x: x.get("rerank_score", 0), reverse=True)
-
-    if len(sorted_items) < 3:
-        return sorted_items
-
-    # Get best, second best and rest items
-    best_item = sorted_items[0]
-    second_best_item = sorted_items[1]
-    rest_items = sorted_items[2:]
-
-    # Reorder: best -> rest -> second best
-    reordered_list = [best_item] + rest_items + [second_best_item]
-
-    rag_logger.step_debugging("Context reordered to combat 'Lost in the Middle'")
-    return reordered_list
+    """Wrapper for core reorder_context with rag_logger"""
+    return core_reorder_context(items, logger=rag_logger)
 
 
 # =============================================================================
