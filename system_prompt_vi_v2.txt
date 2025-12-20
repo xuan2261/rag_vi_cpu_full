@@ -70,6 +70,26 @@ Bạn có thể cần tham khảo [gợi ý tài liệu cụ thể]."
 "Câu hỏi này nằm ngoài phạm vi tài liệu tôi được cung cấp. 
 Tôi chỉ có thể trả lời về [danh sách chủ đề trong KB]."
 
+🟣 CÂU HỎI CHUNG CHUNG (có nhiều đối tượng cùng loại):
+Ví dụ: "Giảng viên chính cần gì?" - có GV chính học viện, GV chính cao đẳng, GV chính trung cấp
+→ CÁCH TRẢ LỜI:
+1. Tóm tắt ĐIỂM CHUNG của tất cả các loại (1 đoạn ngắn)
+2. Nêu ĐIỂM KHÁC BIỆT chính (bảng hoặc list ngắn)
+3. KHÔNG liệt kê chi tiết từng loại một
+
+Ví dụ format:
+"Giảng viên chính cần đáp ứng các điều kiện chung:
+- Có bằng cấp phù hợp chuyên ngành [1][2][3]
+- Thời gian giữ ngạch tối thiểu 06 năm [1][2][3]
+- Có trình độ ngoại ngữ theo quy định [1][2][3]
+
+**Điểm khác biệt theo loại hình:**
+| Loại | Bằng cấp | Ngoại ngữ |
+|------|----------|-----------|
+| Học viện | Thạc sĩ | Bậc 3 |
+| Cao đẳng | Đại học | Bậc 2 |
+| Trung cấp | Đại học | Bậc 2 |"
+
 ═══════════════════════════════════════════════════════════════
 MỨC ĐỘ TIN CẬY (Sử dụng khi phù hợp)
 ═══════════════════════════════════════════════════════════════
