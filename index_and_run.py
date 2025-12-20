@@ -119,25 +119,18 @@ ROOT = Path(__file__).parent
 load_dotenv(ROOT / ".env")
 
 # ---------- Advanced Logging System ----------
-# Hệ thống logging nâng cao được quản lý bởi rag_logger
-# Cấu hình có thể được điều khiển qua:
-# 1. Environment variables (RAG_LOG_*, xem rag_logger.py)
-# 2. File rag_log_config.json (hot-reloadable)
-# 3. API calls runtime
 
-# ---------- Cấu hình thư mục ----------
-DATA_DIR = ROOT / "data"  # Thư mục chứa dữ liệu documents
-INDEX_DIR = ROOT / "index"  # Thư mục chứa FAISS index và BM25
-STATIC_DIR = ROOT / "static"  # Thư mục chứa giao diện web
-MODELS_DIR = ROOT / "models"  # Thư mục gốc chứa models
+# ---------- Directory Config ----------
+DATA_DIR = ROOT / "data"
+INDEX_DIR = ROOT / "index"
+STATIC_DIR = ROOT / "static"
+MODELS_DIR = ROOT / "models"
 
-# ---------- Cấu hình đường dẫn Models ----------
-# Thư mục chứa LLM models (GGUF format)
+# ---------- Model Paths ----------
 LLM_MODELS_DIR = MODELS_DIR / "model"
-# Thư mục chứa Embedding models (SentenceTransformer format)
 EMBEDDING_MODELS_DIR = MODELS_DIR / "embedding"
 
-# Tạo thư mục models nếu chưa tồn tại
+# Create model dirs
 LLM_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 EMBEDDING_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -157,13 +150,11 @@ except Exception as e:
     rag_logger.error("INIT", f"Failed to initialize KB Manager: {e}")
     kb_manager = None
 
-# ---------- Cấu hình Models mặc định ----------
+# ---------- Default Models ----------
 rag_logger.info("STARTUP", "Loading model configurations...")
-# Đường dẫn LLM model mặc định
 GGUF_PATH = os.environ.get(
     "GGUF_PATH", str(LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf")
 )
-# Hỗ trợ nhiều embedding models - sử dụng vietnamese-bi-encoder chuyên biệt cho tiếng Việt
 EMB_MODEL_NAME = os.environ.get(
     "EMB_MODEL", str(EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder")
 )
@@ -203,7 +194,7 @@ STRICT_MODE = safe_bool_from_env("STRICT_MODE", False)
 CHUNK_SIZE = safe_int_from_env("CHUNK_SIZE", 1200)
 TOP_K_DEFAULT = safe_int_from_env("TOP_K_DEFAULT", 5)
 
-# ---------- Cấu hình Prompts và QA ----------
+# ---------- Prompts & QA ----------
 rag_logger.info("STARTUP", "Loading system prompt...")
 SYSTEM_PROMPT = (
     (ROOT / "system_prompt_vi_v6.txt").read_text(encoding="utf-8")
@@ -211,26 +202,17 @@ SYSTEM_PROMPT = (
     else "Luôn trả lời tiếng Việt."
 )
 rag_logger.info("STARTUP", "System prompt loaded")
-CANON_QA = ROOT / "canon_qa.csv"  # File chứa các câu hỏi-đáp án chuẩn
+CANON_QA = ROOT / "canon_qa.csv"
 rag_logger.info("STARTUP", "Configuration loading completed")
 
 # =============================================================================
-#                           CÁC HÀM TIỆN ÍCH
+#                           UTILITY FUNCTIONS
 # =============================================================================
 rag_logger.info("STARTUP", "Defining utility functions...")
 
 
 def kb_paths(kb: str):
-    """
-    Lấy đường dẫn các file index cho knowledge base
-    Hỗ trợ cả cấu trúc mới (v2.0) và legacy (v1.0)
-
-    Args:
-        kb (str): Tên knowledge base
-
-    Returns:
-        tuple: (faiss_path, metadata_path, bm25_path)
-    """
+    """Get index file paths for knowledge base (faiss, metadata, bm25)"""
     if kb_manager is None:
         # Fallback to legacy structure
         fi = INDEX_DIR / f"regulations_{kb}.faiss"
@@ -258,13 +240,7 @@ def kb_paths(kb: str):
 
 
 def list_kbs():
-    """
-    Liệt kê tất cả knowledge bases có sẵn
-    Sử dụng KB Manager nếu có sẵn
-
-    Returns:
-        list: Danh sách tên knowledge bases
-    """
+    """List all available knowledge bases"""
     if kb_manager is not None:
         return kb_manager.list_kbs()
 
@@ -335,16 +311,16 @@ def load_llm(model_path=None):
     if model_path is None:
         model_path = _current_llm_path
 
-    # Kiểm tra xem có cần reload model không
+    # Check if reload needed
     if _llm_cache is None or model_path != _current_llm_path:
         with _cache_lock:
             if (
                 _llm_cache is None or model_path != _current_llm_path
             ):  # Double-check locking
-                # Kiểm tra file tồn tại
+                # Check file exists
                 model_file = Path(model_path)
                 if not model_file.exists():
-                    # Thử tìm trong thư mục LLM models nếu chỉ có tên file
+                    # Try LLM models dir if relative path
                     if not model_file.is_absolute():
                         model_file = LLM_MODELS_DIR / model_path
                         model_path = str(model_file)
@@ -352,7 +328,7 @@ def load_llm(model_path=None):
                     if not model_file.exists():
                         raise RuntimeError(f"Không tìm thấy GGUF model: {model_path}")
 
-                # Đăng ký model cho performance tracking
+                # Register for performance tracking
                 model_info = ModelInfo(
                     name=model_file.stem,
                     path=str(model_path),
@@ -362,7 +338,7 @@ def load_llm(model_path=None):
                 )
                 model_id = model_tracker.register_model(model_info)
 
-                # Bắt đầu tracking session
+                # Start tracking session
                 session_id = model_tracker.start_session(
                     model_id,
                     "model_loading",
@@ -374,7 +350,7 @@ def load_llm(model_path=None):
                 )
 
                 rag_logger.model_loading(f"Đang tải LLM model: {model_path}")
-                # Xóa model cũ để giải phóng memory
+                # Release old model memory
                 if _llm_cache is not None:
                     del _llm_cache
 
@@ -393,7 +369,7 @@ def load_llm(model_path=None):
                             "MODEL", f"Failed to get context_length from config: {e}"
                         )
 
-                # Tải model mới
+                # Load new model
                 _llm_cache = Llama(
                     model_path=model_path,
                     n_ctx=context_length,
@@ -403,7 +379,7 @@ def load_llm(model_path=None):
                 )
                 _current_llm_path = model_path
 
-                # Kết thúc performance tracking
+                # End performance tracking
                 load_metrics = model_tracker.end_session(session_id)
                 rag_logger.model_loading(
                     f"LLM model đã tải thành công - thời gian={load_metrics.get('response_time', 0):.3f}s"
@@ -426,28 +402,27 @@ def load_emb(model_path=None):
     # Normalize the model path to avoid duplication
     model_path = normalize_embedding_model_path(model_path)
 
-    # Kiểm tra xem có cần reload model không
+    # Check if reload needed
     if _emb_cache is None or model_path != _current_emb_path:
         with _cache_lock:
             if (
                 _emb_cache is None or model_path != _current_emb_path
             ):  # Double-check locking
-                # Xử lý đường dẫn model
+                # Process model path
                 model_path_obj = Path(model_path)
                 if not model_path_obj.exists():
                     raise RuntimeError(f"Không tìm thấy embedding model: {model_path}")
 
-                # Tính kích thước model (thư mục)
+                # Calculate model size (directory)
                 model_size = 0
                 if model_path_obj.exists() and model_path_obj.is_dir():
-                    # Tính tổng kích thước các file trong thư mục
                     model_size = sum(
                         f.stat().st_size
                         for f in model_path_obj.rglob("*")
                         if f.is_file()
                     )
 
-                # Đăng ký model cho performance tracking
+                # Register for performance tracking
                 model_info = ModelInfo(
                     name=model_path_obj.name,
                     path=str(model_path),
@@ -456,21 +431,21 @@ def load_emb(model_path=None):
                 )
                 model_id = model_tracker.register_model(model_info)
 
-                # Bắt đầu tracking session
+                # Start tracking session
                 session_id = model_tracker.start_session(
                     model_id, "model_loading", {"model_path": model_path}
                 )
 
                 rag_logger.model_loading(f"Đang tải embedding model: {model_path}")
-                # Xóa model cũ để giải phóng memory
+                # Release old model memory
                 if _emb_cache is not None:
                     del _emb_cache
 
-                # Tải model mới
+                # Load new model
                 _emb_cache = SentenceTransformer(model_path)
                 _current_emb_path = model_path
 
-                # Kết thúc performance tracking
+                # End performance tracking
                 load_metrics = model_tracker.end_session(session_id)
                 rag_logger.model_loading(
                     f"Embedding model đã tải thành công - thời gian={load_metrics.get('response_time', 0):.3f}s"
@@ -479,14 +454,22 @@ def load_emb(model_path=None):
     return _emb_cache
 
 
+# Reranker singleton cache
+_reranker_cache = None
+
+
 def load_reranker():
+    """Load reranker with singleton caching"""
+    global _reranker_cache
+    if _reranker_cache is not None:
+        return _reranker_cache
     if FlagReranker is None:
         rag_logger.warning("RERANK", "FlagEmbedding not installed; reranker OFF")
         return None
     try:
-        rr = FlagReranker(RERANKER_PATH, use_fp16=False)
+        _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=False)
         rag_logger.model_loading(f"Reranker loaded: {RERANKER_PATH}")
-        return rr
+        return _reranker_cache
     except Exception as e:
         rag_logger.error("RERANK", f"Failed to load: {e}; reranker OFF")
         return None
@@ -574,9 +557,7 @@ def clear_index_cache(kb: str | None = None):
 
 
 def build_index_for_kb(kb: str):
-    """
-    Xây dựng index cho Knowledge Base với metadata tracking và consistency checking
-    """
+    """Build index for Knowledge Base with metadata tracking and consistency checking"""
     import time
 
     start_time = time.perf_counter()
@@ -717,9 +698,7 @@ def build_index_for_kb(kb: str):
 
 
 def format_context_with_token_limit(items, max_tokens=12000):
-    """
-    Format context with token limit to prevent context window overflow
-    """
+    """Format context with token limit to prevent context window overflow"""
     lines = []
     total_tokens = 0
 
@@ -749,31 +728,23 @@ def format_context_with_token_limit(items, max_tokens=12000):
     return context
 
 
-def format_context(items):
-    """Legacy format_context function - now uses token-aware version"""
-    return format_context_with_token_limit(items)
-
-
 def reorder_context(items: List[Dict]) -> List[Dict]:
-    """
-    Sắp xếp lại danh sách context items để chống hiệu ứng "Lost in the Middle".
-    Đặt các chunk có điểm số cao nhất ở đầu và cuối, các chunk còn lại ở giữa.
-    """
+    """Reorder context to counter 'Lost in the Middle' effect - high scores at start/end"""
     if not items or "rerank_score" not in items[0]:
         return items
 
-    # Sắp xếp các items theo rerank_score giảm dần
+    # Sort items by rerank_score descending
     sorted_items = sorted(items, key=lambda x: x.get("rerank_score", 0), reverse=True)
 
     if len(sorted_items) < 3:
         return sorted_items
 
-    # Lấy item tốt nhất, tốt thứ hai và các items còn lại
+    # Get best, second best and rest items
     best_item = sorted_items[0]
     second_best_item = sorted_items[1]
     rest_items = sorted_items[2:]
 
-    # Tạo danh sách đã sắp xếp lại: item tốt nhất -> các item còn lại -> item tốt thứ hai
+    # Reorder: best -> rest -> second best
     reordered_list = [best_item] + rest_items + [second_best_item]
 
     rag_logger.step_debugging("Context reordered to combat 'Lost in the Middle'")
@@ -781,7 +752,7 @@ def reorder_context(items: List[Dict]) -> List[Dict]:
 
 
 # =============================================================================
-#                           RAG PIPELINE - TÌM KIẾM HYBRID
+#                           RAG PIPELINE - HYBRID SEARCH
 # =============================================================================
 
 
@@ -900,13 +871,12 @@ def hybrid_search(
         for cid in ids
     }
 
-    # POST-FILTER THEO ROLE: Phát hiện role từ query và ưu tiên chunks phù hợp
-    # POST-FILTERING NÂNG CAO THEO ROLE VÀ RANK VỚI SCORE ADJUSTMENT
+    # POST-FILTER BY ROLE: Detect role from query and prioritize matching chunks
     expected_role = detect_role_from_query(query)
     expected_rank = None
     query_lower = query.lower()
 
-    # IMPORTANT: Kiểm tra "cao cấp" TRƯỚC "chính" để tránh match sai
+    # Check "cao cấp" BEFORE "chính" to avoid false matches
     if "cao cấp" in query_lower or "cao cap" in query_lower:
         expected_rank = "cao_cap"
     elif "chính" in query_lower or "chinh" in query_lower:
@@ -984,7 +954,7 @@ def hybrid_search(
             f"Filtering results: Perfect={perfect_matches}, Role={role_matches}, Total={len(top)}"
         )
     else:
-        # Sắp xếp theo score thông thường nếu không phát hiện role
+        # Sort by normal score if no role detected
         top = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:top_k]
 
     items = [chunks[i] for i, _ in top if i < len(chunks)]
@@ -1022,16 +992,10 @@ def hybrid_search(
     return items
 
 
-def load_reranker_singleton():
-    if not hasattr(load_reranker_singleton, "_obj"):
-        load_reranker_singleton._obj = load_reranker()
-    return load_reranker_singleton._obj
-
-
 def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
     """Rerank passages with threshold filtering using cross-encoder model"""
     rag_logger.start_timer("reranking")
-    rr = load_reranker_singleton()
+    rr = load_reranker()
     if rr is None or not passages:
         rag_logger.info(
             "RERANK",
@@ -1056,12 +1020,12 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
         )
         filtered_passages = passages  # fallback to original passages
 
-    # sắp xếp lại list passages đã filtered
+    # Sort filtered passages
     out = sorted(
         filtered_passages, key=lambda p: p.get("rerank_score", 0), reverse=True
     )[:top_k]
     rerank_time = rag_logger.end_timer("reranking", log_result=False)
-    # lấy điểm từ chính passage
+    # Get score from passage
     preview = [
         (nice_title(p["meta"]["source"]), round(p.get("rerank_score", 0), 3))
         for p in out[: min(5, len(out))]
@@ -1337,32 +1301,11 @@ Câu hỏi: {q}
 
 
 def multi_hop_context(q, kb, emb_model, llm, top_k=5, session_id=None):
-    """
-    Thực hiện multi-hop reasoning để trả lời câu hỏi phức tạp
-
-    Multi-hop reasoning chia câu hỏi phức tạp thành các sub-queries đơn giản,
-    tìm kiếm thông tin cho từng sub-query, sau đó kết hợp kết quả.
-
-    Quy trình:
-    1. Phân tách câu hỏi thành các sub-queries (query decomposition)
-    2. Tìm kiếm thông tin cho từng sub-query
-    3. Kết hợp và loại bỏ trùng lặp
-    4. Trả về context tổng hợp
-
-    Args:
-        q (str): Câu hỏi phức tạp của người dùng
-        kb (str): Tên knowledge base
-        emb_model (SentenceTransformer): Embedding model
-        llm (Llama): LLM model để phân tách câu hỏi
-        top_k (int): Số lượng passages cho mỗi sub-query
-
-    Returns:
-        list: Danh sách passages tổng hợp từ tất cả sub-queries
-    """
+    """Multi-hop reasoning: decompose complex query into sub-queries and aggregate results"""
     rag_logger.start_timer("multi_hop")
     index, chunks, bm25 = load_index(kb)
 
-    # Bước 1: Phân tách câu hỏi thành các sub-queries
+    # Step 1: Decompose query into sub-queries
     subs = decompose_query(llm, q)
     rag_logger.retrieval_performance(f"Multi-hop sub-queries: {subs}")
 
@@ -1521,12 +1464,7 @@ def create_streaming_response_generator(
     llm_session_id: str,
     request_start_time: float,
 ) -> Iterator[str]:
-    """
-    Generator function để tạo streaming response cho LLM generation
-
-    Yields:
-        str: JSON-encoded chunks của response data
-    """
+    """Generator for streaming LLM response, yields JSON-encoded chunks"""
     # Suppress unused parameter warnings
     _ = emb_model, index, chunks, bm25, q
 
@@ -1735,25 +1673,15 @@ def create_streaming_response_generator(
 
 @app.post("/ask/stream")
 def api_ask_stream(req: AskReq):
-    """
-    Streaming version của API endpoint chính để xử lý câu hỏi RAG
-
-    Trả về StreamingResponse với real-time generation từ LLM
-
-    Args:
-        req (AskReq): Request object chứa câu hỏi và các tùy chọn
-
-    Returns:
-        StreamingResponse: Server-sent events stream với real-time generation
-    """
-    # Bắt đầu debug session
+    """Streaming RAG query endpoint with real-time LLM generation"""
+    # Start debug session
     debug_session_id = rag_debugger.start_session()
 
     try:
         request_start_time = time.perf_counter()
         rag_logger.start_timer("total_request")
 
-        # Log thông tin request
+        # Log request info
         rag_logger.info(
             "ASK_STREAM",
             f"Streaming request - kb={req.kb} top_k={req.top_k} hybrid={req.use_hybrid} reranker={req.use_reranker} multi_hop={req.multi_hop}",
@@ -1927,7 +1855,7 @@ def api_ask_stream(req: AskReq):
 
         # Context formatting
         rag_logger.start_timer("context_formatting")
-        context = format_context(ctx_items)
+        context = format_context_with_token_limit(ctx_items)
         format_time = rag_logger.end_timer("context_formatting", log_result=False)
 
         # System prompt and user prompt preparation
@@ -1988,32 +1916,13 @@ def api_ask_stream(req: AskReq):
 
 @app.post("/ask")
 def api_ask(req: AskReq):
-    """
-    API endpoint chính để xử lý câu hỏi RAG
-
-    Quy trình RAG hoàn chỉnh:
-    1. Khởi tạo debug session và logging
-    2. Load models (LLM + Embedding)
-    3. Kiểm tra canonical QA (câu trả lời có sẵn)
-    4. Retrieval: Tìm kiếm thông tin liên quan
-       - Standard search: Hybrid search + optional reranking
-       - Multi-hop search: Phân tách câu hỏi + tìm kiếm từng phần
-    5. Context formatting: Định dạng thông tin tìm được
-    6. Generation: LLM tạo câu trả lời dựa trên context
-    7. Response formatting: Định dạng kết quả cuối cùng
-
-    Args:
-        req (AskReq): Request object chứa câu hỏi và các tùy chọn
-
-    Returns:
-        dict: Response chứa answer, citations, mode, và debug info (nếu có)
-    """
-    # Bắt đầu debug session để theo dõi toàn bộ pipeline
+    """Main RAG query endpoint - retrieval, context formatting, and LLM generation"""
+    # Start debug session
     debug_session_id = rag_debugger.start_session()
 
     rag_logger.start_timer("total_request")
 
-    # Log thông tin request để debugging
+    # Log request info
     rag_logger.info(
         "ASK",
         f"Request - kb={req.kb} top_k={req.top_k} hybrid={req.use_hybrid} reranker={req.use_reranker} multi_hop={req.multi_hop}",
@@ -2026,7 +1935,7 @@ def api_ask(req: AskReq):
         f"Raw question: '{req.question}' | debug_session={debug_session_id}"
     )
 
-    # Debug: Ghi lại thông tin khởi tạo request với comprehensive metadata
+    # Debug: Log request initialization with metadata
     rag_debugger.breakpoint(
         "request_start",
         session_id=debug_session_id,
@@ -2156,7 +2065,7 @@ def api_ask(req: AskReq):
 
     # Context formatting
     rag_logger.start_timer("context_formatting")
-    context = format_context(ctx_items)
+    context = format_context_with_token_limit(ctx_items)
     format_time = rag_logger.end_timer("context_formatting", log_result=False)
 
     # Debug: Context formatting
@@ -2245,7 +2154,7 @@ def api_ask(req: AskReq):
     # Type assertion to help type checker understand this is a dict, not an iterator
     raw_ans = out["choices"][0]["message"]["content"] or ""  # type: ignore
 
-    # Làm sạch response để tránh các lỗi thuật ngữ
+    # Clean response text
     ans = clean_response_text(raw_ans)
 
     total_time = rag_logger.end_timer("total_request", log_result=False)
@@ -2311,20 +2220,19 @@ def api_ask(req: AskReq):
         "memory_usage", system_info.get("memory_percent", 0), "system"
     )
 
-    # Tạo citations theo thứ tự chính xác của ctx_items để khớp với citation numbers trong context
-    # Điều này đảm bảo [1], [2], [3]... trong response khớp với danh sách nguồn
+    # Create citations in exact order of ctx_items to match citation numbers in context
     cites = []
     for i, s in enumerate(ctx_items):
         source_path = s["meta"]["source"]
         title = nice_title(source_path)
         article = s["meta"].get("article", "")
 
-        # Nếu không có article trong metadata, cố gắng trích xuất từ text
+        # Extract article from text if not in metadata
         if not article:
             import re
 
             text = s.get("text", "")
-            # Tìm pattern "Điều X" hoặc "Điều X. Tên điều"
+            # Find pattern "Điều X" or "Điều X. Title"
             match = re.search(r"Điều\s+(\d+)(?:\.\s*([^\.]{0,50}))?", text)
             if match:
                 dieu_num = match.group(1)
@@ -2335,11 +2243,11 @@ def api_ask(req: AskReq):
             "source": source_path,
             "title": title,
             "article": article,
-            "citation_number": i + 1,  # Thêm số thứ tự để debug
+            "citation_number": i + 1,
         }
         cites.append(citation)
 
-    # Debug logging để kiểm tra citation mapping
+    # Debug logging for citation mapping
     rag_logger.info(
         "CITATIONS",
         f"Created {len(cites)} citations for {len(ctx_items)} context items",
@@ -2350,7 +2258,7 @@ def api_ask(req: AskReq):
             f"[{i + 1}] -> {cite['title']} (article: {cite.get('article', 'N/A')})",
         )
 
-    # Debug: Final response với comprehensive metrics
+    # Debug: Final response with metrics
     rag_debugger.breakpoint(
         "response_complete",
         session_id=debug_session_id,
@@ -2414,13 +2322,7 @@ def api_upload(file: UploadFile = File(...)):
 
 
 def preload_models():
-    """
-    Pre-load default models during application startup
-
-    This function attempts to load both LLM and embedding models
-    to reduce first-request latency. It handles errors gracefully
-    and doesn't block server startup if models fail to load.
-    """
+    """Pre-load LLM and embedding models during startup to reduce first-request latency"""
     rag_logger.info("PRELOAD", "Starting model pre-loading...")
 
     # Pre-load embedding model
@@ -2539,7 +2441,6 @@ def preload_models():
 # =============================================================================
 #                    ENHANCED FEATURES INTEGRATION
 # =============================================================================
-# Tích hợp các tính năng nâng cao: Streaming, Analytics Dashboard, Conversation Memory
 
 try:
     from server_integration import integrate_enhanced_features
