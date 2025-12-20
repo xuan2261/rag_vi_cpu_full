@@ -12,6 +12,8 @@ Structure:
 - chunking.py: Document chunking strategies
 - query.py: Query expansion and role detection
 - context.py: Context filtering and validation
+- constants.py: Constants and patterns
+- detection.py: Role/rank detection functions
 """
 
 # Text processing
@@ -23,12 +25,34 @@ from .chunking import (
     simple_chunk,
 )
 
+# Constants
+from .constants import (
+    EXACT_ROLE_RANK_PATTERNS,
+    INTENT_KWS,
+    NEONODES,
+    RE_ANNEX,
+    RE_ARTICLE,
+    RE_SECTION,
+    ROLE_HINTS,
+    ROLE_KEYWORDS,
+    TERM_NORMALIZATION,
+)
+
 # Context processing
 from .context import (
     filter_context_by_query_intent,
     format_context_for_llm,
     reorder_context_by_relevance,
     validate_citations_against_query,
+)
+
+# Detection
+from .detection import (
+    detect_intents,
+    detect_role_from_chunk,
+    detect_role_rank_from_chunk,
+    guess_role_from_text,
+    normalize_legal_terms,
 )
 
 # Query processing
@@ -76,6 +100,22 @@ __all__ = [
     "validate_citations_against_query",
     "reorder_context_by_relevance",
     "format_context_for_llm",
+    # Constants
+    "RE_ARTICLE",
+    "RE_ANNEX",
+    "RE_SECTION",
+    "ROLE_HINTS",
+    "ROLE_KEYWORDS",
+    "NEONODES",
+    "INTENT_KWS",
+    "TERM_NORMALIZATION",
+    "EXACT_ROLE_RANK_PATTERNS",
+    # Detection
+    "guess_role_from_text",
+    "detect_role_from_chunk",
+    "detect_intents",
+    "detect_role_rank_from_chunk",
+    "normalize_legal_terms",
 ]
 
 __version__ = "1.0.0"

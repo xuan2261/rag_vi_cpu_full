@@ -47,10 +47,28 @@ from core.chunking import (
     legal_chunk_article_based,
     section_aware_chunks,
 )
+from core.constants import (
+    EXACT_ROLE_RANK_PATTERNS,
+    INTENT_KWS,
+    NEONODES,
+    RE_ANNEX,
+    RE_ARTICLE,
+    RE_SECTION,
+    ROLE_HINTS,
+    ROLE_KEYWORDS,
+    TERM_NORMALIZATION,
+)
 from core.context import (
     filter_context_by_query_intent,
     reorder_context_by_relevance,
     validate_citations_against_query,
+)
+from core.detection import (
+    detect_intents,
+    detect_role_from_chunk,
+    detect_role_rank_from_chunk,
+    guess_role_from_text,
+    normalize_legal_terms,
 )
 from core.query import (
     EDU_EXPANSIONS,
@@ -607,233 +625,9 @@ def load_index(kb: str):
     return _index_cache[kb]
 
 
-# =============================================================================
-#                    SECTION-AWARE CHUNKING VỚI ROLE METADATA
-# =============================================================================
-
-# Regex patterns cho section detection
-RE_ARTICLE = re.compile(r"(?m)^Điều\s+(\d+)\.")
-RE_ANNEX = re.compile(r"(?m)^Phụ lục\s+([IVXLC]+)", re.IGNORECASE)
-RE_SECTION = re.compile(r"(?m)^(Chương|Mục)\s+(\d+)")
-
-# Role mapping từ nội dung văn bản
-ROLE_HINTS = {
-    "giảng viên": "giang_vien",
-    "giảng dạy": "giang_vien",
-    "nhà giáo": "giang_vien",
-    "giáo viên": "giang_vien",
-    "phụ lục iii": "giang_vien",
-    "nghiên cứu viên": "nghien_cuu",
-    "nghiên cứu": "nghien_cuu",
-    "ncv": "nghien_cuu",
-    "khoa học": "nghien_cuu",
-    "kỹ sư": "ky_su",
-    "kỹ thuật": "ky_su",
-    "công nghệ": "ky_su",
-}
-
-# Legal structure nodes for enhanced query expansion
-NEONODES = ["Điều", "Khoản", "Điểm", "Phụ lục", "Chương"]
-
-# Intent-based keywords for query expansion
-INTENT_KWS = {
-    "dieu_kien": [
-        "điều kiện",
-        "yêu cầu tối thiểu",
-        "tiêu chuẩn cần có",
-        "cần có",
-        "phải có",
-    ],
-    "ngoai_ngu": ["ngoại ngữ", "bậc", "khung 6 bậc", "trình độ ngoại ngữ"],
-    "quy_trinh": ["quy trình", "thủ tục", "xét duyệt", "hồ sơ", "đăng ký"],
-    "thoi_gian": ["thời gian", "năm", "tối thiểu", "kinh nghiệm"],
-    "bang_cap": ["bằng cấp", "thạc sĩ", "tiến sĩ", "chuyên khoa", "tốt nghiệp"],
-}
-
-# Chuẩn hóa thuật ngữ
-TERM_NORMALIZATION = {
-    "giảng viên chính": "ngạch chính (giảng viên)",
-    "giảng viên cao cấp": "ngạch cao cấp (giảng viên)",
-    "nghiên cứu viên chính": "ngạch chính (nghiên cứu viên)",
-    "nghiên cứu viên cao cấp": "ngạch cao cấp (nghiên cứu viên)",
-}
-
-# ENHANCED: Exact patterns for role-rank detection
-# LƯU Ý: Thứ tự patterns quan trọng - patterns cụ thể hơn phải đứng trước
-EXACT_ROLE_RANK_PATTERNS = {
-    # GIẢNG VIÊN CAO CẤP (bao gồm cả giáo viên cao cấp)
-    ("giang_vien", "cao_cap"): [
-        r"giảng viên cao cấp",
-        r"ngạch cao cấp \(giảng viên\)",
-        r"Điều \d+\.\s*Giảng viên cao cấp",
-        r"giảng viên hạng I\b",  # Giảng viên hạng I = cao cấp
-        r"giáo viên cao cấp",
-        r"giáo viên hạng I\b",
-    ],
-    # GIẢNG VIÊN CHÍNH (bao gồm cả giáo viên chính)
-    ("giang_vien", "chinh"): [
-        r"giảng viên chính",
-        r"ngạch chính \(giảng viên\)",
-        r"Điều \d+\.\s*Giảng viên chính",
-        r"giảng viên hạng II\b",  # Giảng viên hạng II = chính
-        r"giáo viên chính",
-        r"giáo viên hạng II\b",
-    ],
-    # NGHIÊN CỨU VIÊN CAO CẤP
-    ("nghien_cuu", "cao_cap"): [
-        r"nghiên cứu viên cao cấp",
-        r"ngạch cao cấp \(nghiên cứu viên\)",
-        r"Điều \d+\.\s*Nghiên cứu viên cao cấp",
-        r"nghiên cứu viên hạng I\b",
-    ],
-    # NGHIÊN CỨU VIÊN CHÍNH
-    ("nghien_cuu", "chinh"): [
-        r"nghiên cứu viên chính",
-        r"ngạch chính \(nghiên cứu viên\)",
-        r"Điều \d+\.\s*Nghiên cứu viên chính",
-        r"nghiên cứu viên hạng II\b",
-    ],
-    # KỸ SƯ CAO CẤP
-    ("ky_su", "cao_cap"): [
-        r"kỹ sư cao cấp",
-        r"ngạch cao cấp \(kỹ sư\)",
-        r"Điều \d+\.\s*Kỹ sư cao cấp",
-        r"kỹ sư hạng I\b",
-    ],
-    # KỸ SƯ CHÍNH
-    ("ky_su", "chinh"): [
-        r"kỹ sư chính",
-        r"ngạch chính \(kỹ sư\)",
-        r"Điều \d+\.\s*Kỹ sư chính",
-        r"kỹ sư hạng II\b",
-    ],
-}
-
-
-def guess_role_from_text(text: str) -> str:
-    """
-    Phát hiện role từ nội dung văn bản
-
-    Args:
-        text (str): Nội dung văn bản
-
-    Returns:
-        str: Role được phát hiện (giang_vien/nghien_cuu/ky_su/khac)
-    """
-    text_lower = text.lower()
-
-    # Kiểm tra theo thứ tự ưu tiên
-    for hint, role in ROLE_HINTS.items():
-        if hint in text_lower:
-            return role
-
-    return "khac"
-
-
-def detect_role_from_chunk(text: str) -> str:
-    """Phát hiện role dựa trên nội dung từng chunk thay vì toàn document"""
-    t = text.lower()
-    for k, v in ROLE_HINTS.items():
-        if k in t:
-            return v
-
-    # Role detection theo section structure
-    article_match = RE_ARTICLE.search(text)
-    if article_match:
-        art = article_match.group(1)
-        if art in {"10", "11", "12"}:
-            return "nghien_cuu"
-    annex_match = RE_ANNEX.search(text)
-    if annex_match:
-        roman = annex_match.group(1).upper()
-        if roman == "III":
-            return "giang_vien"
-    return "khac"
-
-
-def detect_intents(query: str) -> list:
-    """Detect intents from query for better expansion"""
-    intents = []
-    q_lower = query.lower()
-
-    for intent, keywords in INTENT_KWS.items():
-        if any(kw in q_lower for kw in keywords):
-            intents.append(intent)
-
-    return intents
-
-
-def detect_role_rank_from_chunk(text: str) -> tuple:
-    """
-    Enhanced role-rank detection using exact patterns
-    Returns: (role, rank) tuple
-
-    LƯU Ý: Phải kiểm tra "cao cấp" TRƯỚC "chính" để tránh match sai
-    """
-    text_lower = text.lower()
-
-    # QUAN TRỌNG: Kiểm tra patterns "cao_cap" trước "chinh" để tránh match sai
-    # VD: "Giảng viên cao cấp" không nên match với "chinh"
-    priority_order = [
-        # Cao cấp patterns (kiểm tra trước)
-        ("giang_vien", "cao_cap"),
-        ("nghien_cuu", "cao_cap"),
-        ("ky_su", "cao_cap"),
-        # Chính patterns (kiểm tra sau)
-        ("giang_vien", "chinh"),
-        ("nghien_cuu", "chinh"),
-        ("ky_su", "chinh"),
-    ]
-
-    for role_rank in priority_order:
-        if role_rank in EXACT_ROLE_RANK_PATTERNS:
-            patterns = EXACT_ROLE_RANK_PATTERNS[role_rank]
-            for pattern in patterns:
-                if re.search(pattern, text_lower, re.IGNORECASE):
-                    return role_rank
-
-    # Fallback to basic role detection + rank detection
-    role = detect_role_from_chunk(text)
-
-    # Detect rank - QUAN TRỌNG: Kiểm tra "cao cấp" trước "chính"
-    rank = "khac"
-    if (
-        "cao cấp" in text_lower
-        or "ngạch cao cấp" in text_lower
-        or "hạng i" in text_lower
-    ):
-        rank = "cao_cap"
-    elif (
-        "chính" in text_lower or "ngạch chính" in text_lower or "hạng ii" in text_lower
-    ):
-        rank = "chinh"
-
-    return (role, rank)
-
-
-def normalize_legal_terms(text: str) -> str:
-    """
-    Chuẩn hóa các thuật ngữ pháp quy
-
-    Args:
-        text (str): Văn bản gốc
-
-    Returns:
-        str: Văn bản đã chuẩn hóa
-    """
-    normalized = text
-    for old_term, new_term in TERM_NORMALIZATION.items():
-        normalized = re.sub(
-            re.escape(old_term), new_term, normalized, flags=re.IGNORECASE
-        )
-
-    return normalized
-
-
-# NOTE: section_aware_chunks imported from core.chunking
-
-
-# NOTE: legal_chunk_article_based, legal_chunk imported from core.chunking
+# NOTE: Constants (RE_ARTICLE, RE_ANNEX, RE_SECTION, ROLE_HINTS, etc.) imported from core.constants
+# NOTE: Detection functions (guess_role_from_text, detect_role_from_chunk, etc.) imported from core.detection
+# NOTE: section_aware_chunks, legal_chunk_article_based, legal_chunk imported from core.chunking
 
 
 def load_docs_for_kb(kb: str):
@@ -1033,64 +827,7 @@ EDU_EXPANSIONS = [
     ("điểm", "điểm chữ điểm số thang điểm quy định đánh giá kết quả"),
 ]
 
-# Từ điển mở rộng chuyên biệt cho chức danh - PHẢI KHỚP VỚI ROLE METADATA
-ROLE_EXPANSIONS = {
-    "giang_vien": [
-        "giảng viên",
-        "giảng dạy",
-        "ngạch giảng viên",
-        "giảng viên chính",
-        "giảng viên cao cấp",
-        "ngạch chính",
-        "Phụ lục III",
-        "giảng dạy đại học",
-        "giáo viên",
-        "thầy cô",
-        "nhà giáo",
-        "học hàm",
-        "giáo sư",
-        "phó giáo sư",
-    ],
-    "nghien_cuu": [
-        "nghiên cứu viên",
-        "nghiên cứu viên chính",
-        "nghiên cứu viên cao cấp",
-        "NCV",
-        "NCV chính",
-        "NCV cao cấp",
-        "nghiên cứu khoa học",
-        "hoạt động nghiên cứu",
-        "nhiệm vụ khoa học",
-        "đề tài nghiên cứu",
-        "bài báo khoa học",
-    ],
-    "ky_su": [
-        "kỹ sư",
-        "ngành kỹ thuật",
-        "quản lý kỹ thuật",
-        "chuyên môn kỹ thuật",
-        "kỹ thuật viên",
-        "chuyên gia kỹ thuật",
-        "công nghệ",
-        "kỹ năng kỹ thuật",
-    ],
-}
-
-# Mapping từ khóa chính để detect role - PHẢI KHỚP VỚI ROLE METADATA
-ROLE_KEYWORDS = {
-    "giang_vien": [
-        "giảng viên",
-        "giảng dạy",
-        "giáo viên",
-        "thầy",
-        "cô",
-        "nhà giáo",
-        "giáo sư",
-        "phó giáo sư",
-    ],
-    "nghien_cuu": ["nghiên cứu viên", "ncv", "nghiên cứu", "khoa học"],
-    "ky_su": ["kỹ sư", "kỹ thuật", "công nghệ", "kỹ năng kỹ thuật"],
-}
+# NOTE: ROLE_EXPANSIONS, ROLE_KEYWORDS imported from core.query and core.constants
 
 
 # NOTE: detect_role_from_query, expand_query imported from core.query
