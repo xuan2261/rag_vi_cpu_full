@@ -1,0 +1,115 @@
+"""
+Configuration values for RAG system.
+Loads all config from environment variables with defaults.
+"""
+
+import os
+from pathlib import Path
+from typing import Optional
+
+from dotenv import load_dotenv
+
+
+class RAGConfig:
+    """Central configuration class for RAG system"""
+
+    _instance: Optional["RAGConfig"] = None
+
+    def __new__(cls, root_path: Optional[Path] = None):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+            cls._instance._initialized = False
+        return cls._instance
+
+    def __init__(self, root_path: Optional[Path] = None):
+        if self._initialized:
+            return
+        self._initialized = True
+
+        # Root path
+        self.ROOT = root_path or Path(__file__).parent.parent
+        load_dotenv(self.ROOT / ".env")
+
+        # Directory paths
+        self.DATA_DIR = self.ROOT / "data"
+        self.INDEX_DIR = self.ROOT / "index"
+        self.STATIC_DIR = self.ROOT / "static"
+        self.MODELS_DIR = self.ROOT / "models"
+        self.LLM_MODELS_DIR = self.MODELS_DIR / "model"
+        self.EMBEDDING_MODELS_DIR = self.MODELS_DIR / "embedding"
+
+        # Create directories
+        self.LLM_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        self.EMBEDDING_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+
+        # Model paths
+        self.GGUF_PATH = os.environ.get(
+            "GGUF_PATH", str(self.LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf")
+        )
+        self.EMB_MODEL_NAME = os.environ.get(
+            "EMB_MODEL", str(self.EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder")
+        )
+        self.RERANKER_PATH = os.environ.get(
+            "RERANKER_PATH", str(self.MODELS_DIR / "bge-reranker-v2-m3")
+        )
+
+        # LLM config
+        self.CTX_LEN = self._safe_int("CTX_LEN", 16384)
+        self.N_GPU_LAYERS = self._safe_int("N_GPU_LAYERS", 0)
+        self.N_THREADS = self._safe_int("N_THREADS", os.cpu_count() or 4)
+
+        # Server config
+        self.HOST = os.environ.get("HOST", "0.0.0.0")
+        self.PORT = self._safe_int("PORT", 8000)
+
+        # Hybrid search config
+        self.HYBRID_ALPHA = self._safe_float("HYBRID_ALPHA", 0.9)
+        self.BM25_BOOST = self._safe_float("BM25_BOOST", 0.7)
+        self.HYBRID_POOL = self._safe_int("HYBRID_POOL", 60)
+
+        # Processing config
+        self.STRICT_MODE = self._safe_bool("STRICT_MODE", False)
+        self.CHUNK_SIZE = self._safe_int("CHUNK_SIZE", 1200)
+        self.TOP_K_DEFAULT = self._safe_int("TOP_K_DEFAULT", 5)
+
+        # System prompt
+        prompt_file = self.ROOT / "system_prompt_vi_v6.txt"
+        self.SYSTEM_PROMPT = (
+            prompt_file.read_text(encoding="utf-8")
+            if prompt_file.exists()
+            else "Luôn trả lời tiếng Việt."
+        )
+
+        # Canonical QA path
+        self.CANON_QA = self.ROOT / "canon_qa.csv"
+
+    def _safe_int(self, env_var: str, default: int) -> int:
+        """Safely get int from environment"""
+        try:
+            return int(os.environ.get(env_var, default))
+        except (ValueError, TypeError):
+            return default
+
+    def _safe_float(self, env_var: str, default: float) -> float:
+        """Safely get float from environment"""
+        try:
+            return float(os.environ.get(env_var, default))
+        except (ValueError, TypeError):
+            return default
+
+    def _safe_bool(self, env_var: str, default: bool) -> bool:
+        """Safely get bool from environment"""
+        val = os.environ.get(env_var, str(default)).lower()
+        return val in ("true", "1", "yes", "on")
+
+
+# Singleton accessor
+_config: Optional[RAGConfig] = None
+
+
+def get_config(root_path: Optional[Path] = None) -> RAGConfig:
+    """Get singleton config instance"""
+    global _config
+    if _config is None:
+        _config = RAGConfig(root_path)
+    return _config

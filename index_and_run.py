@@ -42,9 +42,7 @@ from sentence_transformers import SentenceTransformer
 
 # Import App Config Manager for settings persistence
 from app_config import get_app_config
-from core.chunking import (
-    legal_chunk_article_based,
-)
+from core.chunking import legal_chunk_article_based
 from core.config import (
     safe_bool_from_env as _safe_bool,
 )
@@ -57,23 +55,14 @@ from core.config import (
 from core.config import (
     safe_str_from_env,
 )
-from core.constants import (
-    RE_ARTICLE,
-    RE_SECTION,
-    ROLE_HINTS,
-    ROLE_KEYWORDS,
-)
-from core.context import (
-    filter_context_by_query_intent,
-)
+from core.constants import RE_ARTICLE, RE_SECTION, ROLE_HINTS, ROLE_KEYWORDS
+from core.context import filter_context_by_query_intent
 from core.kb_utils import (
     calculate_chunk_statistics,
     calculate_quality_metrics,
     update_kb_metadata_enhanced,
 )
-from core.model_loader import (
-    normalize_embedding_model_path as core_normalize_emb_path,
-)
+from core.model_loader import normalize_embedding_model_path as core_normalize_emb_path
 from core.qa import try_canonical_answer as core_try_canonical_answer
 from core.query import (
     EDU_EXPANSIONS,
@@ -93,9 +82,6 @@ from core.search import (
 from core.search import (
     reorder_context as core_reorder_context,
 )
-
-# Note: format_context, reorder_context are defined locally with rag_logger support
-# Import core modules (refactored functions)
 from core.text_processing import (
     clean_response_text,
     estimate_tokens,

@@ -174,7 +174,19 @@ __all__ = [
     "calculate_quality_metrics",
     "calculate_chunk_statistics",
     "update_kb_metadata_enhanced",
+    # RAG Context
+    "RAGContext",
+    "get_rag_context",
+    "init_rag_context",
+    # Config
+    "RAGConfig",
+    "get_config",
 ]
+
+# RAG Context (dependency injection)
+# Config values
+from .config_values import RAGConfig, get_config
+from .rag_context import RAGContext, get_rag_context, init_rag_context
 
 __version__ = "1.0.0"
 __author__ = "Học viện Hải quân"
