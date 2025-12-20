@@ -70,6 +70,13 @@ from core.detection import (
     guess_role_from_text,
     normalize_legal_terms,
 )
+from core.model_loader import (
+    calculate_model_size,
+    get_model_quantization,
+)
+from core.model_loader import (
+    normalize_embedding_model_path as core_normalize_emb_path,
+)
 from core.query import (
     EDU_EXPANSIONS,
     ROLE_EXPANSIONS,
@@ -483,34 +490,8 @@ def load_llm(model_path=None):
 
 
 def normalize_embedding_model_path(model_path: str) -> str:
-    """
-    Normalize embedding model path to avoid duplication
-
-    Args:
-        model_path: Raw model path from config or parameter
-
-    Returns:
-        Normalized path that can be used to load the model
-    """
-    if not model_path:
-        return str(EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder")
-
-    model_path_obj = Path(model_path)
-
-    # If it's an absolute path and exists, use it directly
-    if model_path_obj.is_absolute() and model_path_obj.exists():
-        return str(model_path_obj)
-
-    # If it's a relative path that already contains the embedding models directory
-    embedding_models_str = str(EMBEDDING_MODELS_DIR).replace("\\", "/")
-    model_path_normalized = model_path.replace("\\", "/")
-
-    if embedding_models_str in model_path_normalized:
-        # Path already contains models/embedding/, use as-is
-        return model_path
-    else:
-        # Path doesn't contain models/embedding/, prepend it
-        return str(EMBEDDING_MODELS_DIR / model_path)
+    """Wrapper for core normalize function with local EMBEDDING_MODELS_DIR"""
+    return core_normalize_emb_path(model_path, EMBEDDING_MODELS_DIR)
 
 
 def load_emb(model_path=None):

@@ -56,6 +56,15 @@ from .detection import (
     normalize_legal_terms,
 )
 
+# Model loader utilities
+from .model_loader import (
+    ModelCache,
+    calculate_model_size,
+    get_model_cache,
+    get_model_quantization,
+    normalize_embedding_model_path,
+)
+
 # Query processing
 from .query import (
     EDU_EXPANSIONS,
@@ -133,6 +142,12 @@ __all__ = [
     "reorder_context",
     "calculate_hybrid_score",
     "apply_role_rank_boost",
+    # Model loader
+    "ModelCache",
+    "get_model_cache",
+    "normalize_embedding_model_path",
+    "calculate_model_size",
+    "get_model_quantization",
 ]
 
 __version__ = "1.0.0"
