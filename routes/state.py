@@ -49,6 +49,15 @@ class AppState:
         self._current_llm_path: str = ""
         self._current_emb_path: str = ""
 
+        # Search functions
+        self._hybrid_search: Optional[Callable] = None
+        self._rerank_passages: Optional[Callable] = None
+        self._multi_hop_context: Optional[Callable] = None
+        self._try_canonical_answer: Optional[Callable] = None
+        self._format_context: Optional[Callable] = None
+        self._reorder_context: Optional[Callable] = None
+        self._system_prompt: str = ""
+
     # ==================== Setters ====================
 
     def set_llm_loader(self, loader: Callable):
@@ -86,6 +95,27 @@ class AppState:
 
     def set_current_emb_path(self, path: str):
         self._current_emb_path = path
+
+    def set_hybrid_search(self, fn: Callable):
+        self._hybrid_search = fn
+
+    def set_rerank_passages(self, fn: Callable):
+        self._rerank_passages = fn
+
+    def set_multi_hop_context(self, fn: Callable):
+        self._multi_hop_context = fn
+
+    def set_try_canonical_answer(self, fn: Callable):
+        self._try_canonical_answer = fn
+
+    def set_format_context(self, fn: Callable):
+        self._format_context = fn
+
+    def set_reorder_context(self, fn: Callable):
+        self._reorder_context = fn
+
+    def set_system_prompt(self, prompt: str):
+        self._system_prompt = prompt
 
     # ==================== Getters ====================
 
@@ -148,6 +178,34 @@ class AppState:
     def get_config(self, key: str, default=None):
         return self._config.get(key, default)
 
+    @property
+    def hybrid_search(self):
+        return self._hybrid_search
+
+    @property
+    def rerank_passages(self):
+        return self._rerank_passages
+
+    @property
+    def multi_hop_context(self):
+        return self._multi_hop_context
+
+    @property
+    def try_canonical_answer(self):
+        return self._try_canonical_answer
+
+    @property
+    def format_context(self):
+        return self._format_context
+
+    @property
+    def reorder_context(self):
+        return self._reorder_context
+
+    @property
+    def system_prompt(self):
+        return self._system_prompt
+
 
 # Singleton instance
 _app_state = None
@@ -173,6 +231,13 @@ def init_app_state(
     model_tracker=None,
     current_llm_path=None,
     current_emb_path=None,
+    hybrid_search=None,
+    rerank_passages=None,
+    multi_hop_context=None,
+    try_canonical_answer=None,
+    format_context=None,
+    reorder_context=None,
+    system_prompt=None,
     **config,
 ) -> AppState:
     """
@@ -203,6 +268,20 @@ def init_app_state(
         state.set_current_llm_path(current_llm_path)
     if current_emb_path:
         state.set_current_emb_path(current_emb_path)
+    if hybrid_search:
+        state.set_hybrid_search(hybrid_search)
+    if rerank_passages:
+        state.set_rerank_passages(rerank_passages)
+    if multi_hop_context:
+        state.set_multi_hop_context(multi_hop_context)
+    if try_canonical_answer:
+        state.set_try_canonical_answer(try_canonical_answer)
+    if format_context:
+        state.set_format_context(format_context)
+    if reorder_context:
+        state.set_reorder_context(reorder_context)
+    if system_prompt:
+        state.set_system_prompt(system_prompt)
 
     for key, value in config.items():
         state.set_config(key, value)

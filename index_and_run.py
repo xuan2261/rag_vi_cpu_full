@@ -1158,6 +1158,13 @@ init_app_state(
     model_tracker=model_tracker,
     current_llm_path=_current_llm_path,
     current_emb_path=_current_emb_path,
+    hybrid_search=hybrid_search,
+    rerank_passages=rerank_passages,
+    multi_hop_context=multi_hop_context,
+    try_canonical_answer=try_canonical_answer,
+    format_context=format_context_with_token_limit,
+    reorder_context=reorder_context,
+    system_prompt=SYSTEM_PROMPT,
 )
 
 # Initialize route dependencies
