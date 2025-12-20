@@ -1,0 +1,241 @@
+# Changelog - Lịch Sử Thay Đổi
+
+Tất cả các thay đổi đáng chú ý của dự án được ghi lại trong file này.
+
+---
+
+## [Unreleased]
+
+### Đang phát triển
+- Migration `hybrid_search` và `rerank_passages` sang `RAGContext`
+- Migration model loaders sang `RAGContext`
+
+---
+
+## [2.0.0] - 2024-12-21
+
+### Major Refactoring Release
+
+Phiên bản này thực hiện refactoring lớn để cải thiện cấu trúc code, maintainability và testability.
+
+### Added (Thêm mới)
+
+#### Core Modules
+- **`core/config_values.py`** - RAGConfig singleton class
+  - Quản lý tập trung configuration từ environment
+  - Thread-safe singleton pattern
+  - Type-safe configuration với default values
+  - Method `reset()` cho testing
+
+- **`core/rag_context.py`** - RAGContext dependency injection container
+  - Central registry cho tất cả dependencies
+  - Lazy loading cho models
+  - Cache management methods
+  - Thread-safe với double-check locking
+
+- **`core/search.py`** - Thêm function `multi_hop_context`
+  - Xử lý câu hỏi phức tạp với multi-hop reasoning
+  - Dependency injection pattern
+  - Support session tracking
+
+#### Routes
+- **`routes/ask.py`** - Tách endpoints `/ask` và `/ask/stream`
+  - ~860 lines code
+  - Streaming response generator
+  - Request validation với Pydantic
+
+- **`routes/state.py`** - Mở rộng AppState
+  - Thêm 15+ dependencies mới
+  - Support cho ask endpoints
+
+#### Tests
+- **`tests/test_config_values.py`** - 15 test methods
+  - Singleton behavior tests
+  - Default values tests
+  - Type conversion tests
+  - Reset functionality tests
+
+- **`tests/test_rag_context.py`** - 29 test methods
+  - Singleton behavior tests
+  - Dependency injection tests
+  - Lazy loading tests
+  - Cache management tests
+  - Thread safety tests
+
+#### Documentation
+- **`docs/ARCHITECTURE.md`** - Kiến trúc hệ thống
+- **`docs/MODULES.md`** - Chi tiết các module
+- **`docs/DEVELOPER_GUIDE.md`** - Hướng dẫn phát triển
+- **`docs/CHANGELOG.md`** - File này
+
+### Changed (Thay đổi)
+
+#### index_and_run.py
+- **Giảm từ ~4300 xuống ~1350 dòng** (giảm 69%)
+- Di chuyển ask endpoints sang `routes/ask.py`
+- Thay thế local functions bằng wrappers gọi core
+- Consolidated imports thành groups
+- Sử dụng `ask_router` từ routes
+
+#### core/__init__.py
+- Thêm exports cho `RAGConfig`, `RAGContext`
+- Thêm helper functions `get_config()`, `get_rag_context()`
+- Thêm export `multi_hop_context`
+
+#### routes/__init__.py
+- Thêm export `ask_router`
+
+### Removed (Loại bỏ)
+
+- Functions trùng lặp trong `index_and_run.py`:
+  - `format_context_with_token_limit` (moved to core)
+  - `reorder_context` (moved to core)
+  - `create_streaming_response_generator` (moved to routes/ask.py)
+  - `api_ask` (moved to routes/ask.py)
+  - `api_ask_stream` (moved to routes/ask.py)
+
+### Fixed (Sửa lỗi)
+
+- Syntax error trong `routes/ask.py` line 719 (string quote issue)
+- Test failures do `.env` values override defaults
+- Windows path issues trong bash commands
+
+### Technical Details
+
+#### Design Patterns Implemented
+1. **Singleton Pattern** - RAGConfig, RAGContext, AppState
+2. **Dependency Injection** - Core functions nhận dependencies qua parameters
+3. **Factory Pattern** - Lazy loading models
+4. **Wrapper Pattern** - Local wrappers inject dependencies
+
+#### Test Coverage
+- Total tests: 110 (66 original + 44 new)
+- All tests passing
+- Coverage cho config_values và rag_context modules
+
+---
+
+## [1.x.x] - Previous Versions
+
+### Features
+- Hybrid search (FAISS + BM25)
+- Multi-hop context for complex queries
+- Vietnamese text processing
+- Streaming responses
+- Knowledge base management
+- Model management (LLM, Embedding, Reranker)
+- Conversation memory
+- Analytics and tracking
+- Debug/trace logging
+
+---
+
+## Migration Guide
+
+### Từ 1.x lên 2.0
+
+#### 1. Import Changes
+
+```python
+# Cũ
+from index_and_run import format_context_with_token_limit
+
+# Mới
+from core.search import format_context_with_token_limit
+```
+
+#### 2. Configuration Access
+
+```python
+# Cũ
+import os
+ctx_len = int(os.getenv("CTX_LEN", 16384))
+
+# Mới
+from core import get_config
+config = get_config()
+ctx_len = config.CTX_LEN
+```
+
+#### 3. Dependency Access
+
+```python
+# Cũ
+from index_and_run import hybrid_search, rag_logger
+
+# Mới
+from core import get_rag_context
+ctx = get_rag_context()
+hybrid_search = ctx.hybrid_search
+rag_logger = ctx.rag_logger
+```
+
+#### 4. Testing
+
+```python
+# Thêm reset trong setup
+def setup_method(self):
+    from core.config_values import RAGConfig
+    from core.rag_context import RAGContext
+    RAGConfig.reset()
+    RAGContext.reset()
+```
+
+---
+
+## Commit History
+
+```
+6ef4d07 add_test_modules
+        - tests/test_config_values.py (15 tests)
+        - tests/test_rag_context.py (29 tests)
+
+xxxxxxx Create RAGContext and RAGConfig modules
+        - core/config_values.py
+        - core/rag_context.py
+        - Updated core/__init__.py
+
+xxxxxxx Move ask endpoints to routes/ask.py
+        - routes/ask.py (~860 lines)
+        - Updated routes/state.py
+        - Updated index_and_run.py
+
+xxxxxxx Move multi_hop_context to core/search.py
+        - Added to core/search.py
+        - Updated core/__init__.py
+
+xxxxxxx Consolidate imports and use core wrappers
+        - Reduced index_and_run.py
+        - Created wrapper functions
+```
+
+---
+
+## File Changes Summary
+
+| File | Lines Before | Lines After | Change |
+|------|-------------|-------------|--------|
+| `index_and_run.py` | ~4300 | ~1350 | -69% |
+| `core/config_values.py` | 0 | ~105 | New |
+| `core/rag_context.py` | 0 | ~350 | New |
+| `routes/ask.py` | 0 | ~860 | New |
+| `routes/state.py` | ~50 | ~120 | +140% |
+| `tests/test_config_values.py` | 0 | ~200 | New |
+| `tests/test_rag_context.py` | 0 | ~400 | New |
+
+**Total new test code:** ~600 lines
+**Total new core code:** ~455 lines
+**Net reduction in main file:** ~2950 lines
+
+---
+
+## Contributors
+
+- Refactoring: Claude Code Assistant
+- Review: Project Team
+
+---
+
+## License
+
+[Project License]
