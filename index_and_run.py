@@ -77,6 +77,15 @@ from core.query import (
     detect_role_from_query,
     expand_query,
 )
+from core.search import (
+    apply_role_rank_boost,
+    calculate_hybrid_score,
+    format_context,
+    reorder_context,
+)
+from core.search import (
+    format_context_with_token_limit as search_format_context_with_token_limit,
+)
 
 # Import core modules (refactored functions)
 from core.text_processing import (

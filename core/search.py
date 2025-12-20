@@ -1,0 +1,206 @@
+"""
+Search và retrieval utilities cho hệ thống RAG tiếng Việt
+"""
+
+from typing import Any, Dict, List
+
+from .text_processing import estimate_tokens, nice_title
+
+
+def format_context_with_token_limit(
+    items: List[Dict], max_tokens: int = 12000, logger=None
+) -> str:
+    """
+    Format context with token limit to prevent context window overflow
+
+    Args:
+        items: List of context items with 'meta' and 'text' fields
+        max_tokens: Maximum number of tokens allowed
+        logger: Optional logger for debugging
+
+    Returns:
+        Formatted context string
+    """
+    lines = []
+    total_tokens = 0
+
+    for i, it in enumerate(items, 1):
+        art = it["meta"].get("article", "")
+        src = it["meta"]["source"]
+        title = nice_title(src)
+
+        # Format this item
+        item_text = f"[{i}] {art} {title}\n{it['text']}\n"
+        item_tokens = estimate_tokens(item_text)
+
+        # Check if adding this item would exceed token limit
+        if total_tokens + item_tokens > max_tokens:
+            if logger:
+                logger.step_debugging(
+                    f"Context truncated at item {i - 1} to stay within {max_tokens} token limit"
+                )
+            break
+
+        lines.append(item_text)
+        total_tokens += item_tokens
+
+    context = "\n".join(lines)
+    if logger:
+        logger.step_debugging(
+            f"Context formatted: {len(lines)} items, ~{total_tokens} tokens, {len(context)} chars"
+        )
+    return context
+
+
+def format_context(items: List[Dict], logger=None) -> str:
+    """Legacy format_context function - now uses token-aware version"""
+    return format_context_with_token_limit(items, logger=logger)
+
+
+def reorder_context(items: List[Dict], logger=None) -> List[Dict]:
+    """
+    Sắp xếp lại danh sách context items để chống hiệu ứng "Lost in the Middle".
+    Đặt các chunk có điểm số cao nhất ở đầu và cuối, các chunk còn lại ở giữa.
+
+    Args:
+        items: List of context items with optional 'rerank_score' field
+        logger: Optional logger for debugging
+
+    Returns:
+        Reordered list of context items
+    """
+    if not items or "rerank_score" not in items[0]:
+        return items
+
+    # Sắp xếp các items theo rerank_score giảm dần
+    sorted_items = sorted(items, key=lambda x: x.get("rerank_score", 0), reverse=True)
+
+    if len(sorted_items) < 3:
+        return sorted_items
+
+    # Lấy item tốt nhất, tốt thứ hai và các items còn lại
+    best_item = sorted_items[0]
+    second_best_item = sorted_items[1]
+    rest_items = sorted_items[2:]
+
+    # Tạo danh sách đã sắp xếp lại: item tốt nhất -> các item còn lại -> item tốt thứ hai
+    reordered_list = [best_item] + rest_items + [second_best_item]
+
+    if logger:
+        logger.step_debugging("Context reordered to combat 'Lost in the Middle'")
+    return reordered_list
+
+
+def calculate_hybrid_score(
+    faiss_scores: Dict[int, float],
+    bm25_scores: Dict[int, float],
+    alpha: float = 0.85,
+    bm25_boost: float = 1.0,
+) -> Dict[int, float]:
+    """
+    Tính điểm hybrid từ FAISS và BM25 scores
+
+    Args:
+        faiss_scores: Dict mapping chunk_id -> faiss score (normalized)
+        bm25_scores: Dict mapping chunk_id -> bm25 score (normalized)
+        alpha: Weight for FAISS scores (1-alpha for BM25)
+        bm25_boost: Boost factor for BM25 scores
+
+    Returns:
+        Dict mapping chunk_id -> hybrid score
+    """
+
+    def normalize(d: Dict[int, float]) -> Dict[int, float]:
+        if not d:
+            return {}
+        vals = list(d.values())
+        if not vals:
+            return {}
+        mn, mx = min(vals), max(vals)
+        if mx - mn < 1e-9:
+            return {k: 1.0 for k in d}
+        return {k: (v - mn) / (mx - mn) for k, v in d.items()}
+
+    fa = normalize(faiss_scores)
+    bm = normalize(bm25_scores)
+    ids = set(list(fa.keys()) + list(bm.keys()))
+
+    scores = {
+        cid: alpha * fa.get(cid, 0.0) + (1 - alpha) * bm25_boost * bm.get(cid, 0.0)
+        for cid in ids
+    }
+
+    return scores
+
+
+def apply_role_rank_boost(
+    scores: Dict[int, float],
+    chunks: List[Dict],
+    expected_role: str | None,
+    expected_rank: str | None,
+    logger=None,
+) -> Dict[int, float]:
+    """
+    Apply score adjustment based on role-rank matching
+
+    Args:
+        scores: Dict mapping chunk_id -> score
+        chunks: List of all chunks with metadata
+        expected_role: Expected role from query (e.g., 'giang_vien')
+        expected_rank: Expected rank from query (e.g., 'chinh', 'cao_cap')
+        logger: Optional logger for debugging
+
+    Returns:
+        Dict mapping chunk_id -> adjusted score
+    """
+    if not expected_role:
+        return scores
+
+    adjusted_scores = {}
+    for cid, score in scores.items():
+        if cid < len(chunks):
+            chunk_meta = chunks[cid]["meta"]
+            chunk_role = chunk_meta.get("role", "khac")
+            chunk_rank = chunk_meta.get("rank")
+
+            # Score adjustment multipliers
+            score_multiplier = 1.0
+
+            # Perfect match: role + rank
+            if (
+                chunk_role == expected_role
+                and expected_rank
+                and chunk_rank == expected_rank
+            ):
+                score_multiplier = 3.0  # Strong boost for perfect match
+                if logger:
+                    logger.step_debugging(
+                        f"  Perfect match chunk {cid}: role={chunk_role}, rank={chunk_rank}, boost=3.0x"
+                    )
+
+            # Role match only (no rank specified or rank matches)
+            elif chunk_role == expected_role and not expected_rank:
+                score_multiplier = 1.8  # Moderate boost for role match
+
+            # Wrong rank penalty (role matches but rank is different)
+            elif (
+                chunk_role == expected_role
+                and expected_rank
+                and chunk_rank != expected_rank
+                and chunk_rank
+            ):
+                score_multiplier = 0.2  # Heavy penalty for wrong rank
+                if logger:
+                    logger.step_debugging(
+                        f"  Wrong rank penalty chunk {cid}: expected={expected_rank}, got={chunk_rank}, penalty=0.2x"
+                    )
+
+            # Role doesn't match
+            elif chunk_role != expected_role:
+                score_multiplier = 0.5  # Penalty for wrong role
+
+            adjusted_scores[cid] = score * score_multiplier
+        else:
+            adjusted_scores[cid] = score
+
+    return adjusted_scores

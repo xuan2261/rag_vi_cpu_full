@@ -14,6 +14,7 @@ Structure:
 - context.py: Context filtering and validation
 - constants.py: Constants and patterns
 - detection.py: Role/rank detection functions
+- search.py: Search and retrieval utilities
 """
 
 # Text processing
@@ -64,6 +65,17 @@ from .query import (
     expand_query,
     extract_query_keywords,
     is_role_specific_query,
+)
+
+# Search utilities
+from .search import (
+    apply_role_rank_boost,
+    calculate_hybrid_score,
+    format_context,
+    reorder_context,
+)
+from .search import (
+    format_context_with_token_limit as search_format_context_with_token_limit,
 )
 from .text_processing import (
     clean_response_text,
@@ -116,6 +128,11 @@ __all__ = [
     "detect_intents",
     "detect_role_rank_from_chunk",
     "normalize_legal_terms",
+    # Search
+    "format_context",
+    "reorder_context",
+    "calculate_hybrid_score",
+    "apply_role_rank_boost",
 ]
 
 __version__ = "1.0.0"
