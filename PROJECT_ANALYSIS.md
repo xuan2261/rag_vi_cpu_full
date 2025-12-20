@@ -1,424 +1,383 @@
-# 📊 Phân Tích Toàn Diện Dự Án RAG Vietnamese CPU
+# Phân tích Dự án RAG Học viện Hải quân (rag_vi_cpu_full)
 
-> **Tài liệu phân tích dự án** - Tạo ngày: 16/12/2025  
-> **Hệ thống RAG tiếng Việt** - Khoa Kỹ thuật Cơ sở, Học viện Hải Quân Việt Nam
+# các lệnh để chạy là:
+# .\.venv\Scripts\Activate.ps1
+# python index_and_run.py
 
----
+## 1. Tổng quan
 
-## 🎯 Tổng Quan Dự Án
+Đây là hệ thống **RAG (Retrieval-Augmented Generation)** cho Học viện Hải quân Việt Nam, cho phép hỏi đáp dựa trên tài liệu nội bộ (quy chế, quy định, tiêu chuẩn chức danh...).
 
-Dự án này là một **Hệ thống Chatbot RAG (Retrieval-Augmented Generation) tiếng Việt** được phát triển cho **Khoa Kỹ thuật Cơ sở - Học viện Hải Quân Việt Nam**.
-
-### Đặc điểm chính
-| Thuộc tính | Mô tả |
-|------------|-------|
-| **Mục đích** | Chatbot hỏi đáp dựa trên tài liệu nội bộ |
-| **Môi trường** | Offline, chạy trên mạng LAN |
-| **Phần cứng** | CPU-only (không yêu cầu GPU) |
-| **Ngôn ngữ** | Ưu tiên tiếng Việt |
-| **Framework** | FastAPI + llama-cpp-python + FAISS |
+**Đặc điểm chính:**
+- Chạy offline trên CPU (không cần GPU)
+- Hỗ trợ tiếng Việt với các mô hình embedding và LLM tối ưu
+- Web interface đơn giản, dễ sử dụng
 
 ---
 
-## 📁 Cấu Trúc Dự Án
+## 2. Cấu trúc thư mục
 
 ```
 rag_vi_cpu_full/
-├── index_and_run.py           # 🔴 Main server (4343 dòng - FastAPI + RAG pipeline)
-├── app_config.py              # ⚙️ Quản lý cấu hình (358 dòng)
-├── kb_manager.py              # 📚 Quản lý Knowledge Base (595 dòng)
-├── rag_logger.py              # 📝 Hệ thống logging
-├── rag_debugger.py            # 🐛 Debug và tracing
-├── model_performance_tracker.py # 📈 Theo dõi hiệu suất model
-│
-├── .env                       # Cấu hình môi trường
-├── app_config.json            # Cấu hình ứng dụng (JSON)
-├── system_prompt_vi.txt       # Prompt hệ thống tiếng Việt
-│
-├── data/                      # 📂 Thư mục chứa tài liệu
-│   └── chucdanh/              # Knowledge Base "chức danh"
-│
-├── index/                     # 📂 Chỉ mục FAISS + BM25
-│   └── chucdanh/              # Index cho KB "chức danh"
-│
-├── models/                    # 📂 Thư mục models
-│   ├── model/                 # LLM models (GGUF)
-│   │   ├── Arcee-VyLinh.Q4_K_M.gguf (~2GB)
-│   │   └── qwen2.5-1.5b-instruct-q4_k_m.gguf (~1.1GB)
-│   ├── embedding/             # Embedding models
-│   │   └── vietnamese-bi-encoder/
-│   └── bge-reranker-v2-m3/    # Reranker model
-│
-├── static/                    # 📂 Giao diện web
-│   ├── index.html             # UI chính (90KB)
-│   ├── logging_dashboard.html # Dashboard logging
-│   └── enhanced_debug_dashboard.html # Debug dashboard
-│
-└── tools/                     # 📂 Công cụ phụ trợ
-    └── pdf_to_txt.py          # Chuyển PDF sang TXT
+├── index_and_run.py          # File chính (~4000 dòng) - chứa toàn bộ logic
+├── server_integration.py     # Mở rộng routes (streaming)
+├── streaming_llama.py        # Logic streaming response
+├── system_prompt_vi_v5.txt   # System prompt cho LLM
+├── static/
+│   ├── index.html            # Giao diện chat chính
+│   ├── analytics.html        # Dashboard thống kê
+│   └── rag_debug_dashboard.html  # Debug dashboard
+├── models/
+│   ├── embedding/            # Mô hình embedding (vietnamese-bi-encoder, e5-small)
+│   ├── reranker/             # Mô hình reranker (bge-reranker-v2-m3)
+│   └── llm/                  # Mô hình LLM GGUF (Qwen, Arcee-VyLinh)
+├── index/
+│   └── <kb_name>/            # Mỗi knowledge base
+│       ├── regulations.faiss # FAISS index
+│       ├── metadata.json     # Metadata chunks
+│       └── documents/        # Tài liệu gốc
+└── logs/                     # Log files
 ```
 
 ---
 
-## 🏗️ Kiến Trúc Hệ Thống
+## 3. Luồng xử lý chính
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        🖥️ Web UI (index.html)                       │
-└─────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                      🚀 FastAPI Server (:8008)                      │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐                  │
-│  │   /ask      │  │   /models   │  │   /debug    │                  │
-│  └─────────────┘  └─────────────┘  └─────────────┘                  │
-└─────────────────────────────────────────────────────────────────────┘
-                                    │
-                    ┌───────────────┼───────────────┐
-                    ▼               ▼               ▼
-         ┌─────────────────┐ ┌─────────────┐ ┌─────────────────┐
-         │  Hybrid Search  │ │  Reranker   │ │ LLM Generation  │
-         │ (FAISS + BM25)  │ │  BGE-v2-m3  │ │   llama-cpp     │
-         └─────────────────┘ └─────────────┘ └─────────────────┘
-                    │                               │
-                    ▼                               ▼
-         ┌─────────────────┐               ┌─────────────────┐
-         │   Embeddings    │               │   LLM Model     │
-         │ vietnamese-bi-  │               │  Arcee-VyLinh   │
-         │    encoder      │               │    (GGUF)       │
-         └─────────────────┘               └─────────────────┘
+[User Question]
+       ↓
+[1. Query Preprocessing]
+   - Normalize text
+   - Detect role (giảng viên, nghiên cứu viên, kỹ sư...)
+   - Expand query (thêm từ đồng nghĩa, từ liên quan)
+       ↓
+[2. Hybrid Retrieval]
+   - FAISS (dense search) - 85% weight
+   - BM25 (sparse search) - 15% weight
+   - Role-based filtering
+       ↓
+[3. Reranking]
+   - Cross-encoder reranker (bge-reranker-v2-m3)
+   - Score threshold filtering (min 0.15)
+       ↓
+[4. Context Reordering]
+   - "Lost in the Middle" mitigation
+   - Quan trọng nhất ở đầu và cuối
+       ↓
+[5. LLM Generation]
+   - System prompt + Context + Question
+   - Temperature: 0.1 (factual)
+   - Max tokens: 1200
+       ↓
+[6. Post-processing]
+   - Clean response text
+   - Extract citations
+       ↓
+[Answer + Citations]
 ```
-
-### Luồng Xử Lý Câu Hỏi
-
-1. **Nhận câu hỏi** từ Web UI
-2. **Embedding** câu hỏi thành vector
-3. **Hybrid Search**: Tìm kiếm song song FAISS (semantic) + BM25 (keyword)
-4. **Fusion**: Kết hợp kết quả với tỷ lệ `HYBRID_ALPHA`
-5. **Reranking**: BGE-reranker sắp xếp lại theo độ liên quan
-6. **Context Building**: Ghép các đoạn văn bản liên quan
-7. **LLM Generation**: Sinh câu trả lời dựa trên context
-8. **Trả về kết quả** với trích dẫn nguồn
 
 ---
 
-## 🛠️ Công Nghệ Sử Dụng
+## 4. Các thành phần quan trọng
 
-### Core Components
-| Thành phần | Công nghệ | Mô tả |
-|------------|-----------|-------|
-| **Web Framework** | FastAPI | REST API với Swagger docs |
-| **LLM Runtime** | llama-cpp-python | Chạy model GGUF trên CPU |
-| **Vector Search** | FAISS | Tìm kiếm semantic similarity |
-| **Keyword Search** | rank_bm25 | BM25 cho hybrid search |
-| **Embeddings** | sentence-transformers | Vietnamese-bi-encoder |
-| **Reranker** | FlagEmbedding | BGE-reranker-v2-m3 |
+### 4.1 Document Indexing
+- **Chunking:** `legal_chunk()` - chunk theo cấu trúc văn bản pháp quy (Điều, Khoản, Điểm)
+- **Embedding:** SentenceTransformer (vietnamese-bi-encoder hoặc e5-small)
+- **Storage:** FAISS index + metadata.json
 
-### Các Tính Năng Nâng Cao
-- **Hybrid Search**: Kết hợp FAISS (semantic) + BM25 (keyword) với tỷ lệ configurable
-- **Reranking**: BGE-reranker-v2-m3 để cải thiện độ chính xác
-- **Multi-hop Reasoning**: Đặt câu hỏi theo chuỗi tìm kiếm
-- **Knowledge Base Manager**: Quản lý nhiều KB với migration legacy
-- **Performance Tracking**: Theo dõi metrics hiệu suất
-- **Advanced Logging**: Hot-reload config, step debugging
+### 4.2 Retrieval Pipeline
+| Component | Function | Line |
+|-----------|----------|------|
+| `hybrid_search()` | FAISS + BM25 fusion | ~1216 |
+| `rerank_passages()` | Cross-encoder reranking | ~1389 |
+| `reorder_context()` | Context reordering | ~1187 |
+| `multi_hop_context()` | Multi-hop cho câu hỏi phức tạp | ~1662 |
 
----
+### 4.3 Query Enhancement
+| Component | Function | Line |
+|-----------|----------|------|
+| `detect_role_from_query()` | Nhận diện vai trò (GV, NCV, KS) | ~1029 |
+| `expand_query()` | Mở rộng query với từ đồng nghĩa | ~1050 |
+| `decompose_query()` | Tách câu hỏi phức tạp | ~1662 |
 
-## 🚀 Hướng Dẫn Chạy Dự Án
-
-### Bước 1: Chuẩn Bị Môi Trường
-
-```powershell
-# 1. Di chuyển đến thư mục dự án
-cd "E:\KHOACOSO_HVHQ\NCKH\2025\offline_gpt\rag_vi_cpu_full"
-
-# 2. Kích hoạt virtual environment
-.\.venv\Scripts\Activate.ps1
-
-# 3. (Tùy chọn) Kiểm tra và cài đặt packages
-python check_and_install_packages.py
-```
-
-### Bước 2: Cấu Hình (Tùy chọn)
-
-Chỉnh sửa file `.env`:
-
-```ini
-# Models - đường dẫn LLM model
-GGUF_PATH=models/model/Arcee-VyLinh.Q4_K_M.gguf
-
-# Runtime - tùy chỉnh theo CPU của bạn
-CTX_LEN=16384    # Context length
-N_THREADS=8      # Số threads (nên = số cores CPU)
-N_GPU_LAYERS=0   # 0 = CPU only
-
-# Server
-HOST=127.0.0.1
-PORT=8008
-
-# Retrieval settings
-HYBRID_ALPHA=0.9   # Tỷ lệ FAISS:BM25 (0.9 = 90% FAISS)
-```
-
-### Bước 3: Build Index (Nếu Có Tài Liệu Mới)
-
-```powershell
-# Build index cho Knowledge Base mặc định
-python index_and_run.py --build-index --kb default
-
-# Build index cho KB cụ thể (ví dụ: chucdanh)
-python index_and_run.py --build-index --kb chucdanh
-```
-
-> 💡 **Tip**: Đặt tài liệu vào thư mục `data/<kb_name>/` trước khi build index.
-
-### Bước 4: Khởi Động Server
-
-```powershell
-# Chạy server
-python index_and_run.py
-
-# Hoặc với options
-python index_and_run.py --host 127.0.0.1 --port 8008
-```
-
-### Bước 5: Truy Cập Giao Diện
-
-Mở trình duyệt và truy cập:
-
-| Giao diện | URL |
-|-----------|-----|
-| 🏠 **Giao diện chính** | http://127.0.0.1:8008/static/index.html |
-| 📖 **API Docs (Swagger)** | http://127.0.0.1:8008/docs |
-| 📊 **Logging Dashboard** | http://127.0.0.1:8008/static/logging_dashboard.html |
-| 🐛 **Debug Dashboard** | http://127.0.0.1:8008/static/enhanced_debug_dashboard.html |
+### 4.4 API Endpoints
+| Endpoint | Method | Mô tả |
+|----------|--------|-------|
+| `/` | GET | Giao diện chat |
+| `/ask` | POST | Hỏi đáp (non-streaming) |
+| `/ask/stream` | POST | Hỏi đáp (streaming SSE) |
+| `/kbs` | GET/POST | Quản lý knowledge bases |
+| `/upload` | POST | Upload tài liệu |
+| `/build-index` | POST | Build lại index |
 
 ---
 
-## 📋 Các Lệnh Thông Dụng
+## 5. Cấu hình quan trọng
 
-| Mục đích | Lệnh |
-|----------|------|
-| Chạy server | `python index_and_run.py` |
-| Build index | `python index_and_run.py --build-index --kb <tên_kb>` |
-| Kiểm tra packages | `python check_and_install_packages.py` |
-| Debug search | `python debug_hybrid_search.py` |
-| Tải model tiếng Việt | `python download_vietnamese_model.py` |
-
----
-
-## 📂 Quản Lý Knowledge Base
-
-### Cấu Trúc Thư Mục Tài Liệu
-
-```
-data/
-├── default/          # KB mặc định (hoặc files trực tiếp trong data/)
-├── chucdanh/         # KB về chức danh
-├── khathi/           # KB về khảo thí
-└── daotao/           # KB về đào tạo
-```
-
-### Tạo Knowledge Base Mới
-
-1. **Tạo thư mục**: `data/<tên_kb>/`
-2. **Copy tài liệu** (TXT, DOC, PDF) vào thư mục
-3. **Build index**: 
-   ```powershell
-   python index_and_run.py --build-index --kb <tên_kb>
-   ```
-
-### Định Dạng Tài Liệu Hỗ Trợ
-- `.txt` - Text thuần
-- `.doc/.docx` - Microsoft Word
-- `.pdf` - PDF (sử dụng `tools/pdf_to_txt.py` để chuyển đổi)
-
----
-
-## ⚙️ Cấu Hình Hệ Thống
-
-### File `.env` (Cấu hình môi trường)
-
-```ini
-# Models
-GGUF_PATH=models/model/Arcee-VyLinh.Q4_K_M.gguf
-EMB_MODEL=vietnamese-bi-encoder
-RERANKER_PATH=models/bge-reranker-v2-m3
-
-# Runtime
-CTX_LEN=16384        # Context length (có thể giảm nếu thiếu RAM)
-N_THREADS=8          # Số CPU threads
-N_GPU_LAYERS=0       # 0 = CPU only
-N_BATCH=256          # Batch size cho inference
-
-# Server
-HOST=127.0.0.1
-PORT=8008
-
+```python
 # Retrieval
-HYBRID_ALPHA=0.9     # 0.9 = 90% FAISS, 10% BM25
-BM25_BOOST=0.7       # Boost cho BM25 scores
-HYBRID_POOL=60       # Số kết quả trước khi rerank
-CHUNK_SIZE=1200      # Kích thước mỗi chunk văn bản
+CHUNK_SIZE = 1000-2000 chars
+TOP_K = 5 (default)
+ALPHA = 0.85  # FAISS weight in hybrid search
+MIN_RERANK_SCORE = 0.15
 
-# Mode
-STRICT_MODE=1        # Chế độ nghiêm ngặt
+# LLM
+TEMPERATURE = 0.1
+MAX_TOKENS = 1200
+MODEL = "Qwen2.5-1.5B" hoặc "Arcee-VyLinh"
 ```
 
-### File `app_config.json` (Cấu hình ứng dụng)
+---
 
-```json
-{
-  "version": "2.0",
-  "model_settings": {
-    "llm_model_path": "models/model/Arcee-VyLinh.Q4_K_M.gguf",
-    "embedding_model_path": "models/embedding/vietnamese-bi-encoder",
-    "reranker_model_path": "models/bge-reranker-v2-m3",
-    "context_length": 16384,
-    "threads": 88,
-    "hybrid_alpha": 0.9,
-    "bm25_boost": 0.7
-  },
-  "ui_settings": {
-    "theme": "dark",
-    "force_vietnamese": true,
-    "use_hybrid_search": true,
-    "use_reranker": true,
-    "show_citations": true
-  }
+## 6. Điểm mạnh
+
+1. **Hybrid Search:** Kết hợp semantic (FAISS) + keyword (BM25)
+2. **Role Detection:** Tự động nhận diện loại câu hỏi về chức danh
+3. **Legal-aware Chunking:** Chunk theo cấu trúc văn bản pháp quy
+4. **Reranking:** Cross-encoder để cải thiện độ chính xác
+5. **Citation Tracking:** Trích dẫn nguồn rõ ràng
+
+---
+
+## 7. Điểm cần cải thiện
+
+1. **Retrieval filtering:** Đôi khi lấy nguồn sai chủ đề (VD: "cao cấp" thay vì "chính")
+2. **Code organization:** File index_and_run.py quá lớn (~4000 dòng), cần tách module
+3. **Table rendering:** Bảng markdown không render đúng trên web
+4. **Prompt compliance:** LLM đôi khi không tuân thủ format trong prompt
+
+---
+
+## 8. CHI TIẾT RETRIEVAL PIPELINE
+
+### 8.1 Query Enhancement (line 1029-1101)
+
+```python
+# Luồng xử lý query
+query → detect_role_from_query() → expand_query() → hybrid_search()
+```
+
+**Role Detection** (`detect_role_from_query`, line 1029):
+```python
+ROLE_KEYWORDS = {
+    "giang_vien": ["giảng viên", "giảng dạy", "giáo viên", "giáo sư"...],
+    "nghien_cuu": ["nghiên cứu viên", "ncv", "nghiên cứu"...],
+    "ky_su": ["kỹ sư", "kỹ thuật", "công nghệ"...]
 }
 ```
 
----
+**Query Expansion** (`expand_query`, line 1050):
+1. Intent detection → thêm từ khóa theo ý định (điều kiện, quy trình...)
+2. EDU_EXPANSIONS → mở rộng thuật ngữ giáo dục
+3. ROLE_EXPANSIONS → thêm từ đồng nghĩa theo role
 
-## 📊 Models Có Sẵn
-
-### LLM Models (GGUF)
-| Model | Kích thước | Ghi chú |
-|-------|-----------|---------|
-| `Arcee-VyLinh.Q4_K_M.gguf` | ~2GB | ⭐ **Khuyến nghị** - Tối ưu cho tiếng Việt |
-| `Arcee-VyLinh.IQ4_XS.gguf` | ~1.9GB | Nhẹ hơn, chất lượng thấp hơn |
-| `qwen2.5-1.5b-instruct-q4_k_m.gguf` | ~1.1GB | Model nhỏ, nhanh |
-
-### Embedding & Reranker
-| Model | Mục đích |
-|-------|----------|
-| `vietnamese-bi-encoder` | Embedding tiếng Việt |
-| `bge-reranker-v2-m3` | Reranking đa ngôn ngữ |
-
----
-
-## 🐛 Xử Lý Sự Cố
-
-| Vấn đề | Nguyên nhân | Giải pháp |
-|--------|-------------|-----------|
-| Server không khởi động | Port 8008 bị chiếm | Đổi port trong `.env` hoặc kill process đang dùng port |
-| Model không load được | Đường dẫn sai | Kiểm tra `GGUF_PATH` trong `.env` |
-| Thiếu packages | Chưa cài đủ dependencies | Chạy `python check_and_install_packages.py` |
-| Out of memory | RAM không đủ | Giảm `CTX_LEN` hoặc dùng model nhỏ hơn |
-| Kết quả search chậm | HYBRID_POOL quá lớn | Giảm `HYBRID_POOL` trong `.env` |
-| Không tìm thấy tài liệu | Chưa build index | Chạy `python index_and_run.py --build-index --kb <kb>` |
-
-### Lệnh Debug Hữu Ích
-
-```powershell
-# Kiểm tra server status
-curl http://127.0.0.1:8008/logging/system
-
-# Xem config logging
-curl http://127.0.0.1:8008/logging/config
-
-# Liệt kê models
-curl http://127.0.0.1:8008/models
-
-# Kiểm tra debug sessions
-curl http://127.0.0.1:8008/debug/sessions
-```
-
----
-
-## 📚 API Endpoints
-
-### Endpoints Chính
-| Endpoint | Method | Mô tả |
-|----------|--------|-------|
-| `/ask` | POST | Đặt câu hỏi RAG |
-| `/models` | GET | Liệt kê các models |
-| `/kbs` | GET | Liệt kê Knowledge Bases |
-| `/docs` | GET | Swagger API documentation |
-
-### Ví dụ Gọi API
+### 8.2 Hybrid Search (line 1216-1382)
 
 ```python
-import requests
-
-response = requests.post("http://127.0.0.1:8008/ask", json={
-    "question": "Quy định về điểm học phần là gì?",
-    "kb": "default",
-    "use_hybrid": True,
-    "use_reranker": True
-})
-
-print(response.json()["answer"])
+def hybrid_search(query, index, bm25, chunks, emb_model, top_k=5,
+                  pool=60, alpha=0.9, bm25_boost=0.7):
 ```
 
----
+**Các bước:**
+1. **FAISS Search**: `index.search(q_emb, pool)` → top candidates
+2. **BM25 Search**: `bm25.get_scores(tokenize_vi(query))` → keyword matches
+3. **Score Normalization**: Min-max normalize cả 2
+4. **Hybrid Fusion**: `score = alpha * faiss + (1-alpha) * bm25_boost * bm25`
+5. **Role Filtering**: Ưu tiên chunks khớp role + rank
 
-## 📈 Monitoring & Logging
-
-### Bật Debug Logging
-
-```powershell
-# Trong PowerShell, set biến môi trường
-$env:RAG_LOG = "1"
-$env:RAG_LOG_LEVEL = "DEBUG"
-$env:RAG_LOG_TO_FILE = "1"
-$env:RAG_LOG_FILE = "rag_debug.log"
-
-# Sau đó chạy server
-python index_and_run.py
+**Role Filtering Logic (line 1315-1356):**
+```python
+if expected_role:
+    # perfect_matches: khớp cả role + rank (VD: giảng viên + chính)
+    # role_matches: chỉ khớp role
+    # other_candidates: không khớp
+    final = perfect_matches + role_matches + other_candidates
 ```
 
-### Xem Performance Metrics
+### 8.3 Reranking (line 1389-1449)
 
 ```python
-# Trong Python hoặc qua API
-import requests
+def rerank_passages(query, passages, top_k=5, min_score=0.15):
+```
 
-# Lấy performance tất cả models
-metrics = requests.get("http://127.0.0.1:8008/performance/models")
-print(metrics.json())
+- **Model**: `FlagReranker` (bge-reranker-v2-m3)
+- **Threshold**: passages có score < 0.15 bị loại bỏ
+- **Output**: Top-K passages với `rerank_score`
+
+### 8.4 Context Reordering (line 1187-1210)
+
+```python
+def reorder_context(items):
+    # Chống hiệu ứng "Lost in the Middle"
+    # [best] + [rest...] + [second_best]
 ```
 
 ---
 
-## ✅ Kết Luận
+## 9. CHI TIẾT LLM GENERATION
 
-Dự án RAG Vietnamese là một hệ thống chatbot hỏi đáp **hoàn chỉnh và chuyên nghiệp** với:
+### 9.1 Legal Chunking (line 715-814)
 
-- ✅ Chạy **offline** trên mạng LAN - Bảo mật dữ liệu
-- ✅ Không cần GPU (**CPU-only**) - Tiết kiệm chi phí
-- ✅ Tối ưu cho **tiếng Việt** - Embedding + LLM tiếng Việt
-- ✅ **Hybrid search** (FAISS + BM25) - Kết hợp semantic + keyword
-- ✅ **Reranker** BGE-v2 - Cải thiện độ chính xác
-- ✅ **Giao diện web** đẹp với dark mode
-- ✅ Hệ thống **monitoring và debugging** đầy đủ
-- ✅ Quản lý **nhiều Knowledge Base**
-- ✅ **API documentation** với Swagger
+**2 phương pháp:**
+
+1. `legal_chunk_article_based()` (line 715):
+   - Chia theo "Điều X."
+   - Mỗi Điều = 1 chunk
+
+2. `legal_chunk()` (line 778):
+   - Section-aware chunking
+   - Thêm role/rank metadata
+   - `detect_role_rank_from_chunk()` để gán metadata
+
+**Metadata của mỗi chunk:**
+```python
+meta = {
+    "source": path,           # Đường dẫn file
+    "order": order,           # Thứ tự chunk
+    "role": chunk_role,       # giang_vien, nghien_cuu, ky_su, khac
+    "rank": chunk_rank,       # chinh, cao_cap, None
+    "article": "Điều 20...",  # Tiêu đề điều
+    "text": normalized_text
+}
+```
+
+### 9.2 API Ask (line 3396-3600)
+
+**Luồng xử lý:**
+```
+1. Load models (LLM + Embedding)
+2. Check canonical QA (câu trả lời có sẵn)
+3. Retrieval:
+   - Standard: hybrid_search() → rerank_passages() → reorder_context()
+   - Multi-hop: decompose_query() → search từng phần → merge
+4. Format context: format_context_with_token_limit()
+5. Build prompts:
+   - SYSTEM_PROMPT (từ system_prompt_vi_v5.txt)
+   - user_prompt (context + question + yêu cầu bắt buộc)
+6. LLM generation:
+   temperature=0.1, max_tokens=1200, top_p=0.9
+7. Clean response: clean_response_text()
+8. Return: {answer, citations, mode}
+```
+
+**User Prompt Template (line 3539-3550):**
+```
+[THÔNG TIN THAM KHẢO]
+{context}
+
+[CÂU HỎI]
+{question}
+
+[YÊU CẦU BẮT BUỘC]
+1. CHỈ trả lời thông tin về đối tượng được hỏi...
+2. KHÔNG dùng markdown CODE BLOCK
+3. Xuống dòng cho mỗi ý...
+4. Luôn có trích dẫn [n]
+```
+
+### 9.3 LLM Parameters
+
+```python
+llm.create_chat_completion(
+    temperature=0.1,     # Rất thấp để consistent
+    max_tokens=1200,     # Giới hạn output
+    top_p=0.9,           # Focus high probability
+    repeat_penalty=1.05, # Giảm lặp lại
+    stream=False
+)
+```
 
 ---
 
-## 📞 Liên Hệ & Hỗ Trợ
+## 10. CHI TIẾT WEB INTERFACE
 
-**Khoa Kỹ thuật Cơ sở - Học viện Hải Quân Việt Nam**
+### 10.1 API Endpoints (index_and_run.py)
 
-Nếu gặp vấn đề, hãy:
-1. Kiểm tra logs trong `rag_debug.log`
-2. Xem debug sessions qua Dashboard
-3. Kiểm tra system metrics
-4. Tham khảo `ADVANCED_RAG_GUIDE.md` và `QUICK_START_VSCODE.md`
+| Endpoint | Method | Mô tả | Line |
+|----------|--------|-------|------|
+| `/` | GET | Serve index.html | - |
+| `/ask` | POST | RAG Q&A (non-streaming) | 3396 |
+| `/ask/stream` | POST | RAG Q&A (SSE streaming) | 3201 |
+| `/kbs` | GET | List knowledge bases | - |
+| `/kbs` | POST | Create KB | - |
+| `/upload` | POST | Upload documents | - |
+| `/build-index` | POST | Rebuild index | - |
+
+### 10.2 Frontend Architecture (static/index.html)
+
+**Libraries:**
+- `marked.js`: Markdown → HTML
+- `Chart.js`: Analytics charts
+
+**Key Functions:**
+
+| Function | Line | Mô tả |
+|----------|------|-------|
+| `sendMessage()` | ~2359 | Gửi câu hỏi đến /ask |
+| `createMessage()` | ~1832 | Tạo message bubble |
+| `formatAssistantAnswer()` | 1879 | Format markdown + citations |
+| `highlightCitation()` | 2036 | Highlight citation khi click |
+
+### 10.3 Citation Rendering (line 1879-1961)
+
+**Luồng xử lý:**
+```javascript
+1. Nhận answer + citations từ API
+2. marked.parse(content) → HTML
+3. Regex replace [n] → <span class="citation-ref" onclick="highlightCitation(n)">[n]</span>
+4. Thêm citations container với title + source
+5. highlightCitation(n) → scroll + highlight nguồn tương ứng
+```
+
+**Citation HTML Structure:**
+```html
+<div class="message-bubble">
+  <div class="answer-content">
+    ...text với <span class="citation-ref">[1]</span>...
+  </div>
+</div>
+<div class="citations">
+  <span class="citation" data-citation-id="1">[1] Điều 20... · TieuChuanChucDanh</span>
+</div>
+```
+
+### 10.4 Markdown Rendering
+
+**Cấu hình marked.js (line 1889-1895):**
+```javascript
+marked.setOptions({
+  breaks: true,      // \n → <br>
+  gfm: true,         // GitHub Flavored Markdown
+  headerIds: false,
+  mangle: false
+});
+```
+
+**Post-processing:**
+- Highlight Vietnamese terms (Giảng viên, Thạc sĩ...)
+- Format legal refs (Điều, Khoản, Phụ lục)
+- Fix stuck list items
 
 ---
 
-*Tài liệu này được tạo tự động bởi hệ thống phân tích dự án.*
+## 11. VẤN ĐỀ ĐÃ NHẬN DIỆN
+
+| # | Vấn đề | File | Line | Mô tả |
+|---|--------|------|------|-------|
+| 1 | Retrieval sai nguồn | index_and_run.py | 1315-1356 | Role filtering chưa đủ chặt, "cao cấp" được lấy khi hỏi "chính" |
+| 2 | Bảng không render | static/index.html | 1879 | marked.js cần thêm config cho tables |
+| 3 | Meta-text đầu câu | system_prompt_vi_v5.txt | - | LLM đôi khi thêm "Tôi sẽ..." |
+| 4 | Câu kết thừa | system_prompt_vi_v5.txt | - | "Điều kiện cụ thể sẽ..." |
+
+---
+
+## 12. Files cần đọc để hiểu sâu
+
+| Priority | File | Nội dung | Lines quan trọng |
+|----------|------|----------|------------------|
+| 1 | `index_and_run.py` | Toàn bộ logic RAG | 1029-1449, 3396-3600 |
+| 2 | `system_prompt_vi_v5.txt` | Prompt hướng dẫn LLM | Toàn bộ |
+| 3 | `static/index.html` | Frontend + citation | 1879-2049 |
+| 4 | `streaming_llama.py` | Streaming logic | - |
+| 5 | `rag_logger.py` | Logging system | - |
+| 6 | `kb_manager.py` | KB management | - |
