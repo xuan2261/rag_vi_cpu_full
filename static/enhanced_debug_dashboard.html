@@ -2054,22 +2054,26 @@
                         calculatedAvgTime = totalExecTime / data.traces.length;
                     }
 
-                    // Safe data extraction with defaults - prefer calculated values
+                    // Safe data extraction with defaults - ALWAYS prefer calculated values from timestamps
                     const sessionData = {
                         session_id: data.session_id || sessionId,
                         traces_count: (data.traces && data.traces.length) || 0,
                         total_duration:
-                            parseFloat(data.total_duration) ||
-                            calculatedTotalTime ||
-                            0,
+                            calculatedTotalTime > 0
+                                ? calculatedTotalTime
+                                : parseFloat(data.total_duration) || 0,
                         total_execution_time:
-                            parseFloat(data.summary?.total_execution_time) ||
-                            calculatedTotalTime ||
-                            0,
+                            calculatedTotalTime > 0
+                                ? calculatedTotalTime
+                                : parseFloat(
+                                      data.summary?.total_execution_time,
+                                  ) || 0,
                         average_execution_time:
-                            parseFloat(data.summary?.average_execution_time) ||
-                            calculatedAvgTime ||
-                            0,
+                            calculatedAvgTime > 0
+                                ? calculatedAvgTime
+                                : parseFloat(
+                                      data.summary?.average_execution_time,
+                                  ) || 0,
                     };
 
                     let html = `
