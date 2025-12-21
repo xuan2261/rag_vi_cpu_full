@@ -1116,6 +1116,7 @@ init_system_dependencies(
 rag_logger.info("STARTUP", "App state initialized successfully")
 
 # Include routers
+from routes.analytics import router as analytics_router
 from routes.api_v1 import init_api_v1_dependencies
 from routes.api_v1 import router as api_v1_router
 from routes.debug import router as debug_router
@@ -1136,6 +1137,7 @@ app.include_router(models_router)
 app.include_router(kb_router)
 app.include_router(system_router)
 app.include_router(api_v1_router)
+app.include_router(analytics_router)
 rag_logger.info("STARTUP", "All routers included successfully")
 
 

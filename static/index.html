@@ -10,8 +10,9 @@
         />
         <meta http-equiv="Pragma" content="no-cache" />
         <meta http-equiv="Expires" content="0" />
-        <!-- Markdown parser library -->
-        <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+        <!-- Local libraries for offline support -->
+        <script src="/static/libs/marked.min.js"></script>
+        <script src="/static/libs/purify.min.js"></script>
         <style>
             :root {
                 --radius: 12px;
@@ -2390,6 +2391,43 @@
 
                     let htmlContent = marked.parse(processedContent);
 
+                    // Sanitize HTML to prevent XSS attacks
+                    if (typeof DOMPurify !== "undefined") {
+                        htmlContent = DOMPurify.sanitize(htmlContent, {
+                            ALLOWED_TAGS: [
+                                "p",
+                                "br",
+                                "strong",
+                                "em",
+                                "b",
+                                "i",
+                                "u",
+                                "ul",
+                                "ol",
+                                "li",
+                                "table",
+                                "thead",
+                                "tbody",
+                                "tr",
+                                "th",
+                                "td",
+                                "h1",
+                                "h2",
+                                "h3",
+                                "h4",
+                                "h5",
+                                "h6",
+                                "blockquote",
+                                "pre",
+                                "code",
+                                "span",
+                                "div",
+                                "a",
+                            ],
+                            ALLOWED_ATTR: ["class", "href", "target", "rel"],
+                        });
+                    }
+
                     // --- POST-PROCESS HTML ---
                     // Remove empty list items and empty lists
                     htmlContent = htmlContent.replace(/<li>\s*<\/li>/g, "");
@@ -2824,45 +2862,324 @@
                 }
             }
 
-            function showNotification(message, type = "info") {
-                // Create notification element
-                const notification = document.createElement("div");
-                notification.className = `notification notification-${type}`;
-                notification.textContent = message;
-                notification.style.cssText = `
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        padding: 12px 20px;
-        border-radius: 8px;
-        color: white;
-        font-weight: 500;
-        z-index: 10000;
-        max-width: 400px;
-        word-wrap: break-word;
-        background: ${type === "success" ? "#10b981" : type === "error" ? "#ef4444" : "#3b82f6"};
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-        transform: translateX(100%);
-        transition: transform 0.3s ease;
-      `;
+            // =============================================================================
+            //                           ENHANCED NOTIFICATION SYSTEM
+            // =============================================================================
+            const NotificationManager = {
+                container: null,
+                notifications: [],
+                maxNotifications: 5,
 
-                document.body.appendChild(notification);
+                init() {
+                    if (this.container) return;
+                    this.container = document.createElement("div");
+                    this.container.id = "notification-container";
+                    this.container.style.cssText = `
+                        position: fixed;
+                        top: 20px;
+                        right: 20px;
+                        z-index: 10000;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 10px;
+                        max-width: 400px;
+                    `;
+                    document.body.appendChild(this.container);
+                },
 
-                // Animate in
-                setTimeout(() => {
-                    notification.style.transform = "translateX(0)";
-                }, 100);
+                show(message, type = "info", duration = 4000) {
+                    this.init();
 
-                // Auto remove after 3 seconds
-                setTimeout(() => {
-                    notification.style.transform = "translateX(100%)";
+                    // Remove oldest if at max
+                    if (this.notifications.length >= this.maxNotifications) {
+                        const oldest = this.notifications.shift();
+                        if (oldest && oldest.parentNode) {
+                            oldest.remove();
+                        }
+                    }
+
+                    const notification = document.createElement("div");
+                    notification.className = `notification notification-${type}`;
+
+                    const icons = {
+                        success: "✅",
+                        error: "❌",
+                        warning: "⚠️",
+                        info: "ℹ️",
+                    };
+
+                    const colors = {
+                        success: "#10b981",
+                        error: "#ef4444",
+                        warning: "#f59e0b",
+                        info: "#3b82f6",
+                    };
+
+                    notification.innerHTML = `
+                        <span style="margin-right: 8px;">${icons[type] || icons.info}</span>
+                        <span style="flex: 1;">${message}</span>
+                        <button onclick="NotificationManager.dismiss(this.parentNode)" style="background: none; border: none; color: white; cursor: pointer; padding: 0 4px; font-size: 16px;">×</button>
+                    `;
+
+                    notification.style.cssText = `
+                        display: flex;
+                        align-items: center;
+                        padding: 12px 16px;
+                        border-radius: 8px;
+                        color: white;
+                        font-weight: 500;
+                        background: ${colors[type] || colors.info};
+                        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+                        transform: translateX(120%);
+                        transition: transform 0.3s ease;
+                        word-wrap: break-word;
+                    `;
+
+                    this.container.appendChild(notification);
+                    this.notifications.push(notification);
+
+                    // Animate in
+                    requestAnimationFrame(() => {
+                        notification.style.transform = "translateX(0)";
+                    });
+
+                    // Auto dismiss
+                    if (duration > 0) {
+                        setTimeout(() => this.dismiss(notification), duration);
+                    }
+
+                    return notification;
+                },
+
+                dismiss(notification) {
+                    if (!notification) return;
+                    notification.style.transform = "translateX(120%)";
                     setTimeout(() => {
                         if (notification.parentNode) {
-                            notification.parentNode.removeChild(notification);
+                            notification.remove();
                         }
+                        this.notifications = this.notifications.filter(
+                            (n) => n !== notification,
+                        );
                     }, 300);
-                }, 3000);
+                },
+
+                success(message, duration) {
+                    return this.show(message, "success", duration);
+                },
+                error(message, duration) {
+                    return this.show(message, "error", duration || 6000);
+                },
+                warning(message, duration) {
+                    return this.show(message, "warning", duration);
+                },
+                info(message, duration) {
+                    return this.show(message, "info", duration);
+                },
+            };
+
+            // Backward compatible function
+            function showNotification(message, type = "info") {
+                NotificationManager.show(message, type);
             }
+
+            // =============================================================================
+            //                           DEBOUNCE UTILITY
+            // =============================================================================
+            function debounce(func, wait, immediate = false) {
+                let timeout;
+                return function executedFunction(...args) {
+                    const context = this;
+                    const later = function () {
+                        timeout = null;
+                        if (!immediate) func.apply(context, args);
+                    };
+                    const callNow = immediate && !timeout;
+                    clearTimeout(timeout);
+                    timeout = setTimeout(later, wait);
+                    if (callNow) func.apply(context, args);
+                };
+            }
+
+            // =============================================================================
+            //                           LOCALSTORAGE CACHE UTILITY
+            // =============================================================================
+            const CacheManager = {
+                prefix: "rag_cache_",
+                defaultTTL: 5 * 60 * 1000, // 5 minutes
+
+                set(key, value, ttl = this.defaultTTL) {
+                    const item = {
+                        value: value,
+                        expiry: Date.now() + ttl,
+                    };
+                    try {
+                        localStorage.setItem(
+                            this.prefix + key,
+                            JSON.stringify(item),
+                        );
+                        return true;
+                    } catch (e) {
+                        console.warn("Cache set failed:", e);
+                        return false;
+                    }
+                },
+
+                get(key) {
+                    try {
+                        const itemStr = localStorage.getItem(this.prefix + key);
+                        if (!itemStr) return null;
+
+                        const item = JSON.parse(itemStr);
+                        if (Date.now() > item.expiry) {
+                            localStorage.removeItem(this.prefix + key);
+                            return null;
+                        }
+                        return item.value;
+                    } catch (e) {
+                        return null;
+                    }
+                },
+
+                remove(key) {
+                    localStorage.removeItem(this.prefix + key);
+                },
+
+                clear() {
+                    const keys = Object.keys(localStorage).filter((k) =>
+                        k.startsWith(this.prefix),
+                    );
+                    keys.forEach((k) => localStorage.removeItem(k));
+                },
+
+                // Cached fetch wrapper
+                async fetch(url, options = {}, ttl = this.defaultTTL) {
+                    const cacheKey = url + JSON.stringify(options);
+                    const cached = this.get(cacheKey);
+                    if (cached) return cached;
+
+                    const response = await fetch(url, options);
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        this.set(cacheKey, data, ttl);
+                    }
+                    return data;
+                },
+            };
+
+            // =============================================================================
+            //                           SETTINGS MANAGER
+            // =============================================================================
+            const SettingsManager = {
+                key: "rag_user_settings",
+
+                defaults: {
+                    theme: "dark",
+                    topK: 5,
+                    forceVietnamese: true,
+                    multiHop: false,
+                    streaming: true,
+                    selectedKb: "default",
+                    selectedLlmModel: "",
+                    selectedEmbModel: "",
+                },
+
+                load() {
+                    try {
+                        const saved = localStorage.getItem(this.key);
+                        return saved
+                            ? { ...this.defaults, ...JSON.parse(saved) }
+                            : { ...this.defaults };
+                    } catch (e) {
+                        return { ...this.defaults };
+                    }
+                },
+
+                save(settings) {
+                    try {
+                        localStorage.setItem(
+                            this.key,
+                            JSON.stringify(settings),
+                        );
+                        return true;
+                    } catch (e) {
+                        console.warn("Settings save failed:", e);
+                        return false;
+                    }
+                },
+
+                get(key) {
+                    return this.load()[key];
+                },
+
+                set(key, value) {
+                    const settings = this.load();
+                    settings[key] = value;
+                    return this.save(settings);
+                },
+
+                applyToUI() {
+                    const settings = this.load();
+
+                    // Apply settings to UI elements
+                    const kInput = document.getElementById("k");
+                    if (kInput) kInput.value = settings.topK;
+
+                    const viCheckbox = document.getElementById("vi");
+                    if (viCheckbox)
+                        viCheckbox.checked = settings.forceVietnamese;
+
+                    const hopCheckbox = document.getElementById("hop");
+                    if (hopCheckbox) hopCheckbox.checked = settings.multiHop;
+
+                    const streamCheckbox = document.getElementById("streaming");
+                    if (streamCheckbox)
+                        streamCheckbox.checked = settings.streaming;
+                },
+
+                saveFromUI() {
+                    const settings = this.load();
+
+                    const kInput = document.getElementById("k");
+                    if (kInput) settings.topK = parseInt(kInput.value) || 5;
+
+                    const viCheckbox = document.getElementById("vi");
+                    if (viCheckbox)
+                        settings.forceVietnamese = viCheckbox.checked;
+
+                    const hopCheckbox = document.getElementById("hop");
+                    if (hopCheckbox) settings.multiHop = hopCheckbox.checked;
+
+                    const streamCheckbox = document.getElementById("streaming");
+                    if (streamCheckbox)
+                        settings.streaming = streamCheckbox.checked;
+
+                    const kbSelect = document.getElementById("kb");
+                    if (kbSelect) settings.selectedKb = kbSelect.value;
+
+                    this.save(settings);
+                },
+            };
+
+            // Auto-save settings on change
+            document.addEventListener("DOMContentLoaded", () => {
+                SettingsManager.applyToUI();
+
+                // Add debounced auto-save to settings inputs
+                const settingsInputs = ["k", "vi", "hop", "streaming", "kb"];
+                settingsInputs.forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) {
+                        el.addEventListener(
+                            "change",
+                            debounce(() => {
+                                SettingsManager.saveFromUI();
+                            }, 300),
+                        );
+                    }
+                });
+            });
 
             function showModelLoadingOverlay(modelType, modelName) {
                 console.log(

@@ -353,6 +353,104 @@ async def list_kb_documents(
 # =============================================================================
 
 
+@router.get("/dashboard/summary")
+async def dashboard_summary():
+    """
+    Get dashboard summary data.
+
+    Returns aggregated statistics for frontend dashboard:
+    - System health status
+    - Knowledge base statistics
+    - Model status
+    - Recent activity metrics
+    """
+    state = get_state()
+    system_info = get_system_info()
+
+    summary = {
+        "timestamp": datetime.now().isoformat(),
+        "system": {
+            "status": "healthy",
+            "cpu_percent": system_info.get("cpu", {}).get("percent", 0),
+            "memory_percent": system_info.get("memory", {}).get("used_percent", 0),
+            "memory_available_mb": system_info.get("memory", {}).get("available_mb", 0),
+        },
+        "models": {
+            "llm_loaded": bool(state and state.current_llm_path),
+            "llm_name": Path(state.current_llm_path).name
+            if state and state.current_llm_path
+            else None,
+            "embedding_loaded": bool(state and state.current_emb_path),
+            "embedding_name": Path(state.current_emb_path).name
+            if state and state.current_emb_path
+            else None,
+        },
+        "knowledge_bases": {
+            "total_count": 0,
+            "indexed_count": 0,
+            "total_documents": 0,
+            "total_chunks": 0,
+        },
+        "activity": {
+            "queries_today": 0,
+            "avg_response_time": 0,
+        },
+    }
+
+    # Get KB statistics
+    if state and state.kb_manager:
+        try:
+            kbs = state.kb_manager.list_kbs()
+            summary["knowledge_bases"]["total_count"] = len(kbs)
+
+            indexed_count = 0
+            total_docs = 0
+            total_chunks = 0
+
+            for kb_name in kbs:
+                kb_info = state.kb_manager.get_kb_info(kb_name)
+                if kb_info:
+                    if kb_info.get("has_index", False):
+                        indexed_count += 1
+                    total_docs += kb_info.get("document_count", 0)
+                    total_chunks += kb_info.get("metadata", {}).get("total_chunks", 0)
+
+            summary["knowledge_bases"]["indexed_count"] = indexed_count
+            summary["knowledge_bases"]["total_documents"] = total_docs
+            summary["knowledge_bases"]["total_chunks"] = total_chunks
+        except Exception:
+            pass
+
+    # Get activity statistics from analytics if available
+    try:
+        from routes.analytics import query_history
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        queries_today = [
+            q for q in query_history if q.get("timestamp", "").startswith(today)
+        ]
+        summary["activity"]["queries_today"] = len(queries_today)
+
+        if queries_today:
+            total_time = sum(q.get("response_time", 0) for q in queries_today)
+            summary["activity"]["avg_response_time"] = round(
+                total_time / len(queries_today), 2
+            )
+    except Exception:
+        pass
+
+    # Determine overall system status
+    if not summary["models"]["llm_loaded"] or not summary["models"]["embedding_loaded"]:
+        summary["system"]["status"] = "degraded"
+    elif (
+        summary["system"]["cpu_percent"] > 90
+        or summary["system"]["memory_percent"] > 90
+    ):
+        summary["system"]["status"] = "warning"
+
+    return success_response(summary)
+
+
 @router.get("/info")
 async def api_info():
     """Get API version and capabilities information"""
@@ -372,6 +470,7 @@ async def api_info():
                 "metrics": "/api/v1/metrics",
                 "knowledge_bases": "/api/v1/knowledge-bases",
                 "status": "/api/v1/status",
+                "dashboard": "/api/v1/dashboard/summary",
             },
         }
     )
