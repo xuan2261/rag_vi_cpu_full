@@ -1,632 +1,828 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RAG Logging Dashboard</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
-        }
-
-        .dashboard {
-            max-width: 1400px;
-            margin: 0 auto;
-            background: white;
-            border-radius: 15px;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
-            overflow: hidden;
-        }
-
-        .header {
-            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
-            color: white;
-            padding: 30px;
-            text-align: center;
-        }
-
-        .header h1 {
-            font-size: 2.5em;
-            margin-bottom: 10px;
-        }
-
-        .header p {
-            opacity: 0.9;
-            font-size: 1.1em;
-        }
-
-        .controls {
-            padding: 20px;
-            background: #f8f9fa;
-            border-bottom: 1px solid #dee2e6;
-            display: flex;
-            gap: 15px;
-            flex-wrap: wrap;
-            align-items: center;
-        }
-
-        .control-group {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .control-group label {
-            font-weight: 600;
-            color: #495057;
-        }
-
-        .btn {
-            padding: 10px 20px;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            font-weight: 600;
-            transition: all 0.3s ease;
-            text-decoration: none;
-            display: inline-block;
-        }
-
-        .btn-primary {
-            background: #007bff;
-            color: white;
-        }
-
-        .btn-primary:hover {
-            background: #0056b3;
-            transform: translateY(-2px);
-        }
-
-        .btn-success {
-            background: #28a745;
-            color: white;
-        }
-
-        .btn-success:hover {
-            background: #1e7e34;
-        }
-
-        .btn-warning {
-            background: #ffc107;
-            color: #212529;
-        }
-
-        .btn-warning:hover {
-            background: #e0a800;
-        }
-
-        .btn-danger {
-            background: #dc3545;
-            color: white;
-        }
-
-        .btn-danger:hover {
-            background: #c82333;
-        }
-
-        .content {
-            padding: 30px;
-        }
-
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
-            gap: 25px;
-            margin-bottom: 30px;
-        }
-
-        .card {
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-            overflow: hidden;
-            transition: transform 0.3s ease;
-        }
-
-        .card:hover {
-            transform: translateY(-5px);
-        }
-
-        .card-header {
-            background: linear-gradient(135deg, #6c757d 0%, #495057 100%);
-            color: white;
-            padding: 20px;
-            font-weight: 600;
-            font-size: 1.2em;
-        }
-
-        .card-body {
-            padding: 20px;
-        }
-
-        .metric-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 0;
-            border-bottom: 1px solid #f1f3f4;
-        }
-
-        .metric-item:last-child {
-            border-bottom: none;
-        }
-
-        .metric-name {
-            font-weight: 600;
-            color: #495057;
-        }
-
-        .metric-value {
-            font-weight: 700;
-            color: #007bff;
-            font-size: 1.1em;
-        }
-
-        .status-indicator {
-            display: inline-block;
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            margin-right: 8px;
-        }
-
-        .status-good { background: #28a745; }
-        .status-warning { background: #ffc107; }
-        .status-error { background: #dc3545; }
-
-        .log-config {
-            background: #f8f9fa;
-            border-radius: 8px;
-            padding: 15px;
-            margin: 15px 0;
-        }
-
-        .config-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin: 8px 0;
-        }
-
-        .toggle {
-            position: relative;
-            display: inline-block;
-            width: 50px;
-            height: 24px;
-        }
-
-        .toggle input {
-            opacity: 0;
-            width: 0;
-            height: 0;
-        }
-
-        .slider {
-            position: absolute;
-            cursor: pointer;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-color: #ccc;
-            transition: .4s;
-            border-radius: 24px;
-        }
-
-        .slider:before {
-            position: absolute;
-            content: "";
-            height: 18px;
-            width: 18px;
-            left: 3px;
-            bottom: 3px;
-            background-color: white;
-            transition: .4s;
-            border-radius: 50%;
-        }
-
-        input:checked + .slider {
-            background-color: #007bff;
-        }
-
-        input:checked + .slider:before {
-            transform: translateX(26px);
-        }
-
-        .chart-container {
-            height: 300px;
-            margin: 20px 0;
-            background: #f8f9fa;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #6c757d;
-            font-style: italic;
-        }
-
-        .loading {
-            text-align: center;
-            padding: 40px;
-            color: #6c757d;
-        }
-
-        .error {
-            background: #f8d7da;
-            color: #721c24;
-            padding: 15px;
-            border-radius: 8px;
-            margin: 15px 0;
-        }
-
-        .success {
-            background: #d4edda;
-            color: #155724;
-            padding: 15px;
-            border-radius: 8px;
-            margin: 15px 0;
-        }
-
-        @media (max-width: 768px) {
-            .grid {
-                grid-template-columns: 1fr;
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>RAG Logging Dashboard</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
             }
-            
+
+            body {
+                font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                min-height: 100vh;
+                padding: 20px;
+            }
+
+            .dashboard {
+                max-width: 1400px;
+                margin: 0 auto;
+                background: white;
+                border-radius: 15px;
+                box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+                overflow: hidden;
+            }
+
+            .header {
+                background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+                color: white;
+                padding: 30px;
+                text-align: center;
+            }
+
+            .header h1 {
+                font-size: 2.5em;
+                margin-bottom: 10px;
+            }
+
+            .header p {
+                opacity: 0.9;
+                font-size: 1.1em;
+            }
+
             .controls {
-                flex-direction: column;
-                align-items: stretch;
+                padding: 20px;
+                background: #f8f9fa;
+                border-bottom: 1px solid #dee2e6;
+                display: flex;
+                gap: 15px;
+                flex-wrap: wrap;
+                align-items: center;
             }
-            
+
             .control-group {
-                justify-content: space-between;
+                display: flex;
+                align-items: center;
+                gap: 10px;
             }
-        }
-    </style>
-</head>
-<body>
-    <div class="dashboard">
-        <div class="header">
-            <h1>🔍 RAG Logging Dashboard</h1>
-            <p>Khoa Kỹ thuật Cơ sở - Học viện Hải quân</p>
+
+            .control-group label {
+                font-weight: 600;
+                color: #495057;
+            }
+
+            .btn {
+                padding: 10px 20px;
+                border: none;
+                border-radius: 8px;
+                cursor: pointer;
+                font-weight: 600;
+                transition: all 0.3s ease;
+                text-decoration: none;
+                display: inline-block;
+            }
+
+            .btn-primary {
+                background: #007bff;
+                color: white;
+            }
+
+            .btn-primary:hover {
+                background: #0056b3;
+                transform: translateY(-2px);
+            }
+
+            .btn-success {
+                background: #28a745;
+                color: white;
+            }
+
+            .btn-success:hover {
+                background: #1e7e34;
+            }
+
+            .btn-warning {
+                background: #ffc107;
+                color: #212529;
+            }
+
+            .btn-warning:hover {
+                background: #e0a800;
+            }
+
+            .btn-danger {
+                background: #dc3545;
+                color: white;
+            }
+
+            .btn-danger:hover {
+                background: #c82333;
+            }
+
+            .content {
+                padding: 30px;
+            }
+
+            .grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+                gap: 25px;
+                margin-bottom: 30px;
+            }
+
+            .card {
+                background: white;
+                border-radius: 12px;
+                box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+                overflow: hidden;
+                transition: transform 0.3s ease;
+            }
+
+            .card:hover {
+                transform: translateY(-5px);
+            }
+
+            .card-header {
+                background: linear-gradient(135deg, #6c757d 0%, #495057 100%);
+                color: white;
+                padding: 20px;
+                font-weight: 600;
+                font-size: 1.2em;
+            }
+
+            .card-body {
+                padding: 20px;
+            }
+
+            .metric-item {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 12px 0;
+                border-bottom: 1px solid #f1f3f4;
+            }
+
+            .metric-item:last-child {
+                border-bottom: none;
+            }
+
+            .metric-name {
+                font-weight: 600;
+                color: #495057;
+            }
+
+            .metric-value {
+                font-weight: 700;
+                color: #007bff;
+                font-size: 1.1em;
+            }
+
+            .status-indicator {
+                display: inline-block;
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                margin-right: 8px;
+            }
+
+            .status-good {
+                background: #28a745;
+            }
+            .status-warning {
+                background: #ffc107;
+            }
+            .status-error {
+                background: #dc3545;
+            }
+
+            .log-config {
+                background: #f8f9fa;
+                border-radius: 8px;
+                padding: 15px;
+                margin: 15px 0;
+            }
+
+            .config-item {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin: 8px 0;
+            }
+
+            .toggle {
+                position: relative;
+                display: inline-block;
+                width: 50px;
+                height: 24px;
+            }
+
+            .toggle input {
+                opacity: 0;
+                width: 0;
+                height: 0;
+            }
+
+            .slider {
+                position: absolute;
+                cursor: pointer;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background-color: #ccc;
+                transition: 0.4s;
+                border-radius: 24px;
+            }
+
+            .slider:before {
+                position: absolute;
+                content: "";
+                height: 18px;
+                width: 18px;
+                left: 3px;
+                bottom: 3px;
+                background-color: white;
+                transition: 0.4s;
+                border-radius: 50%;
+            }
+
+            input:checked + .slider {
+                background-color: #007bff;
+            }
+
+            input:checked + .slider:before {
+                transform: translateX(26px);
+            }
+
+            .chart-container {
+                height: 300px;
+                margin: 20px 0;
+                background: #f8f9fa;
+                border-radius: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #6c757d;
+                font-style: italic;
+            }
+
+            .loading {
+                text-align: center;
+                padding: 40px;
+                color: #6c757d;
+            }
+
+            .error {
+                background: #f8d7da;
+                color: #721c24;
+                padding: 15px;
+                border-radius: 8px;
+                margin: 15px 0;
+            }
+
+            .success {
+                background: #d4edda;
+                color: #155724;
+                padding: 15px;
+                border-radius: 8px;
+                margin: 15px 0;
+            }
+
+            @media (max-width: 768px) {
+                .grid {
+                    grid-template-columns: 1fr;
+                }
+
+                .controls {
+                    flex-direction: column;
+                    align-items: stretch;
+                }
+
+                .control-group {
+                    justify-content: space-between;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <div class="dashboard">
+            <div class="header">
+                <h1>🔍 RAG Logging Dashboard</h1>
+                <p>Khoa Kỹ thuật Cơ sở - Học viện Hải quân</p>
+            </div>
+
+            <div class="controls">
+                <div class="control-group">
+                    <button class="btn btn-primary" onclick="refreshData()">
+                        🔄 Refresh Data
+                    </button>
+                    <button class="btn btn-success" onclick="exportReport()">
+                        📊 Export Report
+                    </button>
+                    <button class="btn btn-warning" onclick="clearMetrics()">
+                        🗑️ Clear Metrics
+                    </button>
+                </div>
+                <div class="control-group">
+                    <label>Auto Refresh:</label>
+                    <label class="toggle">
+                        <input
+                            type="checkbox"
+                            id="autoRefresh"
+                            onchange="toggleAutoRefresh()"
+                        />
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="content">
+                <div class="grid">
+                    <!-- System Status Card -->
+                    <div class="card">
+                        <div class="card-header">
+                            <span class="status-indicator status-good"></span>
+                            System Status
+                        </div>
+                        <div class="card-body" id="systemStatus">
+                            <div class="loading">
+                                Loading system information...
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Performance Metrics Card -->
+                    <div class="card">
+                        <div class="card-header">📈 Performance Metrics</div>
+                        <div class="card-body" id="performanceMetrics">
+                            <div class="loading">
+                                Loading performance data...
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Logging Configuration Card -->
+                    <div class="card">
+                        <div class="card-header">⚙️ Logging Configuration</div>
+                        <div class="card-body" id="loggingConfig">
+                            <div class="loading">Loading configuration...</div>
+                        </div>
+                    </div>
+
+                    <!-- Usage Statistics Card -->
+                    <div class="card">
+                        <div class="card-header">📊 Usage Statistics</div>
+                        <div class="card-body" id="usageStats">
+                            <div class="loading">Loading usage data...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Performance Chart -->
+                <div class="card">
+                    <div class="card-header">📉 Performance Trends</div>
+                    <div class="card-body">
+                        <div
+                            class="chart-container"
+                            style="height: 350px; background: white"
+                        >
+                            <canvas id="performanceChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
-        <div class="controls">
-            <div class="control-group">
-                <button class="btn btn-primary" onclick="refreshData()">🔄 Refresh Data</button>
-                <button class="btn btn-success" onclick="exportReport()">📊 Export Report</button>
-                <button class="btn btn-warning" onclick="clearMetrics()">🗑️ Clear Metrics</button>
-            </div>
-            <div class="control-group">
-                <label>Auto Refresh:</label>
-                <label class="toggle">
-                    <input type="checkbox" id="autoRefresh" onchange="toggleAutoRefresh()">
-                    <span class="slider"></span>
-                </label>
-            </div>
-        </div>
+        <!-- Chart.js -->
+        <script src="/static/libs/chart.min.js"></script>
+        <script>
+            let autoRefreshInterval = null;
 
-        <div class="content">
-            <div class="grid">
-                <!-- System Status Card -->
-                <div class="card">
-                    <div class="card-header">
-                        <span class="status-indicator status-good"></span>
-                        System Status
-                    </div>
-                    <div class="card-body" id="systemStatus">
-                        <div class="loading">Loading system information...</div>
-                    </div>
-                </div>
+            // Initialize dashboard
+            document.addEventListener("DOMContentLoaded", function () {
+                refreshData();
+            });
 
-                <!-- Performance Metrics Card -->
-                <div class="card">
-                    <div class="card-header">
-                        📈 Performance Metrics
-                    </div>
-                    <div class="card-body" id="performanceMetrics">
-                        <div class="loading">Loading performance data...</div>
-                    </div>
-                </div>
+            async function refreshData() {
+                await Promise.all([
+                    loadSystemStatus(),
+                    loadPerformanceMetrics(),
+                    loadLoggingConfig(),
+                    loadUsageStats(),
+                ]);
+            }
 
-                <!-- Logging Configuration Card -->
-                <div class="card">
-                    <div class="card-header">
-                        ⚙️ Logging Configuration
-                    </div>
-                    <div class="card-body" id="loggingConfig">
-                        <div class="loading">Loading configuration...</div>
-                    </div>
-                </div>
+            async function loadSystemStatus() {
+                try {
+                    const response = await fetch("/logging/system");
+                    const data = await response.json();
 
-                <!-- Usage Statistics Card -->
-                <div class="card">
-                    <div class="card-header">
-                        📊 Usage Statistics
-                    </div>
-                    <div class="card-body" id="usageStats">
-                        <div class="loading">Loading usage data...</div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Performance Chart -->
-            <div class="card">
-                <div class="card-header">
-                    📉 Performance Trends
-                </div>
-                <div class="card-body">
-                    <div class="chart-container">
-                        Chart visualization will be implemented here
-                        <br>
-                        (Requires Chart.js or similar library)
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        let autoRefreshInterval = null;
-
-        // Initialize dashboard
-        document.addEventListener('DOMContentLoaded', function() {
-            refreshData();
-        });
-
-        async function refreshData() {
-            await Promise.all([
-                loadSystemStatus(),
-                loadPerformanceMetrics(),
-                loadLoggingConfig(),
-                loadUsageStats()
-            ]);
-        }
-
-        async function loadSystemStatus() {
-            try {
-                const response = await fetch('/logging/system');
-                const data = await response.json();
-                
-                const html = `
+                    const html = `
                     <div class="metric-item">
                         <span class="metric-name">CPU Usage</span>
-                        <span class="metric-value">${data.cpu_percent?.toFixed(1) || 'N/A'}%</span>
+                        <span class="metric-value">${data.cpu_percent?.toFixed(1) || "N/A"}%</span>
                     </div>
                     <div class="metric-item">
                         <span class="metric-name">Memory Usage</span>
-                        <span class="metric-value">${data.memory_percent?.toFixed(1) || 'N/A'}%</span>
+                        <span class="metric-value">${data.memory_percent?.toFixed(1) || "N/A"}%</span>
                     </div>
                     <div class="metric-item">
                         <span class="metric-name">Available Memory</span>
-                        <span class="metric-value">${data.memory_available_gb?.toFixed(2) || 'N/A'} GB</span>
+                        <span class="metric-value">${data.memory_available_gb?.toFixed(2) || "N/A"} GB</span>
                     </div>
                     <div class="metric-item">
                         <span class="metric-name">Last Updated</span>
                         <span class="metric-value">${new Date(data.timestamp).toLocaleTimeString()}</span>
                     </div>
                 `;
-                
-                document.getElementById('systemStatus').innerHTML = html;
-            } catch (error) {
-                document.getElementById('systemStatus').innerHTML = 
-                    '<div class="error">Failed to load system status</div>';
-            }
-        }
 
-        async function loadPerformanceMetrics() {
-            try {
-                const response = await fetch('/logging/metrics?category=performance&limit=50');
-                const data = await response.json();
-                
-                let html = '';
-                
-                if (data.performance) {
-                    for (const [metric, values] of Object.entries(data.performance)) {
-                        if (values.length > 0) {
-                            const numericValues = values
-                                .map(v => v.value)
-                                .filter(v => typeof v === 'number');
-                            
-                            if (numericValues.length > 0) {
-                                const avg = numericValues.reduce((a, b) => a + b, 0) / numericValues.length;
-                                const latest = numericValues[numericValues.length - 1];
-                                
-                                html += `
+                    document.getElementById("systemStatus").innerHTML = html;
+                } catch (error) {
+                    document.getElementById("systemStatus").innerHTML =
+                        '<div class="error">Failed to load system status</div>';
+                }
+            }
+
+            async function loadPerformanceMetrics() {
+                try {
+                    const response = await fetch(
+                        "/logging/metrics?category=performance&limit=50",
+                    );
+                    const data = await response.json();
+
+                    let html = "";
+
+                    if (data.performance) {
+                        for (const [metric, values] of Object.entries(
+                            data.performance,
+                        )) {
+                            if (values.length > 0) {
+                                const numericValues = values
+                                    .map((v) => v.value)
+                                    .filter((v) => typeof v === "number");
+
+                                if (numericValues.length > 0) {
+                                    const avg =
+                                        numericValues.reduce(
+                                            (a, b) => a + b,
+                                            0,
+                                        ) / numericValues.length;
+                                    const latest =
+                                        numericValues[numericValues.length - 1];
+
+                                    html += `
                                     <div class="metric-item">
-                                        <span class="metric-name">${metric.replace(/_/g, ' ')}</span>
+                                        <span class="metric-name">${metric.replace(/_/g, " ")}</span>
                                         <span class="metric-value">${latest.toFixed(3)}s (avg: ${avg.toFixed(3)}s)</span>
                                     </div>
                                 `;
+                                }
                             }
                         }
                     }
-                }
-                
-                if (!html) {
-                    html = '<div class="metric-item"><span class="metric-name">No performance data available</span></div>';
-                }
-                
-                document.getElementById('performanceMetrics').innerHTML = html;
-            } catch (error) {
-                document.getElementById('performanceMetrics').innerHTML = 
-                    '<div class="error">Failed to load performance metrics</div>';
-            }
-        }
 
-        async function loadLoggingConfig() {
-            try {
-                const response = await fetch('/logging/config');
-                const data = await response.json();
-                
-                const config = data.config;
-                const toggles = [
-                    'model_loading', 'retrieval_performance', 'llm_generation',
-                    'timing_benchmark', 'model_evaluation', 'step_debugging', 'quality_analysis'
-                ];
-                
-                let html = '<div class="log-config">';
-                
-                toggles.forEach(toggle => {
-                    const checked = config[toggle] ? 'checked' : '';
-                    html += `
+                    if (!html) {
+                        html =
+                            '<div class="metric-item"><span class="metric-name">No performance data available</span></div>';
+                    }
+
+                    document.getElementById("performanceMetrics").innerHTML =
+                        html;
+                } catch (error) {
+                    document.getElementById("performanceMetrics").innerHTML =
+                        '<div class="error">Failed to load performance metrics</div>';
+                }
+            }
+
+            async function loadLoggingConfig() {
+                try {
+                    const response = await fetch("/logging/config");
+                    const data = await response.json();
+
+                    const config = data.config;
+                    const toggles = [
+                        "model_loading",
+                        "retrieval_performance",
+                        "llm_generation",
+                        "timing_benchmark",
+                        "model_evaluation",
+                        "step_debugging",
+                        "quality_analysis",
+                    ];
+
+                    let html = '<div class="log-config">';
+
+                    toggles.forEach((toggle) => {
+                        const checked = config[toggle] ? "checked" : "";
+                        html += `
                         <div class="config-item">
-                            <span>${toggle.replace(/_/g, ' ')}</span>
+                            <span>${toggle.replace(/_/g, " ")}</span>
                             <label class="toggle">
                                 <input type="checkbox" ${checked} onchange="updateLoggingConfig('${toggle}', this.checked)">
                                 <span class="slider"></span>
                             </label>
                         </div>
                     `;
-                });
-                
-                html += '</div>';
-                
-                document.getElementById('loggingConfig').innerHTML = html;
-            } catch (error) {
-                document.getElementById('loggingConfig').innerHTML = 
-                    '<div class="error">Failed to load logging configuration</div>';
-            }
-        }
+                    });
 
-        async function loadUsageStats() {
-            try {
-                const response = await fetch('/logging/metrics?category=usage&limit=100');
-                const data = await response.json();
-                
-                let html = '';
-                
-                if (data.usage) {
-                    for (const [metric, values] of Object.entries(data.usage)) {
-                        if (values.length > 0) {
-                            const total = values.length;
-                            const latest = values[values.length - 1];
-                            
-                            html += `
+                    html += "</div>";
+
+                    document.getElementById("loggingConfig").innerHTML = html;
+                } catch (error) {
+                    document.getElementById("loggingConfig").innerHTML =
+                        '<div class="error">Failed to load logging configuration</div>';
+                }
+            }
+
+            async function loadUsageStats() {
+                try {
+                    const response = await fetch(
+                        "/logging/metrics?category=usage&limit=100",
+                    );
+                    const data = await response.json();
+
+                    let html = "";
+
+                    if (data.usage) {
+                        for (const [metric, values] of Object.entries(
+                            data.usage,
+                        )) {
+                            if (values.length > 0) {
+                                const total = values.length;
+                                const latest = values[values.length - 1];
+
+                                html += `
                                 <div class="metric-item">
-                                    <span class="metric-name">${metric.replace(/_/g, ' ')}</span>
+                                    <span class="metric-name">${metric.replace(/_/g, " ")}</span>
                                     <span class="metric-value">Total: ${total}</span>
                                 </div>
                             `;
+                            }
                         }
                     }
-                }
-                
-                if (!html) {
-                    html = '<div class="metric-item"><span class="metric-name">No usage data available</span></div>';
-                }
-                
-                document.getElementById('usageStats').innerHTML = html;
-            } catch (error) {
-                document.getElementById('usageStats').innerHTML = 
-                    '<div class="error">Failed to load usage statistics</div>';
-            }
-        }
 
-        async function updateLoggingConfig(key, value) {
-            try {
-                const response = await fetch('/logging/config', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({[key]: value})
-                });
-                
-                if (response.ok) {
-                    showMessage('Configuration updated successfully', 'success');
-                } else {
-                    showMessage('Failed to update configuration', 'error');
-                }
-            } catch (error) {
-                showMessage('Error updating configuration', 'error');
-            }
-        }
+                    if (!html) {
+                        html =
+                            '<div class="metric-item"><span class="metric-name">No usage data available</span></div>';
+                    }
 
-        async function clearMetrics() {
-            if (confirm('Are you sure you want to clear all metrics?')) {
+                    document.getElementById("usageStats").innerHTML = html;
+                } catch (error) {
+                    document.getElementById("usageStats").innerHTML =
+                        '<div class="error">Failed to load usage statistics</div>';
+                }
+            }
+
+            async function updateLoggingConfig(key, value) {
                 try {
-                    const response = await fetch('/logging/metrics/clear', {
-                        method: 'POST'
+                    const response = await fetch("/logging/config", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({ [key]: value }),
                     });
-                    
+
                     if (response.ok) {
-                        showMessage('Metrics cleared successfully', 'success');
-                        refreshData();
+                        showMessage(
+                            "Configuration updated successfully",
+                            "success",
+                        );
                     } else {
-                        showMessage('Failed to clear metrics', 'error');
+                        showMessage("Failed to update configuration", "error");
                     }
                 } catch (error) {
-                    showMessage('Error clearing metrics', 'error');
+                    showMessage("Error updating configuration", "error");
                 }
             }
-        }
 
-        async function exportReport() {
-            try {
-                const response = await fetch('/logging/metrics');
-                const data = await response.json();
-                
-                const blob = new Blob([JSON.stringify(data, null, 2)], {
-                    type: 'application/json'
+            async function clearMetrics() {
+                if (confirm("Are you sure you want to clear all metrics?")) {
+                    try {
+                        const response = await fetch("/logging/metrics/clear", {
+                            method: "POST",
+                        });
+
+                        if (response.ok) {
+                            showMessage(
+                                "Metrics cleared successfully",
+                                "success",
+                            );
+                            refreshData();
+                        } else {
+                            showMessage("Failed to clear metrics", "error");
+                        }
+                    } catch (error) {
+                        showMessage("Error clearing metrics", "error");
+                    }
+                }
+            }
+
+            async function exportReport() {
+                try {
+                    const response = await fetch("/logging/metrics");
+                    const data = await response.json();
+
+                    const blob = new Blob([JSON.stringify(data, null, 2)], {
+                        type: "application/json",
+                    });
+
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `rag_metrics_${new Date().toISOString().split("T")[0]}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+
+                    showMessage("Report exported successfully", "success");
+                } catch (error) {
+                    showMessage("Error exporting report", "error");
+                }
+            }
+
+            function toggleAutoRefresh() {
+                const checkbox = document.getElementById("autoRefresh");
+
+                if (checkbox.checked) {
+                    autoRefreshInterval = setInterval(refreshData, 30000); // 30 seconds
+                    showMessage(
+                        "Auto refresh enabled (30s interval)",
+                        "success",
+                    );
+                } else {
+                    if (autoRefreshInterval) {
+                        clearInterval(autoRefreshInterval);
+                        autoRefreshInterval = null;
+                    }
+                    showMessage("Auto refresh disabled", "success");
+                }
+            }
+
+            function showMessage(message, type) {
+                const messageDiv = document.createElement("div");
+                messageDiv.className = type;
+                messageDiv.textContent = message;
+                messageDiv.style.position = "fixed";
+                messageDiv.style.top = "20px";
+                messageDiv.style.right = "20px";
+                messageDiv.style.zIndex = "1000";
+                messageDiv.style.padding = "15px";
+                messageDiv.style.borderRadius = "8px";
+                messageDiv.style.maxWidth = "300px";
+
+                document.body.appendChild(messageDiv);
+
+                setTimeout(() => {
+                    document.body.removeChild(messageDiv);
+                }, 3000);
+            }
+
+            // Performance Chart
+            let performanceChart = null;
+            const chartData = {
+                labels: [],
+                datasets: [
+                    {
+                        label: "Response Time (s)",
+                        data: [],
+                        borderColor: "#007bff",
+                        backgroundColor: "rgba(0, 123, 255, 0.1)",
+                        fill: true,
+                        tension: 0.4,
+                    },
+                    {
+                        label: "Memory Usage (%)",
+                        data: [],
+                        borderColor: "#28a745",
+                        backgroundColor: "rgba(40, 167, 69, 0.1)",
+                        fill: true,
+                        tension: 0.4,
+                        yAxisID: "y1",
+                    },
+                ],
+            };
+
+            function initChart() {
+                const ctx = document.getElementById("performanceChart");
+                if (!ctx) return;
+
+                if (typeof Chart === "undefined") {
+                    console.warn("Chart.js not loaded");
+                    ctx.parentElement.innerHTML =
+                        '<div style="text-align: center; padding: 40px; color: #6c757d;">Chart.js library not available</div>';
+                    return;
+                }
+
+                performanceChart = new Chart(ctx, {
+                    type: "line",
+                    data: chartData,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: {
+                            intersect: false,
+                            mode: "index",
+                        },
+                        plugins: {
+                            legend: {
+                                position: "top",
+                            },
+                            title: {
+                                display: true,
+                                text: "Performance Metrics Over Time",
+                            },
+                        },
+                        scales: {
+                            x: {
+                                display: true,
+                                title: {
+                                    display: true,
+                                    text: "Time",
+                                },
+                            },
+                            y: {
+                                display: true,
+                                position: "left",
+                                title: {
+                                    display: true,
+                                    text: "Response Time (s)",
+                                },
+                                beginAtZero: true,
+                            },
+                            y1: {
+                                display: true,
+                                position: "right",
+                                title: {
+                                    display: true,
+                                    text: "Memory Usage (%)",
+                                },
+                                beginAtZero: true,
+                                max: 100,
+                                grid: {
+                                    drawOnChartArea: false,
+                                },
+                            },
+                        },
+                    },
                 });
-                
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `rag_metrics_${new Date().toISOString().split('T')[0]}.json`;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
-                
-                showMessage('Report exported successfully', 'success');
-            } catch (error) {
-                showMessage('Error exporting report', 'error');
-            }
-        }
 
-        function toggleAutoRefresh() {
-            const checkbox = document.getElementById('autoRefresh');
-            
-            if (checkbox.checked) {
-                autoRefreshInterval = setInterval(refreshData, 30000); // 30 seconds
-                showMessage('Auto refresh enabled (30s interval)', 'success');
-            } else {
-                if (autoRefreshInterval) {
-                    clearInterval(autoRefreshInterval);
-                    autoRefreshInterval = null;
+                // Load initial chart data
+                loadChartData();
+            }
+
+            async function loadChartData() {
+                try {
+                    const response = await fetch(
+                        "/logging/metrics?category=performance&limit=20",
+                    );
+                    const data = await response.json();
+
+                    if (!performanceChart) return;
+
+                    // Clear existing data
+                    chartData.labels = [];
+                    chartData.datasets[0].data = [];
+                    chartData.datasets[1].data = [];
+
+                    // Process performance data
+                    if (data.performance) {
+                        const metrics = Object.values(data.performance).flat();
+                        metrics.sort(
+                            (a, b) =>
+                                new Date(a.timestamp) - new Date(b.timestamp),
+                        );
+
+                        const recentMetrics = metrics.slice(-20);
+                        recentMetrics.forEach((metric) => {
+                            const time = new Date(
+                                metric.timestamp,
+                            ).toLocaleTimeString();
+                            chartData.labels.push(time);
+                            chartData.datasets[0].data.push(metric.value || 0);
+                        });
+                    }
+
+                    // Also fetch system data for memory
+                    try {
+                        const sysResponse = await fetch("/logging/system");
+                        const sysData = await sysResponse.json();
+                        if (sysData.memory_percent) {
+                            // Add current memory usage to chart
+                            const memValues = chartData.datasets[0].data.map(
+                                () => sysData.memory_percent,
+                            );
+                            chartData.datasets[1].data = memValues;
+                        }
+                    } catch (e) {
+                        console.log("Could not fetch system data for chart");
+                    }
+
+                    performanceChart.update();
+                } catch (error) {
+                    console.error("Error loading chart data:", error);
                 }
-                showMessage('Auto refresh disabled', 'success');
             }
-        }
 
-        function showMessage(message, type) {
-            const messageDiv = document.createElement('div');
-            messageDiv.className = type;
-            messageDiv.textContent = message;
-            messageDiv.style.position = 'fixed';
-            messageDiv.style.top = '20px';
-            messageDiv.style.right = '20px';
-            messageDiv.style.zIndex = '1000';
-            messageDiv.style.padding = '15px';
-            messageDiv.style.borderRadius = '8px';
-            messageDiv.style.maxWidth = '300px';
-            
-            document.body.appendChild(messageDiv);
-            
-            setTimeout(() => {
-                document.body.removeChild(messageDiv);
-            }, 3000);
-        }
-    </script>
-</body>
+            // Initialize chart after DOM loads
+            document.addEventListener("DOMContentLoaded", function () {
+                setTimeout(initChart, 100);
+            });
+        </script>
+    </body>
 </html>
