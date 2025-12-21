@@ -1,171 +1,217 @@
-# Chatbot RAG tiếng Việt (CPU-only, offline, LAN)
+# HVHQ RAG Assistant - Chatbot RAG tiếng Việt
+
 ## Học viện Hải quân Việt Nam
 
-Dự án chạy **hoàn toàn offline**, ưu tiên **tiếng Việt**, **CPU-only**, dùng **llama-cpp-python** (GGUF) + **FAISS** + **Sentence-Transformers**.
+Hệ thống trợ lý AI hỏi đáp thông minh, chạy **hoàn toàn offline** trên **CPU**, ưu tiên **tiếng Việt**.
+
+**Phiên bản:** 2.2.0 | **Cập nhật:** Tháng 12/2024
 
 ---
 
-## Tính năng chính
+## Tính Năng Chính
 
 ### Core Features
-- **RAG với FAISS in-process** (không cần DB vector server)
-- **Hybrid Search**: FAISS (semantic) + BM25 (keyword)
-- **BGE Reranker v2**: Tăng độ chính xác kết quả
-- **Multi-hop Context**: Truy vấn phức tạp với nhiều bước
-- **Multi-DB**: Hỗ trợ nhiều knowledge bases
+- **RAG với FAISS in-process** - Không cần database server
+- **Hybrid Search** - FAISS (semantic) + BM25 (keyword)
+- **BGE Reranker v2** - Tăng độ chính xác kết quả
+- **Multi-hop Context** - Truy vấn phức tạp với nhiều bước
+- **Multi-KB** - Hỗ trợ nhiều knowledge bases
 
-### UI tiếng Việt
-- Giao diện web responsive (dark/light theme)
-- **Streaming mode**: Hiển thị real-time response từ LLM
-- **Force Vietnamese**: Đảm bảo LLM trả lời tiếng Việt
+### UI & UX
+- Giao diện web responsive (Dark/Light theme)
+- **Streaming mode** - Hiển thị real-time response
+- **Force Vietnamese** - Đảm bảo LLM trả lời tiếng Việt
 - Citation với nguồn tài liệu
+- **Analytics Dashboard** - Thống kê sử dụng
 
-### Advanced Features (PHASE 1 - Dec 2025)
-- **Role-Rank Filtering**: Phân biệt chính xác "Giảng viên chính" vs "Giảng viên cao cấp"
-- **Prompt Compliance**: Tự động làm sạch response (loại bỏ meta-text, giới hạn từ)
-- **Context Filtering**: Lọc nguồn không liên quan TRƯỚC khi gửi LLM
-- **66 Unit Tests**: Coverage cho role-rank, retrieval, compliance
+### API & Infrastructure (v2.0+)
+- **API Versioning** - `/api/v1/*` endpoints
+- **Standard Responses** - Consistent JSON format
+- **Health Checks** - Kubernetes ready (liveness/readiness)
+- **Prometheus Metrics** - Monitoring integration
+- **Docker Support** - Containerized deployment
 
----
-
-## Cấu trúc dự án
-
-```
-rag_vi_cpu_full/
-├── index_and_run.py          # Main FastAPI server (~4500 lines)
-├── system_prompt_vi_v6.txt   # System prompt tiếng Việt (active)
-├── static/
-│   └── index.html            # Web UI (streaming + non-streaming)
-├── utils/
-│   ├── legal_utils.py        # Role-rank patterns, legal constants
-│   ├── text_utils.py         # Query expansion, normalization
-│   └── config_manager.py     # Centralized configuration
-├── tests/
-│   ├── test_role_rank.py     # 24 tests role-rank detection
-│   ├── test_compliance.py    # 22 tests prompt compliance
-│   └── test_retrieval.py     # 20 tests retrieval/filtering
-├── data/
-│   └── <knowledge_base>/     # Tài liệu theo từng KB
-├── index/
-│   └── <kb>/                 # FAISS index + chunks + BM25
-├── models/
-│   └── README.md             # Link tải GGUF & embeddings
-└── debug/                    # Debug logs và sessions
-```
+### Security
+- **XSS Protection** - DOMPurify sanitization
+- **Input Validation** - Pydantic validators
+- **Offline Libraries** - Không phụ thuộc CDN
 
 ---
 
-## Cài đặt
+## Quick Start
 
-### 1. Yêu cầu hệ thống
-- Python 3.11+
-- RAM: 8GB+ (khuyến nghị 16GB)
-- CPU: Modern x86_64 (AVX2 support recommended)
+### 1. Yêu Cầu
+- Python 3.10-3.11
+- RAM: 16GB+ (khuyến nghị 32GB)
+- CPU: 4+ cores
 
-### 2. Cài đặt dependencies
+### 2. Cài Đặt
 
 ```bash
-# Clone/unzip project
+# Clone project
+git clone <repository-url>
 cd rag_vi_cpu_full
 
 # Tạo virtual environment
 python -m venv .venv
 source .venv/bin/activate  # Linux/macOS
-# hoặc: .venv\Scripts\activate  # Windows
+# .venv\Scripts\activate   # Windows
 
-# Cài đặt packages
+# Cài đặt dependencies
 pip install -r requirements.txt
-
-# Cài llama-cpp-python (CPU)
-pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
 ```
 
-### 3. Tải models
-
-Xem `models/README.md` để tải:
-- **LLM**: Gemma-2-9B-It-GGUF hoặc tương đương
-- **Embedding**: bkai-foundation-models/vietnamese-bi-encoder
-- **Reranker**: BAAI/bge-reranker-v2-m3
-
-### 4. Build index
+### 3. Cấu Hình
 
 ```bash
-# Build index cho knowledge base mặc định
+cp .env.example .env
+# Chỉnh sửa .env theo hướng dẫn
+```
+
+### 4. Tải Models
+
+Xem [docs/INSTALLATION.md](docs/INSTALLATION.md#4-cài-đặt-models) để tải:
+- **LLM**: Gemma 2B/Vistral 7B (GGUF format)
+- **Embedding**: bge-m3/vietnamese-bi-encoder
+- **Reranker**: bge-reranker-v2-m3
+
+### 5. Build Index & Run
+
+```bash
+# Build index
 python index_and_run.py --build-index --kb default
 
-# Build cho KB chucdanh (nếu có)
-python index_and_run.py --build-index --kb chucdanh
+# Chạy server
+python index_and_run.py
+
+# Mở trình duyệt
+# http://localhost:8686
 ```
 
-### 5. Chạy server
+---
 
-```bash
-python index_and_run.py
-# Mở: http://127.0.0.1:8008/static/index.html
+## Tài Liệu
+
+| Document | Mô tả |
+|----------|-------|
+| [USER_GUIDE.md](docs/USER_GUIDE.md) | Hướng dẫn sử dụng chi tiết cho người dùng cuối |
+| [INSTALLATION.md](docs/INSTALLATION.md) | Hướng dẫn cài đặt và triển khai |
+| [API_REFERENCE.md](docs/API_REFERENCE.md) | Tài liệu API đầy đủ |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Kiến trúc hệ thống |
+| [MODULES.md](docs/MODULES.md) | Chi tiết các module |
+| [DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) | Hướng dẫn phát triển |
+| [CHANGELOG.md](docs/CHANGELOG.md) | Lịch sử thay đổi |
+
+---
+
+## Cấu Trúc Dự Án
+
+```
+rag_vi_cpu_full/
+├── index_and_run.py          # Entry point chính
+├── .env                      # Environment configuration
+├── app_config.json           # Runtime configuration
+├── Dockerfile                # Docker build
+├── docker-compose.yml        # Docker compose
+│
+├── core/                     # Core engine
+│   ├── config_values.py      # RAGConfig singleton
+│   ├── rag_context.py        # Dependency Injection
+│   ├── search.py             # Hybrid search, multi-hop
+│   ├── text_processing.py    # Text utilities
+│   ├── responses.py          # Standard API responses
+│   ├── health.py             # Health checks & metrics
+│   └── async_utils.py        # Async utilities
+│
+├── routes/                   # API routes
+│   ├── ask.py                # /ask endpoints
+│   ├── api_v1.py             # /api/v1/* versioned API
+│   ├── analytics.py          # /api/analytics/*
+│   ├── knowledge_base.py     # /kbs endpoints
+│   └── models.py             # /models endpoints
+│
+├── static/                   # Frontend
+│   ├── index.html            # Main UI
+│   ├── analytics.html        # Analytics dashboard
+│   └── libs/                 # Offline libraries
+│       ├── chart.min.js
+│       ├── marked.min.js
+│       └── purify.min.js
+│
+├── tests/                    # 156 unit tests
+├── docs/                     # Documentation
+├── data/                     # Knowledge base documents
+├── index/                    # FAISS & BM25 indices
+└── models/                   # LLM, Embedding, Reranker
 ```
 
 ---
 
 ## API Endpoints
 
-### POST /ask
-Non-streaming RAG query
+### Core Endpoints
 
-```json
-{
-  "question": "Giảng viên chính cần điều kiện gì?",
-  "kb": "chucdanh",
-  "top_k": 5,
-  "force_vietnamese": true,
-  "use_hybrid": true,
-  "use_reranker": true
-}
-```
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| POST | `/ask` | RAG query (sync) |
+| POST | `/ask/stream` | RAG query (streaming) |
+| GET | `/kbs` | List knowledge bases |
+| POST | `/build-index` | Build/rebuild index |
 
-### POST /ask/stream
-Streaming RAG query (Server-Sent Events)
+### API v1 (Versioned)
 
-```json
-{
-  "question": "Điều kiện nâng ngạch giảng viên cao cấp?",
-  "kb": "chucdanh",
-  "top_k": 5,
-  "multi_hop": true
-}
-```
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/api/v1/health` | Full health check |
+| GET | `/api/v1/health/live` | Liveness probe |
+| GET | `/api/v1/health/ready` | Readiness probe |
+| GET | `/api/v1/metrics` | Prometheus metrics |
+| GET | `/api/v1/dashboard/summary` | Dashboard data |
+| GET | `/api/v1/knowledge-bases` | List KBs (paginated) |
 
-### GET /kbs
-Liệt kê knowledge bases có sẵn
+### Analytics
 
-### GET /models
-Liệt kê models đang load
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/api/analytics/overview` | Thống kê tổng quan |
+| GET | `/api/analytics/timeseries` | Queries theo thời gian |
+| GET | `/api/analytics/popular-words` | Từ khóa phổ biến |
 
-### POST /switch
-Chuyển đổi LLM/Embedding model
+Xem [API_REFERENCE.md](docs/API_REFERENCE.md) để biết chi tiết.
 
 ---
 
 ## Testing
 
-Chạy tests với pytest:
-
 ```bash
-# Cài pytest (nếu chưa có)
-pip install pytest
-
 # Chạy tất cả tests
-python -m pytest tests/ -v
+pytest tests/ -v
 
-# Chạy từng test suite
-python -m pytest tests/test_role_rank.py -v      # Role-rank detection
-python -m pytest tests/test_compliance.py -v    # Prompt compliance
-python -m pytest tests/test_retrieval.py -v     # Retrieval/filtering
+# Kết quả: 156 tests passed
 ```
 
 **Test Coverage:**
-- `test_role_rank.py`: 24 tests - Phân biệt cao_cap vs chính
-- `test_compliance.py`: 22 tests - Làm sạch response, giữ newlines
-- `test_retrieval.py`: 20 tests - Filtering, score adjustment
+- `test_ask_validation.py` - Input validation
+- `test_config_values.py` - Configuration
+- `test_rag_context.py` - Dependency injection
+- `test_search.py` - Search algorithms
+- `test_compliance.py` - Response cleaning
+- `test_retrieval.py` - Retrieval & filtering
+
+---
+
+## Docker Deployment
+
+```bash
+# Build & run
+docker-compose up -d
+
+# Với monitoring
+docker-compose --profile monitoring up -d
+
+# Xem logs
+docker-compose logs -f rag-app
+```
 
 ---
 
@@ -174,87 +220,70 @@ python -m pytest tests/test_retrieval.py -v     # Retrieval/filtering
 ### Environment Variables (.env)
 
 ```env
-LLM_MODEL_PATH=models/gemma-2-9b-it-Q4_K_M.gguf
-EMB_MODEL_PATH=bkai-foundation-models/vietnamese-bi-encoder
-RERANKER_MODEL_PATH=BAAI/bge-reranker-v2-m3
-DEFAULT_KB=chucdanh
-PORT=8008
-```
+# Directories
+DATA_DIR=./data
+INDEX_DIR=./index
+LLM_MODELS_DIR=./models/llm
+EMBEDDING_MODELS_DIR=./models/embedding
 
-### app_config.json
+# LLM
+CTX_LEN=16384
+MAX_TOKENS=2048
+TEMPERATURE=0.3
 
-```json
-{
-  "llm": {
-    "n_ctx": 4096,
-    "n_gpu_layers": 0,
-    "temperature": 0.1
-  },
-  "retrieval": {
-    "top_k": 5,
-    "hybrid_weight_faiss": 0.7,
-    "hybrid_weight_bm25": 0.3
-  }
-}
+# Server
+HOST=0.0.0.0
+PORT=8686
 ```
 
 ---
 
 ## Troubleshooting
 
-### 1. LLM trả lời sai role (cao_cap vs chính)
-- Kiểm tra filter log trong console
-- Đảm bảo `article_title` trong metadata có đầy đủ tên điều
-- Chạy `test_role_rank.py` để verify logic
-
-### 2. Bullet points hiện trên 1 dòng
-- Đã fix trong `clean_response_text()` với regex `[^\S\n]+`
-- Restart server sau khi cập nhật code
-
-### 3. Streaming không hoạt động
+### Streaming không hoạt động
 - Kiểm tra checkbox "Streaming" trong UI
 - Fallback tự động về non-streaming nếu lỗi
-- Check `/ask/stream` endpoint
 
-### 4. Out of memory
-- Giảm `n_ctx` trong config
-- Sử dụng model GGUF nhỏ hơn (Q4_K_M thay vì Q8)
+### Out of memory
+- Giảm `CTX_LEN` trong .env
+- Sử dụng model GGUF nhỏ hơn (Q4_K_M)
+
+### Không tìm thấy thông tin
+- Kiểm tra KB đã được chọn đúng
+- Rebuild index sau khi thêm tài liệu
+
+Xem thêm: [USER_GUIDE.md#10-xử-lý-sự-cố](docs/USER_GUIDE.md#10-xử-lý-sự-cố)
 
 ---
 
-## Development
+## Version History
 
-### Code Structure
-- `index_and_run.py`: Main server, RAG pipeline
-- `utils/legal_utils.py`: Role-rank patterns, constants
-- `utils/text_utils.py`: Text processing utilities
-- `utils/config_manager.py`: Configuration management
+### v2.2.0 (Dec 2024)
+- Offline libraries (Chart.js, Marked.js, DOMPurify)
+- Analytics backend & dashboard
+- XSS protection
+- NotificationManager, debounce, CacheManager
 
-### Adding New Tests
-```python
-# tests/test_new_feature.py
-import pytest
-from utils.legal_utils import some_function
+### v2.1.0 (Dec 2024)
+- API versioning (/api/v1/*)
+- Standard responses & pagination
+- Health checks & Prometheus metrics
+- Docker support
 
-def test_new_feature():
-    result = some_function("input")
-    assert result == "expected"
-```
+### v2.0.0 (Dec 2024)
+- Core refactoring (RAGConfig, RAGContext)
+- Input validation (Pydantic)
+- 156 unit tests
+
+Xem [CHANGELOG.md](docs/CHANGELOG.md) để biết chi tiết.
 
 ---
 
 ## License
 
-Internal use - Học viện Hải quân Việt Nam
+Internal use - Khoa Kỹ thuật Cơ sở - Học viện Hải quân Việt Nam
 
-## Version History
+## Support
 
-- **v6 (Dec 2025)**: PHASE 1 improvements
-  - Role-rank filtering
-  - Prompt compliance
-  - Streaming UI
-  - 66 unit tests
-  
-- **v5**: Hybrid search, Reranker, Multi-hop
-- **v4**: Multi-DB support
-- **v3**: Basic RAG + Vietnamese UI
+- Email: [admin@hvhq.edu.vn]
+- Docs: [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
