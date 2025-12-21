@@ -332,7 +332,33 @@ GET  /api/v1/info             # API info and capabilities
 }
 ```
 
-#### 3.4 Các routes khác
+#### 3.4 `analytics.py` - Analytics Endpoints (Mới)
+
+Cung cấp dữ liệu thống kê cho frontend dashboard:
+
+```python
+GET  /api/analytics/overview       # Tổng quan thống kê
+GET  /api/analytics/timeseries     # Query theo thời gian
+GET  /api/analytics/response-time  # Phân bổ thời gian phản hồi
+GET  /api/analytics/kb-stats       # Thống kê theo KB
+GET  /api/analytics/popular-words  # Từ khóa phổ biến
+GET  /api/analytics/recent         # Queries gần đây
+```
+
+**Ví dụ response `/api/analytics/overview`:**
+```json
+{
+    "ok": true,
+    "stats": {
+        "total_queries": 150,
+        "avg_response_time": 2.5,
+        "queries_today": 25,
+        "avg_sources": 4.2
+    }
+}
+```
+
+#### 3.5 Các routes khác
 
 | Route | Endpoints | Chức năng |
 |-------|-----------|-----------|
@@ -340,6 +366,7 @@ GET  /api/v1/info             # API info and capabilities
 | `models.py` | `/models/list`, `/models/load` | Quản lý models |
 | `system.py` | `/config`, `/system/status` | System info |
 | `debug.py` | `/debug/sessions`, `/debug/trace` | Debug tools |
+| `analytics.py` | `/api/analytics/*` | Analytics data (NEW) |
 
 ---
 
@@ -536,6 +563,11 @@ rag_vi_cpu_full/
 │
 ├── static/               # Frontend assets
 │   ├── index.html        # Main UI
+│   ├── analytics.html    # Analytics dashboard
+│   ├── libs/             # Offline libraries (NEW)
+│   │   ├── chart.min.js  # Chart.js
+│   │   ├── marked.min.js # Markdown parser
+│   │   └── purify.min.js # DOMPurify XSS protection
 │   └── assets/           # CSS, JS, images
 │
 ├── tests/                # Test suite
@@ -579,7 +611,19 @@ rag_vi_cpu_full/
 | GET | `/api/v1/knowledge-bases` | List KBs (paginated) |
 | GET | `/api/v1/knowledge-bases/{name}` | KB details |
 | GET | `/api/v1/knowledge-bases/{name}/documents` | Documents (paginated) |
+| GET | `/api/v1/dashboard/summary` | Dashboard summary (NEW) |
 | GET | `/api/v1/info` | API info |
+
+### Analytics Endpoints (Mới)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/api/analytics/overview` | Thống kê tổng quan |
+| GET | `/api/analytics/timeseries` | Query theo thời gian |
+| GET | `/api/analytics/response-time` | Phân bổ response time |
+| GET | `/api/analytics/kb-stats` | Thống kê theo KB |
+| GET | `/api/analytics/popular-words` | Từ khóa phổ biến |
+| GET | `/api/analytics/recent` | Queries gần đây |
 
 ---
 

@@ -20,6 +20,7 @@ Tài liệu mô tả chi tiết từng module trong hệ thống RAG tiếng Vi�
    - [state.py](#21-statepy---appstate)
    - [ask.py](#22-askpy---rag-endpoints)
    - [api_v1.py](#23-api_v1py---versioned-api-mới)
+   - [analytics.py](#24-analyticspy---analytics-endpoints-mới)
 3. [Các Module Hỗ Trợ](#3-các-module-hỗ-trợ)
 
 ---
@@ -834,6 +835,7 @@ class AskReq(BaseModel):
 | GET | `/api/v1/knowledge-bases` | List KBs (paginated) |
 | GET | `/api/v1/knowledge-bases/{name}` | KB details |
 | GET | `/api/v1/knowledge-bases/{name}/documents` | Documents (paginated) |
+| GET | `/api/v1/dashboard/summary` | Dashboard summary (NEW) |
 | GET | `/api/v1/info` | API info |
 
 #### Cách sử dụng
@@ -878,6 +880,77 @@ Response: (text/plain)
 rag_uptime_seconds 3600.00
 # TYPE rag_requests_total counter
 rag_requests_total{status="success"} 150
+```
+
+---
+
+### 2.4 `analytics.py` - Analytics Endpoints (Mới)
+
+**Mục đích:** Cung cấp API analytics cho frontend dashboard.
+
+#### Endpoints
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/api/analytics/overview` | Thống kê tổng quan |
+| GET | `/api/analytics/timeseries` | Query theo thời gian |
+| GET | `/api/analytics/response-time` | Phân bổ response time |
+| GET | `/api/analytics/kb-stats` | Thống kê theo KB |
+| GET | `/api/analytics/popular-words` | Từ khóa phổ biến |
+| GET | `/api/analytics/recent` | Queries gần đây |
+
+#### Cách sử dụng
+
+```python
+# Overview stats
+GET /api/analytics/overview
+Response:
+{
+    "ok": true,
+    "stats": {
+        "total_queries": 150,
+        "avg_response_time": 2.5,
+        "queries_today": 25,
+        "avg_sources": 4.2
+    }
+}
+
+# Time series
+GET /api/analytics/timeseries?period=day&limit=14
+Response:
+{
+    "ok": true,
+    "data": [
+        {"period": "2024-01-01", "count": 25},
+        {"period": "2024-01-02", "count": 30}
+    ]
+}
+
+# Popular words
+GET /api/analytics/popular-words?limit=10
+Response:
+{
+    "ok": true,
+    "words": [
+        {"word": "quy định", "count": 45},
+        {"word": "giảng viên", "count": 38}
+    ]
+}
+```
+
+#### Functions
+
+```python
+from routes.analytics import record_query
+
+# Ghi nhận query để tracking
+record_query(
+    question="Câu hỏi",
+    kb="default",
+    response_time=1.5,
+    num_sources=3,
+    answer_length=500
+)
 ```
 
 ---

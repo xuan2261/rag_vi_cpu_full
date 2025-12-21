@@ -720,6 +720,53 @@ def setup_method(self):
     RAGContext.reset()
 ```
 
+### 7.6 Frontend XSS Protection (Mới)
+
+```javascript
+// Đúng: Sử dụng DOMPurify cho user content
+function displayContent(userContent) {
+    const sanitized = DOMPurify.sanitize(userContent, {
+        ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'ul', 'li'],
+        ALLOWED_ATTR: ['class']
+    });
+    element.innerHTML = sanitized;
+}
+
+// Sai: innerHTML trực tiếp với user content
+function displayContent(userContent) {
+    element.innerHTML = userContent;  // XSS vulnerability!
+}
+```
+
+### 7.7 Debouncing User Input (Mới)
+
+```javascript
+// Đúng: Debounce search input
+const debouncedSearch = debounce((query) => {
+    performSearch(query);
+}, 300);
+
+searchInput.addEventListener('input', (e) => {
+    debouncedSearch(e.target.value);
+});
+
+// Sai: Search on every keystroke
+searchInput.addEventListener('input', (e) => {
+    performSearch(e.target.value);  // Too many requests!
+});
+```
+
+### 7.8 LocalStorage Caching (Mới)
+
+```javascript
+// Sử dụng CacheManager cho API responses
+const data = await CacheManager.fetch('/api/data', {}, 5 * 60 * 1000);
+
+// Sử dụng SettingsManager cho user preferences
+SettingsManager.set('theme', 'dark');
+const theme = SettingsManager.get('theme');
+```
+
 ---
 
 ## 8. Troubleshooting

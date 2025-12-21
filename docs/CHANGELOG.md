@@ -12,6 +12,77 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ---
 
+## [2.2.0] - 2024-12-21
+
+### Frontend Improvements & Analytics Release
+
+Phiên bản này cải thiện frontend với offline libraries, XSS protection, analytics dashboard và các utilities.
+
+### Added (Thêm mới)
+
+#### Offline Libraries (`static/libs/`)
+
+- **`chart.min.js`** - Chart.js v4.x cho biểu đồ analytics
+- **`marked.min.js`** - Marked.js cho markdown parsing
+- **`purify.min.js`** - DOMPurify cho XSS sanitization
+
+#### Analytics Backend (`routes/analytics.py`)
+
+- `GET /api/analytics/overview` - Thống kê tổng quan (queries, response time, etc.)
+- `GET /api/analytics/timeseries` - Query counts theo thời gian
+- `GET /api/analytics/response-time` - Phân bổ response time
+- `GET /api/analytics/kb-stats` - Thống kê theo knowledge base
+- `GET /api/analytics/popular-words` - Từ khóa phổ biến trong queries
+- `GET /api/analytics/recent` - Các queries gần đây
+- `record_query()` function để tracking
+
+#### Dashboard Summary (`routes/api_v1.py`)
+
+- `GET /api/v1/dashboard/summary` - Aggregated dashboard data
+  - System health status
+  - Models status (LLM, Embedding)
+  - Knowledge base statistics
+  - Activity metrics (queries today, avg response time)
+
+#### Frontend Utilities (`static/index.html`)
+
+- **NotificationManager** - Enhanced notification system
+  - Stack-based notifications (max 5)
+  - Icons và colors cho success/error/warning/info
+  - Dismiss button và auto-dismiss
+  - Backward compatible `showNotification()` function
+
+- **`debounce()`** - Utility function cho debouncing user input
+
+- **CacheManager** - LocalStorage caching với TTL
+  - `set(key, value, ttl)` - Cache với expiry
+  - `get(key)` - Get với auto-expire check
+  - `fetch(url, options, ttl)` - Cached fetch wrapper
+
+- **SettingsManager** - User settings persistence
+  - Auto-save on change
+  - Auto-load on page load
+  - Debounced saves
+
+### Changed (Thay đổi)
+
+- **`static/index.html`**
+  - Chuyển từ CDN sang local libraries (offline support)
+  - Thêm DOMPurify sanitization cho markdown output
+  - Enhanced notification system thay thế simple alerts
+
+- **`static/analytics.html`**
+  - Chuyển từ CDN sang local Chart.js
+  - Thêm DOMPurify XSS protection cho tất cả innerHTML
+  - `sanitize()` helper function cho user content
+
+### Security (Bảo mật)
+
+- **XSS Protection** - Tất cả innerHTML assignments được sanitize với DOMPurify
+- **Content Security** - Chỉ cho phép safe HTML tags trong markdown rendering
+
+---
+
 ## [2.1.0] - 2024-12-21
 
 ### API Improvements & Infrastructure Release
