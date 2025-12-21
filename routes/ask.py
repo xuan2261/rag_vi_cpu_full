@@ -9,20 +9,34 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from model_performance_tracker import ModelInfo
 
 from .state import get_app_state
 
 
-# Request model
+# Request model with validation
 class AskReq(BaseModel):
-    question: str
-    kb: str = "default"
-    top_k: int = 5
+    """Request model for RAG query with input validation"""
+
+    question: str = Field(
+        ...,
+        min_length=1,
+        max_length=10000,
+        description="The question to ask (1-10000 characters)",
+    )
+    kb: str = Field(
+        default="default",
+        min_length=1,
+        max_length=100,
+        description="Knowledge base name",
+    )
+    top_k: int = Field(
+        default=5, ge=1, le=50, description="Number of top results to retrieve (1-50)"
+    )
     use_hybrid: bool = True
     use_reranker: bool = True
     multi_hop: bool = False
@@ -32,6 +46,27 @@ class AskReq(BaseModel):
     include_debug: bool = False
 
     model_config = {"protected_namespaces": ()}
+
+    @field_validator("question")
+    @classmethod
+    def validate_question(cls, v: str) -> str:
+        """Validate and sanitize question"""
+        v = v.strip()
+        if not v:
+            raise ValueError("Question cannot be empty or whitespace only")
+        return v
+
+    @field_validator("kb")
+    @classmethod
+    def validate_kb(cls, v: str) -> str:
+        """Validate knowledge base name"""
+        v = v.strip().lower()
+        if not v:
+            return "default"
+        # Ensure no path traversal
+        if ".." in v or "/" in v or "\\" in v:
+            raise ValueError("Invalid knowledge base name")
+        return v
 
 
 router = APIRouter(tags=["ask"])
