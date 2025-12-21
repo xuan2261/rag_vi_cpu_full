@@ -1076,7 +1076,7 @@ from routes import (
     init_model_dirs,
     init_system_dependencies,
 )
-from routes.state import init_app_state
+from routes.state import get_app_state, init_app_state
 
 rag_logger.info("STARTUP", "Initializing app state for routers...")
 init_app_state(
