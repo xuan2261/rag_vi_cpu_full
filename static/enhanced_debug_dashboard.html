@@ -2118,9 +2118,17 @@
                         html += renderStepTimingsSection(data.step_timings);
                     }
 
-                    // Render summary if available
+                    // Render summary if available - pass calculated values
                     if (data.summary && Object.keys(data.summary).length > 0) {
-                        html += renderSummarySection(data.summary);
+                        // Override summary with calculated values
+                        const enhancedSummary = {
+                            ...data.summary,
+                            total_execution_time:
+                                sessionData.total_execution_time,
+                            average_execution_time:
+                                sessionData.average_execution_time,
+                        };
+                        html += renderSummarySection(enhancedSummary);
                     }
 
                     html += "</div>";
