@@ -13,9 +13,13 @@ Tài liệu mô tả chi tiết từng module trong hệ thống RAG tiếng Vi�
    - [text_processing.py](#14-text_processingpy---text-utilities)
    - [chunking.py](#15-chunkingpy---document-chunking)
    - [query.py](#16-querypy---query-processing)
+   - [responses.py](#17-responsespy---api-responses-mới)
+   - [health.py](#18-healthpy---health--metrics-mới)
+   - [async_utils.py](#19-async_utilspy---async-utilities-mới)
 2. [Routes Modules](#2-routes-modules)
    - [state.py](#21-statepy---appstate)
    - [ask.py](#22-askpy---rag-endpoints)
+   - [api_v1.py](#23-api_v1py---versioned-api-mới)
 3. [Các Module Hỗ Trợ](#3-các-module-hỗ-trợ)
 
 ---
@@ -421,6 +425,252 @@ sub_queries = decompose_query(
 
 ---
 
+### 1.7 `responses.py` - API Responses (Mới)
+
+**Mục đích:** Chuẩn hóa response format và error handling cho toàn bộ API.
+
+#### Classes và Functions
+
+```python
+from core.responses import (
+    # Response models
+    APIResponse,        # Generic response wrapper
+    ErrorDetail,        # Error information
+    PaginatedResponse,  # Paginated response
+    PaginationMeta,     # Pagination metadata
+    
+    # Error handling
+    APIError,           # Custom exception
+    ErrorCode,          # Standard error codes
+    
+    # Helper functions
+    success_response,   # Create success response
+    error_response,     # Create error response
+    paginate,           # Create paginated response
+    validation_error,   # Create validation error
+    not_found_error,    # Create 404 error
+    internal_error,     # Create 500 error
+    service_unavailable,# Create 503 error
+)
+```
+
+#### Cách sử dụng
+
+```python
+from core.responses import success_response, paginate, APIError, ErrorCode
+
+# Success response
+@router.get("/items")
+def get_items():
+    items = fetch_items()
+    return success_response(items)
+
+# Paginated response
+@router.get("/items")
+def list_items(page: int = 1, page_size: int = 20):
+    items = fetch_all_items()
+    return paginate(items, page=page, page_size=page_size)
+
+# Error handling
+@router.get("/items/{id}")
+def get_item(id: str):
+    item = find_item(id)
+    if not item:
+        raise APIError(
+            status_code=404,
+            code=ErrorCode.NOT_FOUND,
+            message=f"Item '{id}' not found"
+        )
+    return success_response(item)
+```
+
+#### Response Format
+
+```json
+// Success
+{
+    "success": true,
+    "data": {...},
+    "error": null,
+    "timestamp": "2024-01-01T00:00:00",
+    "request_id": "optional"
+}
+
+// Error
+{
+    "success": false,
+    "data": null,
+    "error": {
+        "code": "NOT_FOUND",
+        "message": "Resource not found",
+        "field": null,
+        "details": null
+    },
+    "timestamp": "2024-01-01T00:00:00"
+}
+
+// Paginated
+{
+    "success": true,
+    "data": [...],
+    "pagination": {
+        "page": 1,
+        "page_size": 20,
+        "total_items": 100,
+        "total_pages": 5,
+        "has_next": true,
+        "has_prev": false
+    },
+    "timestamp": "2024-01-01T00:00:00"
+}
+```
+
+---
+
+### 1.8 `health.py` - Health & Metrics (Mới)
+
+**Mục đích:** Health monitoring và Prometheus metrics.
+
+#### Classes
+
+```python
+from core.health import (
+    HealthChecker,       # Component health checker
+    PrometheusMetrics,   # Metrics collector
+    ComponentHealth,     # Health status model
+    HealthCheckResponse, # Full health response
+)
+```
+
+#### Health Checker
+
+```python
+from core.health import HealthChecker
+
+checker = HealthChecker(version="2.0")
+
+# Define component checks
+def check_llm():
+    if llm_loaded:
+        return {"status": "healthy"}
+    return {"status": "unhealthy", "message": "LLM not loaded"}
+
+def check_db():
+    try:
+        db.ping()
+        return {"status": "healthy", "details": {"latency_ms": 5}}
+    except Exception as e:
+        return {"status": "unhealthy", "message": str(e)}
+
+# Run full health check
+result = checker.full_health_check({
+    "llm": check_llm,
+    "database": check_db,
+})
+
+print(result.status)      # "healthy", "degraded", or "unhealthy"
+print(result.components)  # Dict of component health
+print(result.system)      # System info (CPU, memory, disk)
+```
+
+#### Prometheus Metrics
+
+```python
+from core.health import get_metrics, PrometheusMetrics
+
+metrics = get_metrics()
+
+# Counters
+metrics.inc_counter("rag_requests_total")
+metrics.inc_counter("rag_requests_total", labels={"status": "success"})
+
+# Gauges
+metrics.set_gauge("rag_active_sessions", 5)
+
+# Histograms
+metrics.observe_histogram("rag_latency_seconds", 0.5)
+
+# Export as Prometheus text format
+text = metrics.get_metrics_text()
+
+# Export as dict
+data = metrics.get_metrics_dict()
+```
+
+#### Decorators
+
+```python
+from core.health import track_request_time
+
+@track_request_time("rag_query")
+def process_query(query: str):
+    # Automatically tracks duration and success/error
+    return do_processing(query)
+```
+
+---
+
+### 1.9 `async_utils.py` - Async Utilities (Mới)
+
+**Mục đích:** Utilities cho async/await patterns, đặc biệt cho CPU-bound operations.
+
+#### Functions
+
+```python
+from core.async_utils import (
+    run_in_thread,       # Run sync function in thread pool
+    async_wrap,          # Decorator to wrap sync functions
+    gather_with_limit,   # Concurrent execution with limit
+    timeout_wrapper,     # Add timeout to coroutine
+    cleanup_thread_pool, # Cleanup on shutdown
+)
+
+from core.async_utils import (
+    AsyncBatchProcessor, # Batch processing
+    AsyncRetry,          # Retry decorator
+)
+```
+
+#### Cách sử dụng
+
+```python
+# Run CPU-bound operation without blocking event loop
+result = await run_in_thread(expensive_computation, arg1, arg2)
+
+# Wrap sync function for async use
+@async_wrap
+def slow_sync_function():
+    time.sleep(1)
+    return "done"
+
+result = await slow_sync_function()
+
+# Concurrent execution with limit
+results = await gather_with_limit(
+    [fetch_data(url) for url in urls],
+    limit=10
+)
+
+# Add timeout
+result = await timeout_wrapper(
+    slow_operation(),
+    timeout_seconds=5.0,
+    default="timeout"
+)
+
+# Retry decorator
+@AsyncRetry(max_attempts=3, delay=1.0, backoff=2.0)
+async def flaky_operation():
+    response = await external_api()
+    return response
+
+# Batch processing
+processor = AsyncBatchProcessor(batch_size=10, max_concurrent=3)
+results = await processor.process(items, async_process_batch)
+```
+
+---
+
 ## 2. Routes Modules
 
 ### 2.1 `state.py` - AppState
@@ -541,14 +791,93 @@ data: {"type": "done"}
 
 ```python
 class AskReq(BaseModel):
-    question: str
-    kb: str
+    question: str = Field(..., min_length=1, max_length=10000)
+    kb: str = Field(default="default", min_length=1, max_length=100)
     session_id: Optional[str] = None
-    top_k: int = 5
+    top_k: int = Field(default=5, ge=1, le=50)
     use_multi_hop: bool = False
     stream: bool = False
     
     model_config = {"protected_namespaces": ()}
+    
+    @field_validator("question")
+    def validate_question(cls, v):
+        v = v.strip()
+        if not v:
+            raise ValueError("Question cannot be empty")
+        return v
+    
+    @field_validator("kb")
+    def validate_kb(cls, v):
+        v = v.strip().lower()
+        if ".." in v or "/" in v or "\\" in v:
+            raise ValueError("Invalid KB name")
+        return v or "default"
+```
+
+---
+
+### 2.3 `api_v1.py` - Versioned API (Mới)
+
+**Mục đích:** API versioned với prefix `/api/v1/` cho future compatibility.
+
+#### Endpoints
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/api/v1/health` | Full health check |
+| GET | `/api/v1/health/live` | Kubernetes liveness probe |
+| GET | `/api/v1/health/ready` | Kubernetes readiness probe |
+| GET | `/api/v1/status` | System status |
+| GET | `/api/v1/metrics` | Prometheus metrics (text) |
+| GET | `/api/v1/metrics/json` | Metrics JSON format |
+| GET | `/api/v1/knowledge-bases` | List KBs (paginated) |
+| GET | `/api/v1/knowledge-bases/{name}` | KB details |
+| GET | `/api/v1/knowledge-bases/{name}/documents` | Documents (paginated) |
+| GET | `/api/v1/info` | API info |
+
+#### Cách sử dụng
+
+```python
+# Health check
+GET /api/v1/health
+Response:
+{
+    "success": true,
+    "data": {
+        "status": "healthy",
+        "components": {
+            "llm": {"status": "healthy", "latency_ms": 1.2},
+            "embedding": {"status": "healthy"},
+            "kb_manager": {"status": "healthy"}
+        },
+        "system": {"cpu": {...}, "memory": {...}}
+    }
+}
+
+# Paginated list
+GET /api/v1/knowledge-bases?page=1&page_size=10
+Response:
+{
+    "success": true,
+    "data": [...],
+    "pagination": {
+        "page": 1,
+        "page_size": 10,
+        "total_items": 25,
+        "total_pages": 3,
+        "has_next": true,
+        "has_prev": false
+    }
+}
+
+# Prometheus metrics
+GET /api/v1/metrics
+Response: (text/plain)
+# TYPE rag_uptime_seconds gauge
+rag_uptime_seconds 3600.00
+# TYPE rag_requests_total counter
+rag_requests_total{status="success"} 150
 ```
 
 ---

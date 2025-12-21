@@ -7,8 +7,129 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 ## [Unreleased]
 
 ### Đang phát triển
-- Migration `hybrid_search` và `rerank_passages` sang `RAGContext`
-- Migration model loaders sang `RAGContext`
+- Cải thiện exception handling cho các routes còn lại
+- Thêm rate limiting
+
+---
+
+## [2.1.0] - 2024-12-21
+
+### API Improvements & Infrastructure Release
+
+Phiên bản này thêm API versioning, standard responses, health checks, metrics và Docker support.
+
+### Added (Thêm mới)
+
+#### Core Modules
+
+- **`core/responses.py`** - Standard API Response Format
+  - `APIResponse`, `ErrorDetail`, `PaginatedResponse` models
+  - `APIError` custom exception class
+  - `ErrorCode` standard error codes
+  - Helper functions: `success_response()`, `error_response()`, `paginate()`
+  - `validation_error()`, `not_found_error()`, `internal_error()`, `service_unavailable()`
+
+- **`core/health.py`** - Health Checks & Prometheus Metrics
+  - `HealthChecker` class cho component health monitoring
+  - `PrometheusMetrics` class với counters, gauges, histograms
+  - `get_metrics()` global metrics instance
+  - `get_system_info()` system information
+  - `track_request_time()` decorator
+
+- **`core/async_utils.py`** - Async/Await Utilities
+  - `run_in_thread()` - Run sync functions in thread pool
+  - `async_wrap()` decorator
+  - `gather_with_limit()` - Concurrent execution with limits
+  - `AsyncBatchProcessor`, `AsyncRetry`, `timeout_wrapper()`
+
+#### Routes
+
+- **`routes/api_v1.py`** - Versioned API với `/api/v1/` prefix
+  - `GET /api/v1/health` - Full health check
+  - `GET /api/v1/health/live` - Kubernetes liveness probe
+  - `GET /api/v1/health/ready` - Kubernetes readiness probe
+  - `GET /api/v1/status` - System status
+  - `GET /api/v1/metrics` - Prometheus metrics (text format)
+  - `GET /api/v1/metrics/json` - Metrics JSON format
+  - `GET /api/v1/knowledge-bases` - List KBs (paginated)
+  - `GET /api/v1/knowledge-bases/{name}` - KB details
+  - `GET /api/v1/knowledge-bases/{name}/documents` - Documents (paginated)
+  - `GET /api/v1/info` - API info
+
+#### Infrastructure
+
+- **`Dockerfile`** - Multi-stage Docker build
+  - Python 3.11-slim base
+  - Non-root user for security
+  - Health check configuration
+  - Optimized layer caching
+
+- **`docker-compose.yml`** - Docker Compose configuration
+  - Main RAG application service
+  - Optional Prometheus monitoring (profile: monitoring)
+  - Optional Grafana visualization (profile: monitoring)
+  - Volume mounts for data, models, logs
+
+- **`docker/prometheus.yml`** - Prometheus scrape configuration
+
+#### Tests
+
+- **`tests/test_ask_validation.py`** - 24 test methods
+  - Input validation tests cho AskReq
+  - Path traversal prevention tests
+  - Vietnamese text handling tests
+
+- **`tests/test_search.py`** - 22 test methods
+  - Tests cho `format_context_with_token_limit`
+  - Tests cho `reorder_context`
+  - Tests cho `calculate_hybrid_score`
+  - Tests cho `apply_role_rank_boost`
+
+### Changed (Thay đổi)
+
+#### routes/ask.py
+
+- Thêm Pydantic Field validators cho `AskReq`:
+  - `question`: min_length=1, max_length=10000, strip whitespace
+  - `kb`: min_length=1, max_length=100, lowercase, path traversal prevention
+  - `top_k`: ge=1, le=50
+
+#### core/__init__.py
+
+- Export thêm các modules mới:
+  - `APIError`, `APIResponse`, `ErrorCode`, `PaginatedResponse`
+  - `error_response`, `success_response`, `paginate`
+  - `HealthChecker`, `PrometheusMetrics`, `get_metrics`, `get_system_info`
+
+#### index_and_run.py
+
+- Include `api_v1_router`
+- Initialize API v1 dependencies
+
+### Technical Details
+
+#### New Patterns Implemented
+
+1. **Standard Response Pattern** - Consistent JSON format cho tất cả responses
+2. **Pagination Pattern** - Standard pagination với metadata
+3. **Health Check Pattern** - Component-based health monitoring
+4. **Metrics Pattern** - Prometheus-compatible metrics collection
+
+#### Test Coverage
+
+- Total tests: 156 (từ 110 tests trước)
+- New tests: 46 (24 ask validation + 22 search)
+- All tests passing
+
+#### Docker Support
+
+```bash
+# Basic usage
+docker-compose up -d
+
+# With monitoring
+docker-compose --profile monitoring up -d
+```
 
 ---
 

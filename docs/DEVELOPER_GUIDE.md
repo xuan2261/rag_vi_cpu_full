@@ -93,6 +93,25 @@ uvicorn index_and_run:app --reload --host 0.0.0.0 --port 8686
 python index_and_run.py --build-index --kb noi_quy
 ```
 
+### 1.5 Docker Deployment (Mới)
+
+```bash
+# Build Docker image
+docker build -t rag-vi-cpu .
+
+# Chạy container
+docker run -d -p 8000:8000 \
+    -v ./data:/app/data \
+    -v ./models:/app/models \
+    rag-vi-cpu
+
+# Hoặc dùng docker-compose
+docker-compose up -d
+
+# Với monitoring (Prometheus + Grafana)
+docker-compose --profile monitoring up -d
+```
+
 ---
 
 ## 2. Cấu Trúc Code
@@ -102,6 +121,8 @@ python index_and_run.py --build-index --kb noi_quy
 ```
 rag_vi_cpu_full/
 ├── index_and_run.py      # Entry point - KHÔNG thêm logic mới ở đây
+├── Dockerfile            # Docker build file (MỚI)
+├── docker-compose.yml    # Docker compose config (MỚI)
 ├── core/                 # Business logic - Thêm logic mới ở đây
 ├── routes/               # API endpoints - Thêm endpoints ở đây
 ├── tests/                # Unit tests
@@ -124,10 +145,12 @@ rag_vi_cpu_full/
 from core import get_config, get_rag_context
 from core.search import hybrid_search, multi_hop_context
 from core.text_processing import normalize_text
+from core.responses import success_response, paginate, APIError
+from core.health import get_metrics, HealthChecker
 
 # Routes
 from routes.state import get_app_state
-from routes import ask_router, kb_router
+from routes import ask_router, kb_router, api_v1_router
 ```
 
 ---
@@ -320,7 +343,57 @@ from routes import my_feature_router
 app.include_router(my_feature_router)
 ```
 
-### 4.3 Thêm Dependencies cho Route
+### 4.3 Sử dụng Standard Response Format (Mới)
+
+Sử dụng standard responses cho consistency:
+
+```python
+# routes/my_route.py
+
+from fastapi import APIRouter
+from core.responses import (
+    success_response, 
+    paginate, 
+    error_response, 
+    ErrorCode,
+    APIError
+)
+
+router = APIRouter(prefix="/api/v1/my-feature", tags=["My Feature"])
+
+@router.get("/items")
+async def list_items(page: int = 1, page_size: int = 20):
+    """List items with pagination"""
+    items = fetch_all_items()
+    return paginate(items, page=page, page_size=page_size)
+
+@router.get("/items/{id}")
+async def get_item(id: str):
+    """Get single item"""
+    item = find_item(id)
+    if not item:
+        raise APIError(
+            status_code=404,
+            code=ErrorCode.NOT_FOUND,
+            message=f"Item '{id}' not found"
+        )
+    return success_response(item)
+
+@router.post("/items")
+async def create_item(data: ItemCreate):
+    """Create new item"""
+    try:
+        item = create_new_item(data)
+        return success_response(item)
+    except ValidationError as e:
+        return error_response(
+            ErrorCode.VALIDATION_ERROR,
+            str(e),
+            field=e.field
+        )
+```
+
+### 4.4 Thêm Dependencies cho Route
 
 Nếu route cần dependencies mới:
 
@@ -362,11 +435,13 @@ init_app_state(
 ```
 tests/
 ├── __init__.py
-├── conftest.py           # Shared fixtures
-├── test_config_values.py # Tests cho config
-├── test_rag_context.py   # Tests cho context
-├── test_search.py        # Tests cho search
-└── test_api.py           # Integration tests
+├── conftest.py              # Shared fixtures
+├── test_config_values.py    # Tests cho config
+├── test_rag_context.py      # Tests cho context
+├── test_search.py           # Tests cho search (MỚI)
+├── test_ask_validation.py   # Tests cho input validation (MỚI)
+├── test_compliance.py       # Tests cho response compliance
+└── test_api.py              # Integration tests
 ```
 
 ### 5.2 Viết Unit Test
