@@ -17,7 +17,8 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 ├─────────────────────────────────────────────────────────────────┤
 │  routes/           │  Các API endpoints                         │
 │  ├── ask.py        │  /ask, /ask/stream - Hỏi đáp RAG          │
-│  ├── knowledge_base│  /kb/* - Quản lý knowledge base           │
+│  ├── api_v1.py     │  /api/v1/* - Versioned API endpoints      │
+│  ├── knowledge_base│  /kbs/* - Quản lý knowledge base          │
 │  ├── models.py     │  /models/* - Quản lý models               │
 │  ├── system.py     │  /system/* - Thông tin hệ thống           │
 │  └── debug.py      │  /debug/* - Debug và tracing              │
@@ -33,6 +34,9 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 │  text_processing.py│  Xử lý văn bản tiếng Việt                  │
 │  chunking.py       │  Chia nhỏ văn bản                          │
 │  query.py          │  Xử lý và mở rộng truy vấn                 │
+│  responses.py      │  Standard API responses & error handling   │
+│  health.py         │  Health checks & Prometheus metrics        │
+│  async_utils.py    │  Async/await utilities                     │
 └─────────────────────────────────────────────────────────────────┘
                                 │
                     ┌───────────┴───────────┐
@@ -166,6 +170,98 @@ from core.text_processing import (
 )
 ```
 
+#### 2.5 `responses.py` - Standard API Responses (Mới)
+
+Chuẩn hóa response format và error handling:
+
+```python
+from core.responses import (
+    success_response,    # Tạo response thành công
+    error_response,      # Tạo response lỗi
+    paginate,            # Pagination helper
+    APIError,            # Custom exception
+    ErrorCode,           # Mã lỗi chuẩn
+)
+
+# Ví dụ sử dụng
+return success_response({"items": items})
+return paginate(items, page=1, page_size=20)
+raise APIError(404, ErrorCode.NOT_FOUND, "Resource not found")
+```
+
+**Response format chuẩn:**
+```json
+{
+    "success": true,
+    "data": {...},
+    "error": null,
+    "timestamp": "2024-01-01T00:00:00",
+    "request_id": "optional-id"
+}
+```
+
+**Pagination format:**
+```json
+{
+    "success": true,
+    "data": [...],
+    "pagination": {
+        "page": 1,
+        "page_size": 20,
+        "total_items": 100,
+        "total_pages": 5,
+        "has_next": true,
+        "has_prev": false
+    }
+}
+```
+
+#### 2.6 `health.py` - Health Checks & Metrics (Mới)
+
+Health monitoring và Prometheus metrics:
+
+```python
+from core.health import (
+    HealthChecker,       # Component health checker
+    PrometheusMetrics,   # Metrics collector
+    get_metrics,         # Global metrics instance
+    get_system_info,     # System information
+    track_request_time,  # Timing decorator
+)
+
+# Health check
+checker = HealthChecker(version="2.0")
+result = checker.full_health_check(component_checks)
+
+# Metrics
+metrics = get_metrics()
+metrics.inc_counter("rag_requests_total")
+metrics.observe_histogram("rag_latency_seconds", 0.5)
+```
+
+#### 2.7 `async_utils.py` - Async Utilities (Mới)
+
+Utilities cho async/await patterns:
+
+```python
+from core.async_utils import (
+    run_in_thread,       # Run sync function in thread pool
+    async_wrap,          # Decorator to wrap sync functions
+    gather_with_limit,   # Concurrent execution with limit
+    AsyncBatchProcessor, # Batch processing
+    AsyncRetry,          # Retry decorator
+    timeout_wrapper,     # Timeout wrapper
+)
+
+# Run CPU-bound operation without blocking event loop
+result = await run_in_thread(expensive_computation, arg1, arg2)
+
+# Retry flaky operations
+@AsyncRetry(max_attempts=3, delay=1.0)
+async def flaky_operation():
+    ...
+```
+
 ### 3. Routes Layer (`routes/`)
 
 #### 3.1 `state.py` - AppState
@@ -196,13 +292,53 @@ POST /ask/stream   # Streaming RAG query
 }
 ```
 
-#### 3.3 Các routes khác
+#### 3.3 `api_v1.py` - Versioned API (Mới)
+
+API versioned với prefix `/api/v1/`:
+
+```python
+GET  /api/v1/health           # Full health check
+GET  /api/v1/health/live      # Kubernetes liveness probe
+GET  /api/v1/health/ready     # Kubernetes readiness probe
+GET  /api/v1/status           # System status
+GET  /api/v1/metrics          # Prometheus metrics (text format)
+GET  /api/v1/metrics/json     # Metrics JSON format
+GET  /api/v1/knowledge-bases  # List KBs with pagination
+GET  /api/v1/knowledge-bases/{kb_name}  # KB details
+GET  /api/v1/knowledge-bases/{kb_name}/documents  # Documents with pagination
+GET  /api/v1/info             # API info and capabilities
+```
+
+**Health check response:**
+```json
+{
+    "success": true,
+    "data": {
+        "status": "healthy",
+        "timestamp": "2024-01-01T00:00:00",
+        "version": "2.0",
+        "uptime_seconds": 3600,
+        "components": {
+            "llm": {"name": "llm", "status": "healthy", "latency_ms": 1.2},
+            "embedding": {"name": "embedding", "status": "healthy"},
+            "kb_manager": {"name": "kb_manager", "status": "healthy"},
+            "storage": {"name": "storage", "status": "healthy"}
+        },
+        "system": {
+            "cpu": {"count": 8, "percent": 25.0},
+            "memory": {"total_gb": 16, "available_gb": 8, "used_percent": 50}
+        }
+    }
+}
+```
+
+#### 3.4 Các routes khác
 
 | Route | Endpoints | Chức năng |
 |-------|-----------|-----------|
-| `knowledge_base.py` | `/kb/list`, `/kb/create`, `/kb/delete` | Quản lý KB |
+| `knowledge_base.py` | `/kbs`, `/kbs/{name}`, `/build-index` | Quản lý KB |
 | `models.py` | `/models/list`, `/models/load` | Quản lý models |
-| `system.py` | `/health`, `/metrics` | System info |
+| `system.py` | `/config`, `/system/status` | System info |
 | `debug.py` | `/debug/sessions`, `/debug/trace` | Debug tools |
 
 ---
@@ -230,7 +366,7 @@ POST /ask/stream   # Streaming RAG query
 
 ### Chi tiết từng bước:
 
-1. **Request Validation**: Kiểm tra câu hỏi, KB, session
+1. **Request Validation**: Kiểm tra câu hỏi, KB, session (với Pydantic validators)
 2. **Query Processing**: Normalize, detect intent, expand query
 3. **Hybrid Search**: FAISS + BM25 fusion search
 4. **Reranking**: Cross-encoder rerank top results
@@ -283,6 +419,70 @@ def llm(self):
     return self._llm
 ```
 
+### 4. Standard Response Pattern (Mới)
+
+Consistent response format:
+
+```python
+from core.responses import success_response, error_response
+
+@router.get("/items")
+def get_items():
+    try:
+        items = fetch_items()
+        return success_response(items)
+    except Exception as e:
+        return error_response(ErrorCode.INTERNAL_ERROR, str(e))
+```
+
+---
+
+## Docker Deployment (Mới)
+
+Hệ thống hỗ trợ containerization với Docker:
+
+### Dockerfile
+
+```dockerfile
+# Multi-stage build
+FROM python:3.11-slim as builder
+# ... build stage
+
+FROM python:3.11-slim as production
+# ... production stage with non-root user
+```
+
+### Docker Compose
+
+```yaml
+services:
+  rag-app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+
+  # Optional monitoring
+  prometheus:
+    image: prom/prometheus
+    profiles: ["monitoring"]
+
+  grafana:
+    image: grafana/grafana
+    profiles: ["monitoring"]
+```
+
+**Chạy ứng dụng:**
+```bash
+# Chỉ app
+docker-compose up -d
+
+# Với monitoring
+docker-compose --profile monitoring up -d
+```
+
 ---
 
 ## Cấu Trúc Thư Mục
@@ -292,6 +492,8 @@ rag_vi_cpu_full/
 ├── index_and_run.py      # Entry point chính
 ├── .env                  # Environment variables
 ├── app_config.json       # Runtime configuration
+├── Dockerfile            # Docker build file
+├── docker-compose.yml    # Docker compose config
 │
 ├── core/                 # Core engine
 │   ├── __init__.py       # Exports
@@ -300,16 +502,23 @@ rag_vi_cpu_full/
 │   ├── search.py         # Search algorithms
 │   ├── text_processing.py# Text utilities
 │   ├── chunking.py       # Document chunking
-│   └── query.py          # Query processing
+│   ├── query.py          # Query processing
+│   ├── responses.py      # Standard API responses (NEW)
+│   ├── health.py         # Health & metrics (NEW)
+│   └── async_utils.py    # Async utilities (NEW)
 │
 ├── routes/               # API routes
 │   ├── __init__.py       # Router exports
 │   ├── state.py          # AppState singleton
 │   ├── ask.py            # /ask endpoints
-│   ├── knowledge_base.py # /kb endpoints
+│   ├── api_v1.py         # /api/v1/* versioned API (NEW)
+│   ├── knowledge_base.py # /kbs endpoints
 │   ├── models.py         # /models endpoints
 │   ├── system.py         # /system endpoints
 │   └── debug.py          # /debug endpoints
+│
+├── docker/               # Docker configs (NEW)
+│   └── prometheus.yml    # Prometheus scrape config
 │
 ├── models/               # Model storage
 │   ├── llm/              # GGUF models
@@ -332,6 +541,8 @@ rag_vi_cpu_full/
 ├── tests/                # Test suite
 │   ├── test_config_values.py
 │   ├── test_rag_context.py
+│   ├── test_ask_validation.py  # (NEW)
+│   ├── test_search.py          # (NEW)
 │   └── ...
 │
 └── debug/                # Debug logs
@@ -340,8 +551,41 @@ rag_vi_cpu_full/
 
 ---
 
+## API Endpoints Summary
+
+### Legacy Endpoints (backward compatible)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| POST | `/ask` | RAG query (sync) |
+| POST | `/ask/stream` | RAG query (streaming) |
+| GET | `/kbs` | List knowledge bases |
+| POST | `/kbs` | Create KB |
+| DELETE | `/kbs/{name}` | Delete KB |
+| POST | `/build-index` | Build index |
+| GET | `/config` | Get config |
+| GET | `/system/status` | System status |
+
+### API v1 Endpoints (Mới - với pagination & standard responses)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/api/v1/health` | Full health check |
+| GET | `/api/v1/health/live` | Liveness probe |
+| GET | `/api/v1/health/ready` | Readiness probe |
+| GET | `/api/v1/status` | System status |
+| GET | `/api/v1/metrics` | Prometheus metrics |
+| GET | `/api/v1/metrics/json` | Metrics (JSON) |
+| GET | `/api/v1/knowledge-bases` | List KBs (paginated) |
+| GET | `/api/v1/knowledge-bases/{name}` | KB details |
+| GET | `/api/v1/knowledge-bases/{name}/documents` | Documents (paginated) |
+| GET | `/api/v1/info` | API info |
+
+---
+
 ## Tài Liệu Liên Quan
 
 - [MODULES.md](./MODULES.md) - Chi tiết từng module
 - [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) - Hướng dẫn phát triển
 - [API_DOCS.md](../API_DOCS.md) - API documentation
+- [UPGRADE_RECOMMENDATIONS.md](./UPGRADE_RECOMMENDATIONS.md) - Đề xuất nâng cấp
