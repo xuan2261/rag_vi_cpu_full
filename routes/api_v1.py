@@ -1,0 +1,377 @@
+"""
+API v1 Router
+
+Provides versioned API endpoints under /api/v1/ prefix.
+This allows for future API versioning while maintaining backward compatibility.
+"""
+
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+
+from core.health import HealthChecker, get_metrics, get_system_info
+from core.responses import (
+    ErrorCode,
+    error_response,
+    paginate,
+    success_response,
+)
+
+router = APIRouter(prefix="/api/v1", tags=["API v1"])
+
+# Health checker instance
+_health_checker = HealthChecker(version="2.0")
+
+# Dependencies (set from main app)
+_app_state_getter = None
+_kb_manager = None
+_data_dir = None
+_index_dir = None
+
+
+def init_api_v1_dependencies(
+    app_state_getter=None,
+    data_dir: Path = None,
+    index_dir: Path = None,
+):
+    """Initialize API v1 dependencies"""
+    global _app_state_getter, _data_dir, _index_dir
+    _app_state_getter = app_state_getter
+    _data_dir = data_dir
+    _index_dir = index_dir
+
+
+def get_state():
+    """Get app state safely"""
+    if _app_state_getter:
+        return _app_state_getter()
+    return None
+
+
+# =============================================================================
+#                           HEALTH & STATUS ENDPOINTS
+# =============================================================================
+
+
+@router.get("/health")
+async def health_check():
+    """
+    Comprehensive health check endpoint.
+
+    Returns detailed status of all system components.
+    """
+    state = get_state()
+
+    def check_llm():
+        if state and state.current_llm_path:
+            path = Path(state.current_llm_path)
+            if path.exists():
+                return {"status": "healthy", "details": {"path": str(path)}}
+        return {"status": "unhealthy", "message": "LLM not loaded"}
+
+    def check_embedding():
+        if state and state.current_emb_path:
+            path = Path(state.current_emb_path)
+            if path.exists():
+                return {"status": "healthy", "details": {"path": str(path)}}
+        return {"status": "unhealthy", "message": "Embedding model not loaded"}
+
+    def check_kb_manager():
+        if state and state.kb_manager:
+            try:
+                kbs = state.kb_manager.list_kbs()
+                return {
+                    "status": "healthy",
+                    "details": {"kb_count": len(kbs)},
+                }
+            except Exception as e:
+                return {"status": "degraded", "message": str(e)}
+        return {"status": "unhealthy", "message": "KB Manager not available"}
+
+    def check_storage():
+        if _data_dir and _data_dir.exists():
+            if _index_dir and _index_dir.exists():
+                return {"status": "healthy"}
+        return {"status": "unhealthy", "message": "Storage directories not found"}
+
+    component_checks = {
+        "llm": check_llm,
+        "embedding": check_embedding,
+        "kb_manager": check_kb_manager,
+        "storage": check_storage,
+    }
+
+    health_result = _health_checker.full_health_check(component_checks)
+
+    return success_response(health_result.model_dump())
+
+
+@router.get("/health/live")
+async def liveness_probe():
+    """
+    Kubernetes liveness probe.
+
+    Simple check that the service is running.
+    """
+    return {"status": "ok", "timestamp": datetime.now().isoformat()}
+
+
+@router.get("/health/ready")
+async def readiness_probe():
+    """
+    Kubernetes readiness probe.
+
+    Checks if the service is ready to accept requests.
+    """
+    state = get_state()
+
+    ready = True
+    reasons = []
+
+    if not state:
+        ready = False
+        reasons.append("App state not initialized")
+    elif not state.current_llm_path:
+        ready = False
+        reasons.append("LLM not loaded")
+    elif not state.current_emb_path:
+        ready = False
+        reasons.append("Embedding model not loaded")
+
+    if ready:
+        return {"status": "ready", "timestamp": datetime.now().isoformat()}
+    else:
+        return {
+            "status": "not_ready",
+            "reasons": reasons,
+            "timestamp": datetime.now().isoformat(),
+        }
+
+
+@router.get("/status")
+async def system_status():
+    """Get comprehensive system status"""
+    state = get_state()
+
+    status_data = {
+        "timestamp": datetime.now().isoformat(),
+        "version": "2.0",
+        "system": get_system_info(),
+        "models": {
+            "llm": state.current_llm_path if state else None,
+            "embedding": state.current_emb_path if state else None,
+        },
+    }
+
+    if state and state.kb_manager:
+        try:
+            status_data["knowledge_bases"] = state.kb_manager.get_statistics()
+        except Exception:
+            pass
+
+    return success_response(status_data)
+
+
+# =============================================================================
+#                           METRICS ENDPOINT
+# =============================================================================
+
+
+@router.get("/metrics")
+async def prometheus_metrics():
+    """
+    Prometheus-compatible metrics endpoint.
+
+    Returns metrics in Prometheus text format.
+    """
+    from fastapi.responses import PlainTextResponse
+
+    metrics = get_metrics()
+
+    # Add system metrics
+    system_info = get_system_info()
+    if "cpu" in system_info:
+        metrics.set_gauge("rag_cpu_percent", system_info["cpu"]["percent"])
+    if "memory" in system_info:
+        metrics.set_gauge("rag_memory_percent", system_info["memory"]["used_percent"])
+    if "process" in system_info:
+        metrics.set_gauge("rag_process_memory_mb", system_info["process"]["memory_mb"])
+
+    return PlainTextResponse(
+        content=metrics.get_metrics_text(),
+        media_type="text/plain",
+    )
+
+
+@router.get("/metrics/json")
+async def metrics_json():
+    """Get metrics in JSON format"""
+    metrics = get_metrics()
+    return success_response(metrics.get_metrics_dict())
+
+
+# =============================================================================
+#                           KNOWLEDGE BASES (with pagination)
+# =============================================================================
+
+
+@router.get("/knowledge-bases")
+async def list_knowledge_bases(
+    page: int = Query(1, ge=1, description="Page number"),
+    page_size: int = Query(20, ge=1, le=100, description="Items per page"),
+    search: Optional[str] = Query(None, description="Search filter"),
+):
+    """
+    List all knowledge bases with pagination.
+    """
+    state = get_state()
+
+    if not state or not state.kb_manager:
+        return error_response(
+            ErrorCode.SERVICE_UNAVAILABLE,
+            "KB Manager not available",
+        )
+
+    try:
+        kbs = state.kb_manager.list_kbs()
+
+        # Apply search filter
+        if search:
+            search_lower = search.lower()
+            kbs = [kb for kb in kbs if search_lower in kb.lower()]
+
+        # Get detailed info for each KB
+        kb_list = []
+        for kb_name in kbs:
+            kb_info = state.kb_manager.get_kb_info(kb_name)
+            if kb_info:
+                kb_list.append(
+                    {
+                        "name": kb_name,
+                        "display_name": kb_info.get("metadata", {}).get(
+                            "display_name", kb_name
+                        ),
+                        "description": kb_info.get("metadata", {}).get(
+                            "description", ""
+                        ),
+                        "has_index": kb_info.get("has_index", False),
+                        "document_count": kb_info.get("document_count", 0),
+                        "total_chunks": kb_info.get("metadata", {}).get(
+                            "total_chunks", 0
+                        ),
+                    }
+                )
+            else:
+                kb_list.append(
+                    {
+                        "name": kb_name,
+                        "display_name": kb_name,
+                        "description": "",
+                        "has_index": False,
+                        "document_count": 0,
+                        "total_chunks": 0,
+                    }
+                )
+
+        return paginate(kb_list, page=page, page_size=page_size)
+
+    except Exception as e:
+        return error_response(ErrorCode.INTERNAL_ERROR, str(e))
+
+
+@router.get("/knowledge-bases/{kb_name}")
+async def get_knowledge_base(kb_name: str):
+    """Get detailed information about a specific knowledge base"""
+    state = get_state()
+
+    if not state or not state.kb_manager:
+        return error_response(
+            ErrorCode.SERVICE_UNAVAILABLE,
+            "KB Manager not available",
+        )
+
+    kb_info = state.kb_manager.get_kb_info(kb_name)
+    if not kb_info:
+        return error_response(
+            ErrorCode.KB_NOT_FOUND,
+            f"Knowledge base '{kb_name}' not found",
+        )
+
+    return success_response(kb_info)
+
+
+@router.get("/knowledge-bases/{kb_name}/documents")
+async def list_kb_documents(
+    kb_name: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+):
+    """List documents in a knowledge base with pagination"""
+    state = get_state()
+
+    if not state or not state.kb_manager:
+        return error_response(
+            ErrorCode.SERVICE_UNAVAILABLE,
+            "KB Manager not available",
+        )
+
+    # Check KB exists
+    if not state.kb_manager.kb_exists(kb_name):
+        return error_response(
+            ErrorCode.KB_NOT_FOUND,
+            f"Knowledge base '{kb_name}' not found",
+        )
+
+    try:
+        # Get documents (this function should be available from main app)
+        from routes.knowledge_base import load_docs_for_kb
+
+        docs = load_docs_for_kb(kb_name)
+
+        doc_list = []
+        for doc in docs:
+            file_path = Path(doc["path"])
+            doc_list.append(
+                {
+                    "path": doc["path"],
+                    "filename": file_path.name,
+                    "size_bytes": file_path.stat().st_size if file_path.exists() else 0,
+                    "text_length": len(doc["text"]),
+                }
+            )
+
+        return paginate(doc_list, page=page, page_size=page_size)
+
+    except Exception as e:
+        return error_response(ErrorCode.INTERNAL_ERROR, str(e))
+
+
+# =============================================================================
+#                           INFO ENDPOINT
+# =============================================================================
+
+
+@router.get("/info")
+async def api_info():
+    """Get API version and capabilities information"""
+    return success_response(
+        {
+            "api_version": "v1",
+            "app_version": "2.0",
+            "capabilities": [
+                "rag_query",
+                "streaming",
+                "multi_kb",
+                "hybrid_search",
+                "reranking",
+            ],
+            "endpoints": {
+                "health": "/api/v1/health",
+                "metrics": "/api/v1/metrics",
+                "knowledge_bases": "/api/v1/knowledge-bases",
+                "status": "/api/v1/status",
+            },
+        }
+    )

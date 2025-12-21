@@ -64,6 +64,13 @@ from .detection import (
     guess_role_from_text,
     normalize_legal_terms,
 )
+from .health import (
+    HealthChecker,
+    PrometheusMetrics,
+    get_metrics,
+    get_system_info,
+    track_request_time,
+)
 
 # KB utilities
 from .kb_utils import (
@@ -94,6 +101,22 @@ from .query import (
     expand_query,
     extract_query_keywords,
     is_role_specific_query,
+)
+
+# API responses and health
+from .responses import (
+    APIError,
+    APIResponse,
+    ErrorCode,
+    PaginatedResponse,
+    PaginationMeta,
+    error_response,
+    internal_error,
+    not_found_error,
+    paginate,
+    service_unavailable,
+    success_response,
+    validation_error,
 )
 
 # Search utilities
@@ -181,6 +204,25 @@ __all__ = [
     # Config
     "RAGConfig",
     "get_config",
+    # API responses
+    "APIError",
+    "APIResponse",
+    "ErrorCode",
+    "PaginatedResponse",
+    "PaginationMeta",
+    "error_response",
+    "success_response",
+    "paginate",
+    "validation_error",
+    "not_found_error",
+    "internal_error",
+    "service_unavailable",
+    # Health and metrics
+    "HealthChecker",
+    "PrometheusMetrics",
+    "get_metrics",
+    "get_system_info",
+    "track_request_time",
 ]
 
 # RAG Context (dependency injection)
