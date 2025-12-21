@@ -2185,6 +2185,13 @@
                     };
                 });
 
+                // Generate unique prefix for trace IDs to avoid conflicts
+                const tracePrefix =
+                    "trace_" +
+                    Date.now() +
+                    "_" +
+                    Math.random().toString(36).substr(2, 5);
+
                 let html = `
                 <div class="traces-section" style="margin-bottom: 20px;">
                     <h4 style="color: #495057; margin-bottom: 15px;">🔍 Pipeline Traces (${traces.length})</h4>
@@ -2213,9 +2220,12 @@
                         const timeSource =
                             originalExecTime > 0 ? "" : " (calc)";
 
+                        // Unique ID for this trace
+                        const traceId = `${tracePrefix}_${index}`;
+
                         html += `
                     <div class="trace-item-detailed" style="border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: 10px; overflow: hidden;">
-                        <div class="trace-header" style="background: #f8f9fa; padding: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;" onclick="toggleTraceDetails('trace-${index}')">
+                        <div class="trace-header" style="background: #f8f9fa; padding: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;" onclick="toggleTraceDetails('${traceId}')">
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <span style="background: #007bff; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">
                                     ${index + 1}
@@ -2234,7 +2244,7 @@
                             </div>
                         </div>
 
-                        <div id="trace-${index}" class="trace-details" style="display: none; padding: 15px; background: white;">
+                        <div id="${traceId}" class="trace-details" style="display: none; padding: 15px; background: white;">
                             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 15px;">
                                 <div><strong>Function:</strong> ${trace.function_name || "N/A"}</div>
                                 <div><strong>Line:</strong> ${trace.line_number || "N/A"}</div>
@@ -2530,17 +2540,22 @@
             // Toggle trace details
             function toggleTraceDetails(traceId) {
                 const detailsDiv = document.getElementById(traceId);
-                const expandIcon =
-                    detailsDiv.previousElementSibling.querySelector(
-                        ".expand-icon",
-                    );
+                if (!detailsDiv) {
+                    console.error("Trace details not found:", traceId);
+                    return;
+                }
+
+                const header = detailsDiv.previousElementSibling;
+                const expandIcon = header
+                    ? header.querySelector(".expand-icon")
+                    : null;
 
                 if (detailsDiv.style.display === "none") {
                     detailsDiv.style.display = "block";
-                    expandIcon.textContent = "▲";
+                    if (expandIcon) expandIcon.textContent = "▲";
                 } else {
                     detailsDiv.style.display = "none";
-                    expandIcon.textContent = "▼";
+                    if (expandIcon) expandIcon.textContent = "▼";
                 }
             }
 
