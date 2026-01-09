@@ -82,6 +82,8 @@ from core.search import (
 from core.search import (
     reorder_context as core_reorder_context,
 )
+from core.rrf_fusion import rag_fusion_search
+from core.crag_evaluation import crag_lite_pipeline
 from core.text_processing import (
     clean_response_text,
     estimate_tokens,
@@ -192,6 +194,18 @@ PORT = safe_int_from_env("PORT", 8000)
 HYBRID_ALPHA = safe_float_from_env("HYBRID_ALPHA", 0.9)
 BM25_BOOST = safe_float_from_env("BM25_BOOST", 0.7)
 HYBRID_POOL = safe_int_from_env("HYBRID_POOL", 60)
+
+# ---------- RAG Fusion Config (Phase 1) ----------
+USE_RAG_FUSION = safe_bool_from_env("USE_RAG_FUSION", False)
+RRF_K = safe_int_from_env("RRF_K", 60)
+MAX_QUERY_VARIANTS = safe_int_from_env("MAX_QUERY_VARIANTS", 3)
+USE_LLM_QUERY_EXPANSION = safe_bool_from_env("USE_LLM_QUERY_EXPANSION", True)
+
+# ---------- CRAG-lite Config (Phase 2) ----------
+USE_CRAG_EVALUATION = safe_bool_from_env("USE_CRAG_EVALUATION", False)
+CRAG_THRESHOLD = safe_float_from_env("CRAG_THRESHOLD", 0.5)
+CRAG_MAX_RETRIES = safe_int_from_env("CRAG_MAX_RETRIES", 1)
+CRAG_BATCH_SIZE = safe_int_from_env("CRAG_BATCH_SIZE", 5)
 
 # ---------- Processing Config ----------
 STRICT_MODE = safe_bool_from_env("STRICT_MODE", False)
@@ -952,6 +966,80 @@ def hybrid_search(
     return items
 
 
+# =============================================================================
+#                           RAG FUSION WRAPPER
+# =============================================================================
+
+
+def retrieval_with_fusion(
+    query,
+    index,
+    bm25,
+    chunks,
+    emb_model,
+    top_k=5,
+    session_id=None,
+):
+    """
+    Wrapper for hybrid search with optional RAG Fusion.
+
+    When USE_RAG_FUSION is enabled:
+    - Generates multiple query variants (LLM or rule-based)
+    - Runs parallel hybrid_search for each variant
+    - Merges results using Reciprocal Rank Fusion (RRF)
+
+    When disabled, falls back to standard hybrid_search.
+    """
+    if not USE_RAG_FUSION:
+        return hybrid_search(
+            query, index, bm25, chunks, emb_model,
+            top_k=top_k, session_id=session_id
+        )
+
+    rag_logger.info("RAG_FUSION", f"RAG Fusion enabled, generating query variants...")
+
+    # Get LLM for query expansion if configured
+    llm = None
+    if USE_LLM_QUERY_EXPANSION:
+        try:
+            llm = load_llm()
+        except Exception as e:
+            rag_logger.warning("RAG_FUSION", f"LLM not available for query expansion: {e}")
+
+    # Use RAG Fusion search
+    results = rag_fusion_search(
+        query=query,
+        hybrid_search_fn=hybrid_search,
+        index=index,
+        bm25=bm25,
+        chunks=chunks,
+        emb_model=emb_model,
+        llm=llm,
+        top_k=top_k,
+        rrf_k=RRF_K,
+        use_llm=USE_LLM_QUERY_EXPANSION and llm is not None,
+        max_variants=MAX_QUERY_VARIANTS,
+        session_id=session_id,
+        rag_logger=rag_logger
+    )
+
+    rag_logger.info("RAG_FUSION", f"RAG Fusion returned {len(results)} documents")
+
+    # Debug breakpoint for RAG Fusion
+    rag_debugger.breakpoint(
+        "rag_fusion",
+        session_id=session_id,
+        query=query,
+        use_llm=USE_LLM_QUERY_EXPANSION and llm is not None,
+        max_variants=MAX_QUERY_VARIANTS,
+        rrf_k=RRF_K,
+        results_count=len(results),
+        top_rrf_scores=[r.get("rrf_score", 0) for r in results[:5]] if results else []
+    )
+
+    return results
+
+
 def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
     """Rerank passages with threshold filtering using cross-encoder model"""
     rag_logger.start_timer("reranking")
@@ -1091,7 +1179,7 @@ init_app_state(
     model_tracker=model_tracker,
     current_llm_path=_current_llm_path,
     current_emb_path=_current_emb_path,
-    hybrid_search=hybrid_search,
+    hybrid_search=retrieval_with_fusion,  # Use RAG Fusion wrapper
     rerank_passages=rerank_passages,
     multi_hop_context=multi_hop_context,
     try_canonical_answer=try_canonical_answer,

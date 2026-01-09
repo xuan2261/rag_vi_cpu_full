@@ -67,6 +67,24 @@ class RAGConfig:
         self.BM25_BOOST = self._safe_float("BM25_BOOST", 0.7)
         self.HYBRID_POOL = self._safe_int("HYBRID_POOL", 60)
 
+        # RAG Fusion config (Phase 1)
+        self.USE_RAG_FUSION = self._safe_bool("USE_RAG_FUSION", False)
+        self.RRF_K = self._safe_int("RRF_K", 60)
+        self.MAX_QUERY_VARIANTS = self._safe_int("MAX_QUERY_VARIANTS", 3)
+        self.USE_LLM_QUERY_EXPANSION = self._safe_bool("USE_LLM_QUERY_EXPANSION", True)
+
+        # CRAG-lite config (Phase 2)
+        self.USE_CRAG_EVALUATION = self._safe_bool("USE_CRAG_EVALUATION", False)
+        self.CRAG_THRESHOLD = self._safe_float("CRAG_THRESHOLD", 0.5)
+        self.CRAG_MAX_RETRIES = self._safe_int("CRAG_MAX_RETRIES", 1)
+        self.CRAG_BATCH_SIZE = self._safe_int("CRAG_BATCH_SIZE", 5)
+
+        # Graph RAG config (Phase 3)
+        self.USE_GRAPH_RAG = self._safe_bool("USE_GRAPH_RAG", False)
+        self.GRAPH_HOPS = self._safe_int("GRAPH_HOPS", 2)
+        self.GRAPH_TOP_K = self._safe_int("GRAPH_TOP_K", 5)
+        self.GRAPH_MERGE_WEIGHT = self._safe_float("GRAPH_MERGE_WEIGHT", 0.3)
+
         # Processing config
         self.STRICT_MODE = self._safe_bool("STRICT_MODE", False)
         self.CHUNK_SIZE = self._safe_int("CHUNK_SIZE", 1200)
