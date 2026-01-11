@@ -45,3 +45,6 @@ conversation_history/
 *.json
 !app_config.json
 !package.json
+
+# Archived files
+_archive/

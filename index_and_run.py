@@ -323,18 +323,42 @@ if app_config is not None:
     rag_logger.info("STARTUP", "Model paths configuration completed")
 
 
+def normalize_llm_model_path(model_path: str) -> str:
+    """Normalize LLM model path to ensure consistent comparison"""
+    if not model_path:
+        return str(LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf")
+
+    model_path_obj = Path(model_path)
+
+    # Resolve to absolute path for consistent comparison
+    if model_path_obj.is_absolute():
+        return str(model_path_obj.resolve())
+
+    # If relative, try to find in LLM_MODELS_DIR
+    full_path = LLM_MODELS_DIR / model_path
+    if full_path.exists():
+        return str(full_path.resolve())
+
+    # Return resolved path even if doesn't exist (will error later)
+    return str(model_path_obj.resolve())
+
+
 def load_llm(model_path=None):
     """Load LLM model with caching and performance tracking"""
     global _llm_cache, _current_llm_path
     if model_path is None:
         model_path = _current_llm_path
 
-    # Check if reload needed
-    if _llm_cache is None or model_path != _current_llm_path:
+    # Normalize path to avoid reload due to path format differences
+    model_path = normalize_llm_model_path(model_path)
+    cached_path = normalize_llm_model_path(_current_llm_path) if _current_llm_path else None
+
+    # Check if reload needed (compare normalized paths)
+    if _llm_cache is None or model_path != cached_path:
         with _cache_lock:
-            if (
-                _llm_cache is None or model_path != _current_llm_path
-            ):  # Double-check locking
+            # Double-check with normalized paths
+            cached_path_inner = normalize_llm_model_path(_current_llm_path) if _current_llm_path else None
+            if _llm_cache is None or model_path != cached_path_inner:
                 # Check file exists
                 model_file = Path(model_path)
                 if not model_file.exists():
@@ -387,12 +411,14 @@ def load_llm(model_path=None):
                             "MODEL", f"Failed to get context_length from config: {e}"
                         )
 
-                # Load new model
+                # Load new model with optimized params
                 _llm_cache = Llama(
                     model_path=model_path,
                     n_ctx=context_length,
                     n_gpu_layers=N_GPU_LAYERS,
                     n_threads=N_THREADS,
+                    n_batch=512,  # Optimized for CPU inference
+                    use_mmap=True,  # Memory-map for faster loading
                     verbose=False,
                 )
                 _current_llm_path = model_path
@@ -715,7 +741,7 @@ def build_index_for_kb(kb: str):
 # EDU_EXPANSIONS, ROLE_EXPANSIONS imported from core.query
 
 
-def format_context_with_token_limit(items, max_tokens=12000):
+def format_context_with_token_limit(items, max_tokens=6000):
     """Wrapper for core format_context_with_token_limit with rag_logger"""
     return core_format_context_with_token_limit(items, max_tokens, logger=rag_logger)
 
@@ -978,6 +1004,7 @@ def retrieval_with_fusion(
     chunks,
     emb_model,
     top_k=5,
+    pool=None,
     session_id=None,
 ):
     """
@@ -993,7 +1020,7 @@ def retrieval_with_fusion(
     if not USE_RAG_FUSION:
         return hybrid_search(
             query, index, bm25, chunks, emb_model,
-            top_k=top_k, session_id=session_id
+            top_k=top_k, pool=pool, session_id=session_id
         )
 
     rag_logger.info("RAG_FUSION", f"RAG Fusion enabled, generating query variants...")
@@ -1388,6 +1415,25 @@ def preload_models():
         rag_logger.warning("PRELOAD", f"Failed to pre-load LLM model: {e}")
         rag_logger.warning("PRELOAD", "LLM model will be loaded on first request")
 
+    # Pre-load reranker model
+    try:
+        rag_logger.info("PRELOAD", "Pre-loading reranker model...")
+        start_time = time.perf_counter()
+
+        reranker = load_reranker()
+        load_time = time.perf_counter() - start_time
+
+        if reranker is not None:
+            rag_logger.info(
+                "PRELOAD", f"Reranker model pre-loaded successfully - time={load_time:.3f}s"
+            )
+        else:
+            rag_logger.warning("PRELOAD", "Reranker model not available")
+
+    except Exception as e:
+        rag_logger.warning("PRELOAD", f"Failed to pre-load reranker model: {e}")
+        rag_logger.warning("PRELOAD", "Reranker will be loaded on first request")
+
     rag_logger.info("PRELOAD", "Model pre-loading completed")
 
 
@@ -1444,7 +1490,7 @@ if __name__ == "__main__":
 
     rag_logger.info("STARTUP", f"Starting Uvicorn server on {args.host}:{args.port}")
     try:
-        uvicorn.run("index_and_run:app", host=args.host, port=args.port, reload=False)
+        uvicorn.run(app, host=args.host, port=args.port, reload=False)
     except Exception as e:
         rag_logger.error("STARTUP", f"Failed to start server: {e}")
         raise

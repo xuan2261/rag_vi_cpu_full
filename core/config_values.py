@@ -85,6 +85,15 @@ class RAGConfig:
         self.GRAPH_TOP_K = self._safe_int("GRAPH_TOP_K", 5)
         self.GRAPH_MERGE_WEIGHT = self._safe_float("GRAPH_MERGE_WEIGHT", 0.3)
 
+        # Cache config
+        self.CACHE_ENABLED = self._safe_bool("CACHE_ENABLED", True)
+        self.CACHE_MAX_ENTRIES = self._safe_int("CACHE_MAX_ENTRIES", 1000)
+        self.CACHE_TTL_SECONDS = self._safe_int("CACHE_TTL_SECONDS", 86400)  # 24h
+        self.CACHE_SEMANTIC_THRESHOLD = self._safe_float("CACHE_SEMANTIC_THRESHOLD", 0.92)
+
+        # LLM Generation config
+        self.MAX_TOKENS = self._safe_int("MAX_TOKENS", 600)  # Max output tokens
+
         # Processing config
         self.STRICT_MODE = self._safe_bool("STRICT_MODE", False)
         self.CHUNK_SIZE = self._safe_int("CHUNK_SIZE", 1200)

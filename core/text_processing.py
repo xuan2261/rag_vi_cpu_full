@@ -164,11 +164,15 @@ def format_context_with_token_limit(
     Returns:
         Formatted context string
     """
+    MAX_PASSAGE_CHARS = 1500  # Truncate each passage for faster processing
     result = []
     total_tokens = 0
 
     for i, item in enumerate(ctx_items, 1):
         text = item.get("text", "")
+        # Truncate long passages
+        if len(text) > MAX_PASSAGE_CHARS:
+            text = text[:MAX_PASSAGE_CHARS] + "..."
         meta = item.get("meta", {})
         source = meta.get("source", "unknown")
 

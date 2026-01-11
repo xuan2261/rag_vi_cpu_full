@@ -256,6 +256,32 @@ class AppState:
     def hybrid_pool(self):
         return self._hybrid_pool
 
+    def get_kb_version(self, kb: str) -> str:
+        """Get version hash for KB (based on index modification time)."""
+        import hashlib
+        from pathlib import Path
+
+        # Use INDEX_DIR from config if available
+        index_dir = self.get_config("INDEX_DIR", Path("index"))
+        if isinstance(index_dir, str):
+            index_dir = Path(index_dir)
+
+        index_path = index_dir / kb
+        if not index_path.exists():
+            return "unknown"
+
+        # Use modification time of index files as version
+        mtimes = []
+        for f in index_path.glob("*"):
+            if f.is_file():
+                mtimes.append(str(f.stat().st_mtime))
+
+        if not mtimes:
+            return "unknown"
+
+        version_str = ":".join(sorted(mtimes))
+        return hashlib.sha256(version_str.encode()).hexdigest()[:8]
+
 
 # Singleton instance
 _app_state = None

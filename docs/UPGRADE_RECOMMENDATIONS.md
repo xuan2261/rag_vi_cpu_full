@@ -87,14 +87,17 @@ def hybrid_search(
 
 ### 1.3 Duplicate Code
 
-**Vấn đề:** Có các file backup/copy không cần thiết:
-- `index_and_run_Save.py`
-- `index_and_run - Copy.py`
+**Vấn đề:** Có các file backup/copy không cần thiết.
 
-**Đề xuất:**
-- Xóa các file backup
-- Sử dụng Git để quản lý versions
-- Thêm vào `.gitignore`: `*_Save.py`, `* - Copy.py`
+**Trạng thái:** DA HOAN THANH (Phase 1 - Safe Cleanup)
+- Cac file backup da duoc di chuyen sang `_archive/`
+- `.gitignore` da duoc cap nhat de exclude `_archive/`
+
+**Files da di chuyen:**
+- `index_and_run_Save.py` → `_archive/`
+- `index_and_run - Copy.py` → `_archive/`
+- Cac file `system_prompt_vi_*.txt` versions cu
+- Cac file CSV test data cu
 
 ---
 
@@ -490,11 +493,15 @@ def metrics():
 
 ### 8.1 Files Cần Xóa
 
-| File | Lý do |
-|------|-------|
-| `index_and_run_Save.py` | Backup cũ, dùng Git |
-| `index_and_run - Copy.py` | Copy thừa |
-| `*.pyc`, `__pycache__` | Build artifacts |
+**Trạng thái:** DA HOAN THANH (Phase 1 - Safe Cleanup)
+
+| File | Trang thai |
+|------|------------|
+| `index_and_run_Save.py` | Da chuyen sang `_archive/` |
+| `index_and_run - Copy.py` | Da chuyen sang `_archive/` |
+| `*.pyc`, `__pycache__` | Da co trong `.gitignore` |
+
+> **Note:** Thu muc `_archive/` chua cac file backup/obsolete, duoc exclude khoi Git.
 
 ### 8.2 Consolidate Configs
 

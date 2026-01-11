@@ -1,0 +1,294 @@
+"""
+RAG Response Caching Module
+Two-tier cache: ExactQueryCache (hash) + SemanticCache (embedding similarity)
+"""
+
+import hashlib
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+
+try:
+    from cachetools import TTLCache
+except ImportError:
+    # Fallback to simple dict if cachetools not installed
+    TTLCache = None
+
+
+@dataclass
+class CacheEntry:
+    """Single cache entry with metadata."""
+    query: str
+    response: Dict[str, Any]
+    kb: str
+    kb_version: str
+    created_at: float
+    embedding: Optional[np.ndarray] = None
+    hit_count: int = 0
+
+
+@dataclass
+class CacheStats:
+    """Cache statistics."""
+    exact_hits: int = 0
+    semantic_hits: int = 0
+    misses: int = 0
+    total_queries: int = 0
+    invalidations: int = 0
+
+    @property
+    def hit_rate(self) -> float:
+        if self.total_queries == 0:
+            return 0.0
+        return (self.exact_hits + self.semantic_hits) / self.total_queries
+
+
+class RAGCache:
+    """
+    Two-tier cache for RAG responses.
+
+    Tier 1: ExactQueryCache - Hash-based exact match
+    Tier 2: SemanticCache - Embedding similarity match
+    """
+
+    def __init__(
+        self,
+        max_entries: int = 1000,
+        ttl_seconds: int = 86400,  # 24 hours
+        semantic_threshold: float = 0.92,
+        embedding_model=None,
+        enabled: bool = True,
+    ):
+        self.max_entries = max_entries
+        self.ttl_seconds = ttl_seconds
+        self.semantic_threshold = semantic_threshold
+        self.embedding_model = embedding_model
+        self.enabled = enabled
+
+        # Tier 1: Exact match cache
+        if TTLCache is not None:
+            self._exact_cache: Dict = TTLCache(maxsize=max_entries, ttl=ttl_seconds)
+        else:
+            self._exact_cache: Dict = {}
+
+        # Tier 2: Semantic cache
+        self._semantic_entries: List[CacheEntry] = []
+        self._semantic_embeddings: Optional[np.ndarray] = None
+
+        # KB version tracking
+        self._kb_versions: Dict[str, str] = {}
+
+        # Thread safety
+        self._lock = threading.RLock()
+
+        # Statistics
+        self.stats = CacheStats()
+
+    def _hash_query(self, query: str, kb: str) -> str:
+        """Generate hash key for exact match."""
+        normalized = query.strip().lower()
+        key = f"{kb}:{normalized}"
+        return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+    def _get_embedding(self, query: str) -> Optional[np.ndarray]:
+        """Get embedding for query."""
+        if self.embedding_model is None:
+            return None
+        try:
+            embedding = self.embedding_model.encode(
+                query,
+                normalize_embeddings=True,
+                show_progress_bar=False
+            )
+            return np.array(embedding, dtype=np.float32)
+        except Exception:
+            return None
+
+    def get(
+        self,
+        query: str,
+        kb: str,
+        kb_version: Optional[str] = None
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        """
+        Look up query in cache.
+
+        Returns:
+            (response, cache_type) where cache_type is "exact", "semantic", or "miss"
+        """
+        if not self.enabled:
+            return None, "disabled"
+
+        with self._lock:
+            self.stats.total_queries += 1
+
+            # Check KB version invalidation
+            if kb_version and kb in self._kb_versions:
+                if self._kb_versions[kb] != kb_version:
+                    self._invalidate_kb(kb)
+
+            # Tier 1: Exact match
+            hash_key = self._hash_query(query, kb)
+            if hash_key in self._exact_cache:
+                entry = self._exact_cache[hash_key]
+                if entry.kb_version == kb_version or kb_version is None:
+                    entry.hit_count += 1
+                    self.stats.exact_hits += 1
+                    return entry.response, "exact"
+
+            # Tier 2: Semantic match
+            if self._semantic_embeddings is not None and len(self._semantic_entries) > 0:
+                query_emb = self._get_embedding(query)
+                if query_emb is not None:
+                    # Cosine similarity (embeddings are normalized)
+                    similarities = np.dot(self._semantic_embeddings, query_emb)
+                    max_idx = np.argmax(similarities)
+                    max_sim = similarities[max_idx]
+
+                    if max_sim >= self.semantic_threshold:
+                        entry = self._semantic_entries[max_idx]
+                        if entry.kb == kb and (entry.kb_version == kb_version or kb_version is None):
+                            entry.hit_count += 1
+                            self.stats.semantic_hits += 1
+                            return entry.response, "semantic"
+
+            self.stats.misses += 1
+            return None, "miss"
+
+    def put(
+        self,
+        query: str,
+        response: Dict[str, Any],
+        kb: str,
+        kb_version: str,
+    ) -> None:
+        """Store response in cache."""
+        if not self.enabled:
+            return
+
+        with self._lock:
+            # Update KB version
+            self._kb_versions[kb] = kb_version
+
+            # Create entry
+            embedding = self._get_embedding(query)
+            entry = CacheEntry(
+                query=query,
+                response=response,
+                kb=kb,
+                kb_version=kb_version,
+                created_at=time.time(),
+                embedding=embedding,
+            )
+
+            # Store in exact cache
+            hash_key = self._hash_query(query, kb)
+            self._exact_cache[hash_key] = entry
+
+            # Store in semantic cache (if embedding available)
+            if embedding is not None:
+                # Evict old entries BEFORE adding new one
+                if len(self._semantic_entries) >= self.max_entries:
+                    self._evict_semantic()
+
+                self._semantic_entries.append(entry)
+                self._rebuild_semantic_index()
+
+    def _rebuild_semantic_index(self) -> None:
+        """Rebuild semantic embeddings matrix."""
+        if not self._semantic_entries:
+            self._semantic_embeddings = None
+            return
+
+        embeddings = [e.embedding for e in self._semantic_entries if e.embedding is not None]
+        if embeddings:
+            self._semantic_embeddings = np.vstack(embeddings)
+        else:
+            self._semantic_embeddings = None
+
+    def _evict_semantic(self) -> None:
+        """Evict oldest semantic cache entries (keep 80% of max)."""
+        target = int(self.max_entries * 0.8)
+        if len(self._semantic_entries) <= target:
+            return
+
+        # Sort by created_at, keep newest
+        self._semantic_entries.sort(key=lambda e: e.created_at, reverse=True)
+        self._semantic_entries = self._semantic_entries[:target]
+        self._rebuild_semantic_index()
+
+    def _invalidate_kb(self, kb: str) -> None:
+        """Invalidate all cache entries for a KB."""
+        # Exact cache: remove matching entries
+        keys_to_remove = [
+            k for k, v in list(self._exact_cache.items())
+            if hasattr(v, 'kb') and v.kb == kb
+        ]
+        for k in keys_to_remove:
+            try:
+                del self._exact_cache[k]
+            except KeyError:
+                pass
+
+        # Semantic cache: filter out KB entries
+        self._semantic_entries = [
+            e for e in self._semantic_entries if e.kb != kb
+        ]
+        self._rebuild_semantic_index()
+
+        self.stats.invalidations += 1
+
+    def invalidate_all(self) -> None:
+        """Clear all caches."""
+        with self._lock:
+            self._exact_cache.clear()
+            self._semantic_entries.clear()
+            self._semantic_embeddings = None
+            self._kb_versions.clear()
+            self.stats.invalidations += 1
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Get cache statistics."""
+        with self._lock:
+            return {
+                "enabled": self.enabled,
+                "exact_hits": self.stats.exact_hits,
+                "semantic_hits": self.stats.semantic_hits,
+                "misses": self.stats.misses,
+                "total_queries": self.stats.total_queries,
+                "hit_rate": round(self.stats.hit_rate, 4),
+                "invalidations": self.stats.invalidations,
+                "exact_cache_size": len(self._exact_cache),
+                "semantic_cache_size": len(self._semantic_entries),
+            }
+
+
+# Singleton instance
+_cache_instance: Optional[RAGCache] = None
+_cache_lock = threading.Lock()
+
+
+def get_cache(embedding_model=None, **kwargs) -> RAGCache:
+    """Get or create singleton cache instance."""
+    global _cache_instance
+    with _cache_lock:
+        if _cache_instance is None:
+            _cache_instance = RAGCache(
+                embedding_model=embedding_model,
+                **kwargs
+            )
+        elif embedding_model is not None and _cache_instance.embedding_model is None:
+            _cache_instance.embedding_model = embedding_model
+        return _cache_instance
+
+
+def reset_cache() -> None:
+    """Reset cache instance (for testing)."""
+    global _cache_instance
+    with _cache_lock:
+        if _cache_instance:
+            _cache_instance.invalidate_all()
+        _cache_instance = None

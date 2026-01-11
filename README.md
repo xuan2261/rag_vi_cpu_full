@@ -138,6 +138,11 @@ rag_vi_cpu_full/
 │       ├── marked.min.js
 │       └── purify.min.js
 │
+├── scripts/                  # Utility scripts
+│   ├── check_and_install_packages.py
+│   ├── download_vietnamese_model.py
+│   └── update_config.py
+│
 ├── tests/                    # 156 unit tests
 ├── docs/                     # Documentation
 ├── data/                     # Knowledge base documents

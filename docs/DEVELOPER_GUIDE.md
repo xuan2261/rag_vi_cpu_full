@@ -37,7 +37,7 @@ cd rag_vi_cpu_full
 python -m venv .venv
 
 # Activate (Windows)
-.venv\Scripts\activate
+.venv\Scripts\Activate.ps1
 
 # Activate (Linux/Mac)
 source .venv/bin/activate
@@ -131,12 +131,12 @@ rag_vi_cpu_full/
 
 ### 2.2 Nguyên Tắc Phân Chia
 
-| Layer | Chức năng | Ví dụ |
-|-------|-----------|-------|
-| `index_and_run.py` | Orchestration, khởi tạo | Load models, start server |
-| `core/` | Business logic, algorithms | Search, text processing |
-| `routes/` | HTTP endpoints, request handling | /ask, /kb/list |
-| `tests/` | Unit và integration tests | test_search.py |
+| Layer              | Chức năng                        | Ví dụ                     |
+| ------------------ | -------------------------------- | ------------------------- |
+| `index_and_run.py` | Orchestration, khởi tạo          | Load models, start server |
+| `core/`            | Business logic, algorithms       | Search, text processing   |
+| `routes/`          | HTTP endpoints, request handling | /ask, /kb/list            |
+| `tests/`           | Unit và integration tests        | test_search.py            |
 
 ### 2.3 Import Convention
 
@@ -175,22 +175,22 @@ def my_new_function(
 ) -> List[Dict]:
     """
     Mô tả function.
-    
+
     Args:
         param1: Mô tả param1
         param2: Mô tả param2
         external_fn: Injected dependency
         logger: Optional logger
-        
+
     Returns:
         List of results
     """
     if logger:
         logger.info(f"Processing: {param1}")
-    
+
     # Logic here
     result = []
-    
+
     return result
 ```
 
@@ -236,7 +236,7 @@ class RAGContext:
     @property
     def my_new_function(self) -> Optional[Callable]:
         return self._my_new_function
-    
+
     @my_new_function.setter
     def my_new_function(self, fn: Callable):
         self._my_new_function = fn
@@ -270,7 +270,7 @@ router = APIRouter()
 class MyRequest(BaseModel):
     field1: str
     field2: int
-    
+
     model_config = {"protected_namespaces": ()}
 
 class MyResponse(BaseModel):
@@ -283,10 +283,10 @@ async def my_endpoint(req: MyRequest):
     Mô tả endpoint.
     """
     state = get_app_state()
-    
+
     # Sử dụng dependencies từ state
     result = state.some_function(req.field1)
-    
+
     return MyResponse(
         result=result,
         metadata={"processed": True}
@@ -352,9 +352,9 @@ Sử dụng standard responses cho consistency:
 
 from fastapi import APIRouter
 from core.responses import (
-    success_response, 
-    paginate, 
-    error_response, 
+    success_response,
+    paginate,
+    error_response,
     ErrorCode,
     APIError
 )
@@ -454,40 +454,40 @@ from unittest.mock import Mock, patch
 
 class TestMyFeature:
     """Tests for my_feature module."""
-    
+
     def setup_method(self):
         """Setup trước mỗi test."""
         # Reset singletons
         from core.config_values import RAGConfig
         RAGConfig.reset()
-    
+
     def test_basic_functionality(self):
         """Test chức năng cơ bản."""
         from core.my_feature import my_new_function
-        
+
         result = my_new_function("input", 10)
-        
+
         assert result is not None
         assert isinstance(result, list)
-    
+
     def test_with_mocked_dependency(self):
         """Test với mock dependency."""
         from core.my_feature import my_new_function
-        
+
         mock_fn = Mock(return_value="mocked")
-        
+
         result = my_new_function(
-            "input", 
-            10, 
+            "input",
+            10,
             external_fn=mock_fn
         )
-        
+
         mock_fn.assert_called_once()
-    
+
     def test_error_handling(self):
         """Test xử lý lỗi."""
         from core.my_feature import my_new_function
-        
+
         with pytest.raises(ValueError):
             my_new_function("", -1)  # Invalid input
 ```
@@ -508,24 +508,24 @@ def client():
 
 class TestAskEndpoint:
     """Integration tests for /ask endpoint."""
-    
+
     def test_ask_success(self, client):
         """Test successful query."""
         response = client.post("/ask", json={
             "question": "Test question",
             "kb": "test_kb"
         })
-        
+
         assert response.status_code == 200
         assert "answer" in response.json()
-    
+
     def test_ask_invalid_kb(self, client):
         """Test với KB không tồn tại."""
         response = client.post("/ask", json={
             "question": "Test",
             "kb": "nonexistent_kb"
         })
-        
+
         assert response.status_code == 404
 ```
 
@@ -602,12 +602,12 @@ Sessions được lưu trong `debug/sessions/`:
   "steps": [
     {
       "name": "search",
-      "data": {"query": "...", "results_count": 10},
+      "data": { "query": "...", "results_count": 10 },
       "duration_ms": 150
     },
     {
       "name": "rerank",
-      "data": {"input_count": 10, "output_count": 5},
+      "data": { "input_count": 10, "output_count": 5 },
       "duration_ms": 200
     }
   ]
@@ -715,7 +715,7 @@ chunk_size = 512
 def setup_method(self):
     from core.config_values import RAGConfig
     from core.rag_context import RAGContext
-    
+
     RAGConfig.reset()
     RAGContext.reset()
 ```
@@ -725,16 +725,16 @@ def setup_method(self):
 ```javascript
 // Đúng: Sử dụng DOMPurify cho user content
 function displayContent(userContent) {
-    const sanitized = DOMPurify.sanitize(userContent, {
-        ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'ul', 'li'],
-        ALLOWED_ATTR: ['class']
-    });
-    element.innerHTML = sanitized;
+  const sanitized = DOMPurify.sanitize(userContent, {
+    ALLOWED_TAGS: ["p", "br", "strong", "em", "ul", "li"],
+    ALLOWED_ATTR: ["class"],
+  });
+  element.innerHTML = sanitized;
 }
 
 // Sai: innerHTML trực tiếp với user content
 function displayContent(userContent) {
-    element.innerHTML = userContent;  // XSS vulnerability!
+  element.innerHTML = userContent; // XSS vulnerability!
 }
 ```
 
@@ -743,16 +743,16 @@ function displayContent(userContent) {
 ```javascript
 // Đúng: Debounce search input
 const debouncedSearch = debounce((query) => {
-    performSearch(query);
+  performSearch(query);
 }, 300);
 
-searchInput.addEventListener('input', (e) => {
-    debouncedSearch(e.target.value);
+searchInput.addEventListener("input", (e) => {
+  debouncedSearch(e.target.value);
 });
 
 // Sai: Search on every keystroke
-searchInput.addEventListener('input', (e) => {
-    performSearch(e.target.value);  // Too many requests!
+searchInput.addEventListener("input", (e) => {
+  performSearch(e.target.value); // Too many requests!
 });
 ```
 
@@ -760,11 +760,11 @@ searchInput.addEventListener('input', (e) => {
 
 ```javascript
 // Sử dụng CacheManager cho API responses
-const data = await CacheManager.fetch('/api/data', {}, 5 * 60 * 1000);
+const data = await CacheManager.fetch("/api/data", {}, 5 * 60 * 1000);
 
 // Sử dụng SettingsManager cho user preferences
-SettingsManager.set('theme', 'dark');
-const theme = SettingsManager.get('theme');
+SettingsManager.set("theme", "dark");
+const theme = SettingsManager.get("theme");
 ```
 
 ---
@@ -828,4 +828,4 @@ ctx.clear_all_caches()
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) - Tổng quan kiến trúc
 - [MODULES.md](./MODULES.md) - Chi tiết các module
-- [API_DOCS.md](../API_DOCS.md) - API documentation
+- [API_DOCS.md](./API_DOCS.md) - API documentation

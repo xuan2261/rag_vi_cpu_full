@@ -372,4 +372,4 @@ GET  /api/analytics/recent
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) - Kiến trúc hệ thống
 - [MODULES.md](./MODULES.md) - Chi tiết các module
-- [API_DOCS.md](../API_DOCS.md) - API documentation
+- [API_DOCS.md](./API_DOCS.md) - API documentation

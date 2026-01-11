@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from model_performance_tracker import ModelInfo
+from core.cache import get_cache
 
 from .state import get_app_state
 
@@ -135,7 +136,7 @@ def create_streaming_response_generator(
                 {"role": "user", "content": user_prompt},
             ],
             temperature=0.1,
-            max_tokens=1200,
+            max_tokens=600,
             top_p=0.9,
             repeat_penalty=1.1,
             stream=True,
@@ -220,7 +221,7 @@ def create_streaming_response_generator(
             answer_length=len(ans),
             llm_model=req.llm_model or current_llm_path,
             temperature=0.1,
-            max_tokens=1200,
+            max_tokens=600,
             answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
         )
 
@@ -452,7 +453,7 @@ def api_ask_stream(req: AskReq):
             )
         else:
             # Fetch more candidates to allow for filtering
-            fetch_top_k = min(req.top_k * 2, 15)
+            fetch_top_k = min(req.top_k * 2, 6)
 
             ctx_items = state.hybrid_search(
                 q,
@@ -572,6 +573,34 @@ def api_ask(req: AskReq):
     debug_session_id = rag_debugger.start_session()
 
     rag_logger.start_timer("total_request")
+    request_start_time = time.perf_counter()
+
+    # Cache lookup - check before full RAG pipeline
+    try:
+        cache = get_cache(embedding_model=state.get_emb())
+        kb_version = state.get_kb_version(req.kb)
+        cached_response, cache_type = cache.get(
+            query=req.question,
+            kb=req.kb,
+            kb_version=kb_version
+        )
+
+        if cached_response:
+            total_time = time.perf_counter() - request_start_time
+            rag_logger.info("CACHE", f"Cache HIT ({cache_type}) - query: {req.question[:50]}...")
+            rag_debugger.end_session(debug_session_id)
+            # Add cache metadata to response
+            cached_response = cached_response.copy()
+            cached_response["cache_hit"] = cache_type
+            cached_response["metrics"] = {
+                "total_time": total_time,
+                "cache_type": cache_type,
+            }
+            return cached_response
+
+        rag_logger.info("CACHE", f"Cache MISS - query: {req.question[:50]}...")
+    except Exception as e:
+        rag_logger.warning("CACHE", f"Cache lookup failed: {e}")
 
     # Log request info
     rag_logger.info(
@@ -672,7 +701,7 @@ def api_ask(req: AskReq):
         )
     else:
         # Fetch more candidates to allow for filtering
-        fetch_top_k = min(req.top_k * 2, 15)
+        fetch_top_k = min(req.top_k * 2, 6)
 
         ctx_items = state.hybrid_search(
             q,
@@ -943,5 +972,18 @@ def api_ask(req: AskReq):
             "session_id": debug_session_id,
             "summary": debug_summary.summary if debug_summary else None,
         }
+
+    # Cache the response
+    try:
+        cache = get_cache()
+        kb_version = state.get_kb_version(req.kb)
+        cache.put(
+            query=req.question,
+            response=response.copy(),  # Don't cache debug info
+            kb=req.kb,
+            kb_version=kb_version
+        )
+    except Exception as e:
+        rag_logger.warning("CACHE", f"Failed to cache response: {e}")
 
     return response

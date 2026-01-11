@@ -464,6 +464,7 @@ async def api_info():
                 "multi_kb",
                 "hybrid_search",
                 "reranking",
+                "caching",
             ],
             "endpoints": {
                 "health": "/api/v1/health",
@@ -471,6 +472,52 @@ async def api_info():
                 "knowledge_bases": "/api/v1/knowledge-bases",
                 "status": "/api/v1/status",
                 "dashboard": "/api/v1/dashboard/summary",
+                "cache": "/api/v1/cache/stats",
             },
         }
     )
+
+
+# =============================================================================
+#                           CACHE MANAGEMENT
+# =============================================================================
+
+# Rate limiting for cache clear (simple in-memory tracking)
+_cache_clear_last_call = 0
+_CACHE_CLEAR_COOLDOWN = 60  # seconds between cache clears
+
+
+@router.get("/cache/stats")
+async def get_cache_stats():
+    """Get cache statistics including hit rate, entry counts, and invalidations."""
+    try:
+        from core.cache import get_cache
+        cache = get_cache()
+        return success_response(cache.get_stats())
+    except Exception as e:
+        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to get cache stats: {e}")
+
+
+@router.post("/cache/clear")
+async def clear_cache():
+    """Clear all cached responses. Rate limited to prevent DoS."""
+    import time
+    global _cache_clear_last_call
+
+    # Rate limiting check
+    now = time.time()
+    if now - _cache_clear_last_call < _CACHE_CLEAR_COOLDOWN:
+        remaining = int(_CACHE_CLEAR_COOLDOWN - (now - _cache_clear_last_call))
+        return error_response(
+            ErrorCode.RATE_LIMITED,
+            f"Cache clear rate limited. Try again in {remaining}s"
+        )
+
+    try:
+        from core.cache import get_cache
+        cache = get_cache()
+        cache.invalidate_all()
+        _cache_clear_last_call = now
+        return success_response({"message": "Cache cleared successfully"})
+    except Exception as e:
+        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to clear cache: {e}")

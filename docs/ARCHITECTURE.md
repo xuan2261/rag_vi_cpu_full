@@ -631,5 +631,5 @@ rag_vi_cpu_full/
 
 - [MODULES.md](./MODULES.md) - Chi tiết từng module
 - [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) - Hướng dẫn phát triển
-- [API_DOCS.md](../API_DOCS.md) - API documentation
+- [API_DOCS.md](./API_DOCS.md) - API documentation
 - [UPGRADE_RECOMMENDATIONS.md](./UPGRADE_RECOMMENDATIONS.md) - Đề xuất nâng cấp

@@ -1,0 +1,5 @@
+# Activate venv và chạy server
+.venv\Scripts\activate
+python index_and_run.py
+
+# Mở browser tại http://localhost:8008
