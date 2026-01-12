@@ -5,7 +5,7 @@
 - **Dependencies**: Phase 1 (config values)
 - **Effort**: 4 hours
 - **Priority**: P1
-- **Status**: pending
+- **Status**: completed (2026-01-12)
 
 ## Overview
 Enhance existing `core/cache.py` with embedding cache decorator and rerank score cache. Target 50-80% latency reduction for repeated/similar queries.

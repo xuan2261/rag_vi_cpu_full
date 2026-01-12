@@ -54,9 +54,15 @@ class RAGConfig:
         )
 
         # LLM config
-        self.CTX_LEN = self._safe_int("CTX_LEN", 16384)
+        self.CTX_LEN = self._safe_int("CTX_LEN", 8192)  # Reduced from 16384 for faster inference
         self.N_GPU_LAYERS = self._safe_int("N_GPU_LAYERS", 0)
         self.N_THREADS = self._safe_int("N_THREADS", os.cpu_count() or 4)
+
+        # LLM optimization params (Phase 4)
+        self.LLM_N_BATCH = self._safe_int("LLM_N_BATCH", 512)  # Batch size for prompt processing
+        self.LLM_USE_MMAP = self._safe_bool("LLM_USE_MMAP", True)  # Memory-map model for faster loading
+        self.LLM_USE_MLOCK = self._safe_bool("LLM_USE_MLOCK", False)  # Lock model in RAM (requires permissions)
+        self.LLM_OFFLOAD_KVCACHE = self._safe_bool("LLM_OFFLOAD_KVCACHE", True)  # Offload KV cache to GPU (GPU only)
 
         # Server config
         self.HOST = os.environ.get("HOST", "0.0.0.0")
@@ -91,8 +97,24 @@ class RAGConfig:
         self.CACHE_TTL_SECONDS = self._safe_int("CACHE_TTL_SECONDS", 86400)  # 24h
         self.CACHE_SEMANTIC_THRESHOLD = self._safe_float("CACHE_SEMANTIC_THRESHOLD", 0.88)  # was 0.92, more cache hits
 
+        # Phase 2: Enhanced caching config
+        self.CACHE_EMBEDDING_SIZE = self._safe_int("CACHE_EMBEDDING_SIZE", 5000)  # LRU cache for embeddings
+        self.CACHE_RERANK_SIZE = self._safe_int("CACHE_RERANK_SIZE", 10000)  # Cache for rerank scores
+        self.CACHE_RETRIEVAL_TTL = self._safe_int("CACHE_RETRIEVAL_TTL", 1800)  # 30min TTL for retrieval cache
+
+        # Phase 3: Reranker optimization config
+        self.RERANKER_USE_GPU = self._safe_bool("RERANKER_USE_GPU", False)  # Auto-detect if possible
+        self.RERANKER_USE_FP16 = self._safe_bool("RERANKER_USE_FP16", True)  # FP16 for faster inference
+        self.RERANKER_BATCH_SIZE = self._safe_int("RERANKER_BATCH_SIZE", 8)  # Batch size for reranking
+        self.RERANKER_MAX_CANDIDATES = self._safe_int("RERANKER_MAX_CANDIDATES", 4)  # Max candidates to fetch (was 6)
+        self.RERANKER_MIN_SCORE = self._safe_float("RERANKER_MIN_SCORE", 0.15)  # Min score threshold
+
         # Context optimization config
         self.MAX_CONTEXT_TOKENS = self._safe_int("MAX_CONTEXT_TOKENS", 6144)  # was 12000, 50% reduction
+
+        # Phase 5: Parallel search config
+        self.USE_PARALLEL_SEARCH = self._safe_bool("USE_PARALLEL_SEARCH", True)  # Run FAISS+BM25 in parallel
+        self.PARALLEL_SEARCH_WORKERS = self._safe_int("PARALLEL_SEARCH_WORKERS", 2)  # ThreadPoolExecutor workers
 
         # LLM Generation config
         self.MAX_TOKENS = self._safe_int("MAX_TOKENS", 600)  # Max output tokens

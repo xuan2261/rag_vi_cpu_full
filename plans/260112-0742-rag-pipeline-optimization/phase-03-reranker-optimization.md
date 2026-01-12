@@ -5,7 +5,7 @@
 - **Dependencies**: Phase 2 (rerank cache)
 - **Effort**: 3 hours
 - **Priority**: P2
-- **Status**: pending
+- **Status**: completed (2026-01-12)
 
 ## Overview
 Optimize reranking step from 3.89s to <2s (CPU) or <0.5s (GPU). Reduce candidates, enable GPU option, tune batch processing.

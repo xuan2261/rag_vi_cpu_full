@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from model_performance_tracker import ModelInfo
 from core.cache import get_cache
+from core.config_values import get_config
 
 from .state import get_app_state
 
@@ -91,7 +92,12 @@ def create_streaming_response_generator(
     llm_session_id: str,
     request_start_time: float,
 ) -> Iterator[str]:
-    """Generator for streaming LLM response, yields JSON-encoded chunks"""
+    """Generator for streaming LLM response, yields JSON-encoded chunks
+
+    Phase 5 Optimization:
+    - Yields initial metadata immediately before LLM starts
+    - Tracks time to first token (TTFT) for performance monitoring
+    """
     # Suppress unused parameter warnings
     _ = emb_model, index, chunks, bm25, q
 
@@ -106,7 +112,10 @@ def create_streaming_response_generator(
 
     try:
         rag_logger.info("STREAMING", "Starting streaming response generator")
-        # Yield initial metadata
+
+        # Phase 5: Yield initial metadata IMMEDIATELY before LLM starts
+        # This reduces perceived latency by showing progress to the user
+        metadata_start = time.perf_counter()
         initial_data = {
             "type": "metadata",
             "data": {
@@ -116,6 +125,7 @@ def create_streaming_response_generator(
                 "context_length": len(context),
                 "citations_count": len(ctx_items),
                 "retrieval_time": retrieval_time,
+                "time_to_metadata": time.perf_counter() - request_start_time,
                 "models": {
                     "llm": req.llm_model or current_llm_path,
                     "embedding": req.emb_model or current_emb_path,
@@ -123,11 +133,15 @@ def create_streaming_response_generator(
             },
         }
         yield f"data: {json.dumps(initial_data, ensure_ascii=False)}\n\n"
-        rag_logger.info("STREAMING", "Yielded initial metadata")
+        rag_logger.info("STREAMING", f"Yielded initial metadata in {(time.perf_counter() - metadata_start)*1000:.1f}ms")
 
         # Start LLM generation with streaming
         rag_logger.start_timer("llm_generation")
         rag_logger.info("STREAMING", "Starting LLM generation")
+
+        # Phase 5: Track time to first token
+        llm_start_time = time.perf_counter()
+        time_to_first_token = None
 
         # Create streaming chat completion with enhanced parameters
         stream = llm.create_chat_completion(
@@ -152,19 +166,27 @@ def create_streaming_response_generator(
                 content = delta.get("content", "")
 
                 if content:
+                    # Phase 5: Track time to first token
+                    if time_to_first_token is None:
+                        time_to_first_token = time.perf_counter() - llm_start_time
+                        rag_logger.info("STREAMING", f"Time to first token: {time_to_first_token*1000:.1f}ms")
+
                     full_answer += content
                     tokens_count += 1
 
-                    # Yield content chunk
+                    # Yield content chunk with TTFT on first token
                     chunk_data = {
                         "type": "content",
                         "data": {"content": content, "tokens_so_far": tokens_count},
                     }
+                    # Include TTFT in first content chunk
+                    if tokens_count == 1:
+                        chunk_data["data"]["time_to_first_token"] = time_to_first_token
                     yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
 
         try:
             generation_time = rag_logger.end_timer("llm_generation", log_result=False)
-        except:
+        except Exception:
             generation_time = 0.0
 
         # Clean the response
@@ -173,6 +195,10 @@ def create_streaming_response_generator(
         # Calculate final metrics
         total_time = time.perf_counter() - request_start_time
         tokens_per_second = tokens_count / generation_time if generation_time > 0 else 0
+
+        # Phase 5: Track TTFT metric
+        if time_to_first_token is not None:
+            rag_logger.track_metric("time_to_first_token", time_to_first_token, "performance")
 
         # End performance tracking sessions
         model_tracker.end_session(
@@ -191,6 +217,7 @@ def create_streaming_response_generator(
                 "tokens_per_second": tokens_per_second,
                 "answer_length": len(ans),
                 "context_utilization": len(context) / 8000,
+                "time_to_first_token": time_to_first_token or 0,
             },
         )
 
@@ -453,7 +480,9 @@ def api_ask_stream(req: AskReq):
             )
         else:
             # Fetch more candidates to allow for filtering
-            fetch_top_k = min(req.top_k * 2, 6)
+            # Phase 3: Use config for max candidates
+            config = get_config()
+            fetch_top_k = min(req.top_k * 2, config.RERANKER_MAX_CANDIDATES)
 
             ctx_items = state.hybrid_search(
                 q,

@@ -5,7 +5,7 @@
 - **Dependencies**: Phase 1 (context reduction)
 - **Effort**: 4 hours
 - **Priority**: P1 (highest impact)
-- **Status**: pending
+- **Status**: completed (2026-01-12)
 
 ## Overview
 Optimize LLM generation from 75.35s to <20s (CPU) or <3s (GPU). This is the critical bottleneck (94.5% of total time). GPU offload provides 10-50x speedup.

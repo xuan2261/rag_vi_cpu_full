@@ -1,12 +1,13 @@
 ---
 title: "RAG Pipeline Full Optimization"
 description: "Optimize RAG pipeline from 80s to <30s (CPU) / <5s (GPU)"
-status: in-progress
+status: completed
 priority: P1
 effort: 16h
 branch: master
 tags: [performance, rag, optimization, caching, llm]
 created: 2026-01-12
+completed: 2026-01-12
 ---
 
 # RAG Pipeline Full Optimization Plan
@@ -21,10 +22,10 @@ created: 2026-01-12
 | Phase | Focus | Effort | Expected Gain |
 |-------|-------|--------|---------------|
 | [Phase 1](phase-01-quick-wins.md) | Config tuning | 2h | 20-30% | **COMPLETED** 2026-01-12 |
-| [Phase 2](phase-02-caching-enhancement.md) | Cache layer | 4h | 50-80% (cached) |
-| [Phase 3](phase-03-reranker-optimization.md) | Reranker | 3h | 50-70% rerank |
-| [Phase 4](phase-04-llm-optimization.md) | LLM/GPU | 4h | 5-50x |
-| [Phase 5](phase-05-architecture-improvements.md) | Async/streaming | 3h | 30-40% |
+| [Phase 2](phase-02-caching-enhancement.md) | Cache layer | 4h | 50-80% (cached) | **COMPLETED** 2026-01-12 |
+| [Phase 3](phase-03-reranker-optimization.md) | Reranker | 3h | 50-70% rerank | **COMPLETED** 2026-01-12 |
+| [Phase 4](phase-04-llm-optimization.md) | LLM/GPU | 4h | 5-50x | **COMPLETED** 2026-01-12 |
+| [Phase 5](phase-05-architecture-improvements.md) | Async/streaming | 3h | 30-40% | **COMPLETED** 2026-01-12 |
 
 ## Key Files
 
@@ -87,6 +88,6 @@ created: 2026-01-12
 
 ### Action Items
 - [x] Phase 1: Keep TOP_K=5 (not reduce to 3)
-- [ ] Phase 4: Remove fast model routing
-- [ ] Phase 4: Add GPU auto-detection
-- [ ] All: Add feature flag env vars
+- [x] Phase 4: Remove fast model routing
+- [x] Phase 4: Add GPU auto-detection
+- [x] All: Add feature flag env vars

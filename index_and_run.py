@@ -84,6 +84,7 @@ from core.search import (
 )
 from core.rrf_fusion import rag_fusion_search
 from core.crag_evaluation import crag_lite_pipeline
+from core.async_search import parallel_search_sync
 from core.text_processing import (
     clean_response_text,
     estimate_tokens,
@@ -344,7 +345,15 @@ def normalize_llm_model_path(model_path: str) -> str:
 
 
 def load_llm(model_path=None):
-    """Load LLM model with caching and performance tracking"""
+    """Load LLM model with caching and performance tracking.
+
+    Phase 4 optimizations:
+    - Configurable n_batch for prompt processing speed
+    - use_mmap for faster model loading
+    - use_mlock for keeping model in RAM (optional)
+    - offload_kqv for GPU KV cache offloading
+    - Warmup after loading for consistent first-query latency
+    """
     global _llm_cache, _current_llm_path
     if model_path is None:
         model_path = _current_llm_path
@@ -370,6 +379,14 @@ def load_llm(model_path=None):
                     if not model_file.exists():
                         raise RuntimeError(f"Không tìm thấy GGUF model: {model_path}")
 
+                # Get LLM optimization params from config (Phase 4)
+                from core.config_values import get_config
+                config = get_config()
+                n_batch = config.LLM_N_BATCH
+                use_mmap = config.LLM_USE_MMAP
+                use_mlock = config.LLM_USE_MLOCK
+                offload_kqv = config.LLM_OFFLOAD_KVCACHE and N_GPU_LAYERS > 0
+
                 # Register for performance tracking
                 model_info = ModelInfo(
                     name=model_file.stem,
@@ -388,10 +405,19 @@ def load_llm(model_path=None):
                         "model_path": model_path,
                         "context_length": CTX_LEN,
                         "gpu_layers": N_GPU_LAYERS,
+                        "n_batch": n_batch,
+                        "use_mmap": use_mmap,
+                        "use_mlock": use_mlock,
+                        "offload_kqv": offload_kqv,
                     },
                 )
 
                 rag_logger.model_loading(f"Đang tải LLM model: {model_path}")
+                rag_logger.model_loading(
+                    f"LLM params: n_batch={n_batch}, use_mmap={use_mmap}, "
+                    f"use_mlock={use_mlock}, offload_kqv={offload_kqv}"
+                )
+
                 # Release old model memory
                 if _llm_cache is not None:
                     del _llm_cache
@@ -411,16 +437,24 @@ def load_llm(model_path=None):
                             "MODEL", f"Failed to get context_length from config: {e}"
                         )
 
+                # Build Llama constructor kwargs
+                llama_kwargs = {
+                    "model_path": model_path,
+                    "n_ctx": context_length,
+                    "n_gpu_layers": N_GPU_LAYERS,
+                    "n_threads": N_THREADS,
+                    "n_batch": n_batch,
+                    "use_mmap": use_mmap,
+                    "use_mlock": use_mlock,
+                    "verbose": False,
+                }
+
+                # Add offload_kqv only if GPU layers > 0 (GPU mode)
+                if N_GPU_LAYERS > 0 and offload_kqv:
+                    llama_kwargs["offload_kqv"] = True
+
                 # Load new model with optimized params
-                _llm_cache = Llama(
-                    model_path=model_path,
-                    n_ctx=context_length,
-                    n_gpu_layers=N_GPU_LAYERS,
-                    n_threads=N_THREADS,
-                    n_batch=512,  # Optimized for CPU inference
-                    use_mmap=True,  # Memory-map for faster loading
-                    verbose=False,
-                )
+                _llm_cache = Llama(**llama_kwargs)
                 _current_llm_path = model_path
 
                 # End performance tracking
@@ -428,6 +462,18 @@ def load_llm(model_path=None):
                 rag_logger.model_loading(
                     f"LLM model đã tải thành công - thời gian={load_metrics.get('response_time', 0):.3f}s"
                 )
+
+                # Warmup: Run a short inference to initialize internal states
+                try:
+                    rag_logger.model_loading("Running LLM warmup...")
+                    _llm_cache.create_chat_completion(
+                        messages=[{"role": "user", "content": "Hi"}],
+                        max_tokens=1,
+                        temperature=0.0,
+                    )
+                    rag_logger.model_loading("LLM warmup completed")
+                except Exception as e:
+                    rag_logger.warning("MODEL", f"LLM warmup failed (non-critical): {e}")
 
     return _llm_cache
 
@@ -503,18 +549,60 @@ _reranker_cache = None
 
 
 def load_reranker():
-    """Load reranker with singleton caching"""
+    """Load reranker with singleton caching, GPU support, and FP16 optimization"""
     global _reranker_cache
     if _reranker_cache is not None:
         return _reranker_cache
     if FlagReranker is None:
         rag_logger.warning("RERANK", "FlagEmbedding not installed; reranker OFF")
         return None
+
+    # Phase 3: Get reranker config
+    from core.config_values import get_config
+    config = get_config()
+    use_gpu = config.RERANKER_USE_GPU
+    use_fp16 = config.RERANKER_USE_FP16
+
+    # Auto-detect GPU if enabled
+    device = "cpu"
+    if use_gpu:
+        try:
+            import torch
+            if torch.cuda.is_available():
+                device = "cuda"
+                rag_logger.info("RERANK", "GPU detected, using CUDA for reranker")
+            else:
+                rag_logger.info("RERANK", "GPU requested but not available, falling back to CPU")
+                use_fp16 = False  # FP16 not beneficial on CPU
+        except ImportError:
+            rag_logger.info("RERANK", "PyTorch not available, using CPU")
+            use_fp16 = False
+
+    # CPU doesn't benefit from FP16
+    if device == "cpu":
+        use_fp16 = False
+
     try:
-        _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=False)
-        rag_logger.model_loading(f"Reranker loaded: {RERANKER_PATH}")
+        # Try loading with device parameter (newer FlagEmbedding versions)
+        try:
+            _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=use_fp16, device=device)
+            rag_logger.model_loading(f"Reranker loaded: {RERANKER_PATH} (device={device}, fp16={use_fp16})")
+        except TypeError:
+            # Fallback for older versions without device parameter
+            _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=use_fp16)
+            rag_logger.model_loading(f"Reranker loaded: {RERANKER_PATH} (fp16={use_fp16}, device param not supported)")
         return _reranker_cache
     except Exception as e:
+        # Fallback to basic loading if GPU/FP16 fails
+        if use_gpu or use_fp16:
+            rag_logger.warning("RERANK", f"GPU/FP16 loading failed: {e}, trying CPU fallback")
+            try:
+                _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=False)
+                rag_logger.model_loading(f"Reranker loaded (CPU fallback): {RERANKER_PATH}")
+                return _reranker_cache
+            except Exception as e2:
+                rag_logger.error("RERANK", f"CPU fallback also failed: {e2}; reranker OFF")
+                return None
         rag_logger.error("RERANK", f"Failed to load: {e}; reranker OFF")
         return None
 
@@ -768,8 +856,13 @@ def hybrid_search(
     alpha=None,
     bm25_boost=None,
     session_id=None,
+    use_parallel=None,
 ):
-    """Hybrid search combining FAISS vector search and BM25 keyword search"""
+    """Hybrid search combining FAISS vector search and BM25 keyword search
+
+    Args:
+        use_parallel: If True, run FAISS and BM25 in parallel. Defaults to config.USE_PARALLEL_SEARCH.
+    """
     t0 = time.perf_counter()
     if pool is None:
         pool = HYBRID_POOL
@@ -777,6 +870,12 @@ def hybrid_search(
         alpha = HYBRID_ALPHA
     if bm25_boost is None:
         bm25_boost = BM25_BOOST
+
+    # Phase 5: Get parallel search config
+    from core.config_values import get_config
+    config = get_config()
+    if use_parallel is None:
+        use_parallel = config.USE_PARALLEL_SEARCH
 
     # Use smaller pool for better performance
     effective_pool = min(pool, len(chunks))
@@ -792,55 +891,100 @@ def hybrid_search(
         augmented_query=q_aug,
         effective_pool=effective_pool,
         total_chunks=len(chunks),
+        use_parallel=use_parallel,
     )
 
     rag_logger.retrieval_performance(
-        f"query_norm='{normalize_text(query)}' | query_expanded='{q_aug}' | chunks={len(chunks)} | pool={effective_pool}"
+        f"query_norm='{normalize_text(query)}' | query_expanded='{q_aug}' | chunks={len(chunks)} | pool={effective_pool} | parallel={use_parallel}"
     )
 
-    # Debug: Embedding encoding
+    # Debug: Embedding encoding (with cache)
     rag_logger.start_timer("embedding_encode")
-    q_emb = emb_model.encode([q_aug], normalize_embeddings=True).astype("float32")
-    D, I = index.search(q_emb, effective_pool)
-    faiss_ids = I[0].tolist()
-    faiss_s = D[0].tolist()
-    fa_map = {
-        cid: sc for cid, sc in zip(faiss_ids, faiss_s) if cid >= 0
-    }  # Filter invalid IDs
+    from core.cache import get_embedding_cache
+    emb_cache = get_embedding_cache()
+    cached_emb = emb_cache.get(q_aug)
+    if cached_emb is not None:
+        q_emb = cached_emb.reshape(1, -1)
+        rag_logger.step_debugging("Embedding cache HIT")
+    else:
+        q_emb = emb_model.encode([q_aug], normalize_embeddings=True).astype("float32")
+        emb_cache.put(q_aug, q_emb[0])
+        rag_logger.step_debugging("Embedding cache MISS - computed and stored")
     embed_time = rag_logger.end_timer("embedding_encode", log_result=False)
 
-    rag_debugger.breakpoint(
-        "embedding_encode",
-        session_id=session_id,
-        query=q_aug,
-        embedding_time=embed_time,
-        embedding_shape=q_emb.shape,
-        faiss_results_count=len([x for x in faiss_ids if x >= 0]),
-        top_faiss_scores=faiss_s[:5],
-    )
+    # Phase 5: Parallel or sequential FAISS+BM25 search
+    if use_parallel:
+        # Run FAISS and BM25 in parallel using ThreadPoolExecutor
+        rag_logger.start_timer("parallel_search")
+        fa_map, bm_map = parallel_search_sync(
+            index=index,
+            bm25=bm25,
+            q_emb=q_emb,
+            q_aug=q_aug,
+            effective_pool=effective_pool,
+            max_workers=config.PARALLEL_SEARCH_WORKERS,
+        )
+        parallel_time = rag_logger.end_timer("parallel_search", log_result=False)
+        rag_logger.step_debugging(f"Parallel search completed in {parallel_time:.3f}s")
 
-    top_f = sorted(zip(faiss_ids, faiss_s), key=lambda x: x[1], reverse=True)[
-        : min(5, len(faiss_ids))
-    ]
-    rag_logger.step_debugging(f"FAISS top results: {top_f}")
+        # Log top results for debugging
+        top_f = sorted(fa_map.items(), key=lambda x: x[1], reverse=True)[:5]
+        top_b = sorted(bm_map.items(), key=lambda x: x[1], reverse=True)[:5]
+        rag_logger.step_debugging(f"FAISS top results: {top_f}")
+        rag_logger.step_debugging(f"BM25 top results: {top_b}")
 
-    # Debug: BM25 search
-    rag_logger.start_timer("bm25_search")
-    bm_map = {}
-    if bm25 is not None:
-        token_q = tokenize_vi(q_aug)
-        if token_q:  # Only proceed if we have tokens
-            scores = bm25.get_scores(token_q)
-            # Use numpy for faster operations
-            top_indices = np.argpartition(scores, -effective_pool)[-effective_pool:]
-            bm_map = {int(i): float(scores[i]) for i in top_indices if scores[i] > 0}
-            top_b = sorted(
-                [(int(i), float(scores[i])) for i in top_indices],
-                key=lambda x: x[1],
-                reverse=True,
-            )[: min(5, len(top_indices))]
-            rag_logger.step_debugging(f"BM25 top results: {top_b}")
-    bm25_time = rag_logger.end_timer("bm25_search", log_result=False)
+        rag_debugger.breakpoint(
+            "parallel_search",
+            session_id=session_id,
+            query=q_aug,
+            parallel_time=parallel_time,
+            faiss_results_count=len(fa_map),
+            bm25_results_count=len(bm_map),
+            top_faiss_scores=[s for _, s in top_f],
+        )
+    else:
+        # Sequential search (original behavior)
+        rag_logger.start_timer("faiss_search")
+        D, I = index.search(q_emb, effective_pool)
+        faiss_ids = I[0].tolist()
+        faiss_s = D[0].tolist()
+        fa_map = {
+            cid: sc for cid, sc in zip(faiss_ids, faiss_s) if cid >= 0
+        }  # Filter invalid IDs
+        faiss_time = rag_logger.end_timer("faiss_search", log_result=False)
+
+        rag_debugger.breakpoint(
+            "embedding_encode",
+            session_id=session_id,
+            query=q_aug,
+            embedding_time=embed_time,
+            embedding_shape=q_emb.shape,
+            faiss_results_count=len([x for x in faiss_ids if x >= 0]),
+            top_faiss_scores=faiss_s[:5],
+        )
+
+        top_f = sorted(zip(faiss_ids, faiss_s), key=lambda x: x[1], reverse=True)[
+            : min(5, len(faiss_ids))
+        ]
+        rag_logger.step_debugging(f"FAISS top results: {top_f}")
+
+        # Debug: BM25 search
+        rag_logger.start_timer("bm25_search")
+        bm_map = {}
+        if bm25 is not None:
+            token_q = tokenize_vi(q_aug)
+            if token_q:  # Only proceed if we have tokens
+                scores = bm25.get_scores(token_q)
+                # Use numpy for faster operations
+                top_indices = np.argpartition(scores, -effective_pool)[-effective_pool:]
+                bm_map = {int(i): float(scores[i]) for i in top_indices if scores[i] > 0}
+                top_b = sorted(
+                    [(int(i), float(scores[i])) for i in top_indices],
+                    key=lambda x: x[1],
+                    reverse=True,
+                )[: min(5, len(top_indices))]
+                rag_logger.step_debugging(f"BM25 top results: {top_b}")
+        bm25_time = rag_logger.end_timer("bm25_search", log_result=False)
 
     rag_debugger.breakpoint(
         "bm25_search",
@@ -1067,8 +1211,8 @@ def retrieval_with_fusion(
     return results
 
 
-def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
-    """Rerank passages with threshold filtering using cross-encoder model"""
+def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
+    """Rerank passages with threshold filtering using cross-encoder model with batching"""
     rag_logger.start_timer("reranking")
     rr = load_reranker()
     if rr is None or not passages:
@@ -1078,10 +1222,56 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
         )
         return passages[:top_k]
 
-    pairs = [(query, p["text"]) for p in passages]
-    scores = rr.compute_score(pairs, normalize=True)
+    # Phase 3: Get reranker config
+    from core.config_values import get_config
+    config = get_config()
+    batch_size = config.RERANKER_BATCH_SIZE
+    if min_score is None:
+        min_score = config.RERANKER_MIN_SCORE
 
-    # THÊM DÒNG NÀY ĐỂ GÁN ĐIỂM SỐ VÀO TỪNG CHUNK
+    # Phase 2: Use rerank cache
+    from core.cache import get_rerank_cache
+    rerank_cache = get_rerank_cache()
+
+    # Check cache for each passage
+    doc_texts = [p["text"] for p in passages]
+    cached_scores = rerank_cache.batch_get(query, doc_texts)
+
+    # Identify which passages need reranking
+    uncached_indices = [i for i in range(len(passages)) if i not in cached_scores]
+    cache_hits = len(cached_scores)
+    cache_misses = len(uncached_indices)
+
+    rag_logger.step_debugging(f"Rerank cache: {cache_hits} hits, {cache_misses} misses")
+
+    # Phase 3: Compute scores with batching for uncached passages
+    if uncached_indices:
+        uncached_pairs = [(query, passages[i]["text"]) for i in uncached_indices]
+
+        # Batch processing for better performance
+        all_uncached_scores = []
+        for batch_start in range(0, len(uncached_pairs), batch_size):
+            batch_end = min(batch_start + batch_size, len(uncached_pairs))
+            batch_pairs = uncached_pairs[batch_start:batch_end]
+            batch_scores = rr.compute_score(batch_pairs, normalize=True)
+            # Handle single score vs list
+            if isinstance(batch_scores, (int, float)):
+                all_uncached_scores.append(batch_scores)
+            else:
+                all_uncached_scores.extend(batch_scores)
+
+        uncached_scores = all_uncached_scores
+
+        # Store in cache and merge with cached scores
+        uncached_texts = [passages[i]["text"] for i in uncached_indices]
+        rerank_cache.batch_put(query, uncached_texts, uncached_scores)
+
+        # Merge scores
+        for idx, score in zip(uncached_indices, uncached_scores):
+            cached_scores[idx] = score
+
+    # Assign scores to passages
+    scores = [cached_scores.get(i, 0.0) for i in range(len(passages))]
     for p, s in zip(passages, scores):
         p["rerank_score"] = s
 
@@ -1106,7 +1296,7 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
         for p in out[: min(5, len(out))]
     ]
     rag_logger.retrieval_performance(f"Rerank preview: {preview}")
-    rag_logger.timing_benchmark(f"Reranking time: {rerank_time:.3f}s")
+    rag_logger.timing_benchmark(f"Reranking time: {rerank_time:.3f}s (batch_size={batch_size})")
 
     # Debug: Reranking results
     rag_debugger.breakpoint(
@@ -1120,6 +1310,7 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=0.15):
         top_scores=scores[:5] if len(scores) >= 5 else scores,
         score_improvement=max(scores) - min(scores) if scores else 0,
         rerank_preview=preview[:3],
+        batch_size=batch_size,
     )
 
     # Track metrics

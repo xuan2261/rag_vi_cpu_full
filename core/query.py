@@ -232,3 +232,92 @@ Câu hỏi: {q}
     if logger:
         logger.step_debugging(f"Query decomposition: {subs[:3] if subs else [q]}")
     return subs[:3] if subs else [q]
+
+
+# =============================================================================
+#                    PHASE 5: QUERY ROUTING / PIPELINE CONFIG
+# =============================================================================
+
+
+def is_simple_query(q: str) -> bool:
+    """
+    Detect if query is simple (short, single intent, no complex conditions).
+
+    Simple queries:
+    - Short length (< 50 chars)
+    - Single question word
+    - No conjunctions like "và", "hoặc", "nhưng"
+    - No comparison words
+
+    Args:
+        q: Query string
+
+    Returns:
+        True if query is considered simple
+    """
+    q_lower = q.lower().strip()
+
+    # Length-based heuristic
+    if len(q) > 100:
+        return False
+
+    # Check for complex conjunctions
+    complex_patterns = [
+        " và ", " hoặc ", " nhưng ", " nếu ", " khi ",
+        " so sánh ", " khác nhau ", " giống nhau ",
+        " tất cả ", " liệt kê ", " chi tiết ",
+    ]
+    for pattern in complex_patterns:
+        if pattern in q_lower:
+            return False
+
+    # Check word count
+    words = q_lower.split()
+    if len(words) > 15:
+        return False
+
+    # Multiple question marks indicate complex query
+    if q.count("?") > 1:
+        return False
+
+    return True
+
+
+def get_pipeline_config(query: str) -> dict:
+    """
+    Get pipeline configuration based on query complexity.
+
+    Phase 5: Query routing for optimal performance.
+    - Simple queries: fewer results, shorter responses
+    - Complex queries: more results, longer responses
+
+    Args:
+        query: The user's query string
+
+    Returns:
+        Dict with pipeline configuration:
+        - top_k: Number of chunks to retrieve
+        - max_tokens: Max tokens for LLM response
+        - use_reranker: Whether to use reranker
+        - complexity: 'simple' or 'complex'
+
+    Example:
+        >>> config = get_pipeline_config("Giảng viên cần bằng gì?")
+        >>> config
+        {'top_k': 3, 'max_tokens': 400, 'use_reranker': True, 'complexity': 'simple'}
+    """
+    if is_simple_query(query):
+        return {
+            "top_k": 3,
+            "max_tokens": 400,
+            "use_reranker": True,
+            "complexity": "simple",
+        }
+    else:
+        return {
+            "top_k": 5,
+            "max_tokens": 800,
+            "use_reranker": True,
+            "complexity": "complex",
+        }
+

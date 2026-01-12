@@ -6,6 +6,7 @@ Two-tier cache: ExactQueryCache (hash) + SemanticCache (embedding similarity)
 import hashlib
 import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -303,3 +304,238 @@ def reset_cache() -> None:
         if _cache_instance:
             _cache_instance.invalidate_all()
         _cache_instance = None
+
+
+# =============================================================================
+#                    Phase 2: Enhanced Caching Layer
+# =============================================================================
+
+
+class EmbeddingCache:
+    """
+    LRU cache for text embeddings.
+    Thread-safe with stats tracking.
+    """
+
+    def __init__(self, maxsize: int = 5000):
+        self.maxsize = maxsize
+        self._cache: OrderedDict[str, np.ndarray] = OrderedDict()  # LRU via OrderedDict
+        self._lock = threading.RLock()
+
+        # Stats
+        self._hits = 0
+        self._misses = 0
+
+    def _make_key(self, text: str) -> str:
+        """Generate cache key from text using SHA256 hash."""
+        normalized = text.strip().lower()
+        return hashlib.sha256(normalized.encode()).hexdigest()[:16]
+
+    def get(self, text: str) -> Optional[np.ndarray]:
+        """Get cached embedding for text."""
+        key = self._make_key(text)
+        with self._lock:
+            if key in self._cache:
+                self._hits += 1
+                # Move to end for LRU (O(1) operation)
+                self._cache.move_to_end(key)
+                return self._cache[key]
+            self._misses += 1
+            return None
+
+    def put(self, text: str, embedding: np.ndarray) -> None:
+        """Store embedding in cache."""
+        key = self._make_key(text)
+        with self._lock:
+            # If key exists, move to end
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                self._cache[key] = embedding
+                return
+
+            # Evict oldest if at capacity (O(1) with popitem)
+            while len(self._cache) >= self.maxsize:
+                self._cache.popitem(last=False)
+
+            self._cache[key] = embedding
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Get cache statistics."""
+        with self._lock:
+            total = self._hits + self._misses
+            return {
+                "type": "embedding_cache",
+                "size": len(self._cache),
+                "maxsize": self.maxsize,
+                "hits": self._hits,
+                "misses": self._misses,
+                "hit_rate": round(self._hits / total, 4) if total > 0 else 0.0,
+            }
+
+    def clear(self) -> None:
+        """Clear all cached embeddings."""
+        with self._lock:
+            self._cache.clear()
+
+
+class RerankCache:
+    """
+    TTL-based cache for rerank scores.
+    Key format: "{query_hash}:{doc_hash}" -> score
+    Thread-safe with batch operations.
+    """
+
+    def __init__(self, maxsize: int = 10000, ttl_seconds: int = 1800):
+        self.maxsize = maxsize
+        self.ttl_seconds = ttl_seconds
+        self._lock = threading.RLock()
+
+        # Use TTLCache if available, else fallback to dict with manual TTL
+        if TTLCache is not None:
+            self._cache: Dict = TTLCache(maxsize=maxsize, ttl=ttl_seconds)
+        else:
+            self._cache: Dict[str, Tuple[float, float]] = {}  # key -> (score, timestamp)
+
+        self._has_ttlcache = TTLCache is not None
+
+        # Stats
+        self._hits = 0
+        self._misses = 0
+
+    def _make_key(self, query: str, doc_text: str) -> str:
+        """Generate cache key from query and document."""
+        q_hash = hashlib.sha256(query.strip().lower().encode()).hexdigest()[:16]
+        d_hash = hashlib.sha256(doc_text.strip().encode()).hexdigest()[:16]
+        return f"{q_hash}:{d_hash}"
+
+    def _is_expired(self, timestamp: float) -> bool:
+        """Check if entry is expired (for non-TTLCache fallback)."""
+        return time.time() - timestamp > self.ttl_seconds
+
+    def get(self, query: str, doc_text: str) -> Optional[float]:
+        """Get cached rerank score."""
+        key = self._make_key(query, doc_text)
+        with self._lock:
+            if key in self._cache:
+                if self._has_ttlcache:
+                    self._hits += 1
+                    return self._cache[key]
+                else:
+                    score, timestamp = self._cache[key]
+                    if not self._is_expired(timestamp):
+                        self._hits += 1
+                        return score
+                    else:
+                        del self._cache[key]
+            self._misses += 1
+            return None
+
+    def put(self, query: str, doc_text: str, score: float) -> None:
+        """Store rerank score in cache."""
+        key = self._make_key(query, doc_text)
+        with self._lock:
+            if self._has_ttlcache:
+                self._cache[key] = score
+            else:
+                # Manual eviction for fallback
+                if len(self._cache) >= self.maxsize:
+                    # Remove oldest entries
+                    sorted_items = sorted(self._cache.items(), key=lambda x: x[1][1])
+                    for old_key, _ in sorted_items[:len(self._cache) // 4]:
+                        del self._cache[old_key]
+                self._cache[key] = (score, time.time())
+
+    def batch_get(self, query: str, doc_texts: List[str]) -> Dict[int, float]:
+        """
+        Batch get rerank scores.
+        Returns dict of {index: score} for cache hits.
+        """
+        results = {}
+        for i, doc_text in enumerate(doc_texts):
+            score = self.get(query, doc_text)
+            if score is not None:
+                results[i] = score
+        return results
+
+    def batch_put(self, query: str, doc_texts: List[str], scores: List[float]) -> None:
+        """Batch store rerank scores."""
+        for doc_text, score in zip(doc_texts, scores):
+            self.put(query, doc_text, score)
+
+    def get_stats(self) -> Dict[str, Any]:
+        """Get cache statistics."""
+        with self._lock:
+            total = self._hits + self._misses
+            return {
+                "type": "rerank_cache",
+                "size": len(self._cache),
+                "maxsize": self.maxsize,
+                "ttl_seconds": self.ttl_seconds,
+                "hits": self._hits,
+                "misses": self._misses,
+                "hit_rate": round(self._hits / total, 4) if total > 0 else 0.0,
+                "using_ttlcache": self._has_ttlcache,
+            }
+
+    def clear(self) -> None:
+        """Clear all cached scores."""
+        with self._lock:
+            self._cache.clear()
+
+
+# Singleton instances for enhanced caches
+_embedding_cache: Optional[EmbeddingCache] = None
+_rerank_cache: Optional[RerankCache] = None
+_enhanced_cache_lock = threading.Lock()
+
+
+def get_embedding_cache() -> EmbeddingCache:
+    """Get or create singleton EmbeddingCache instance."""
+    global _embedding_cache
+    with _enhanced_cache_lock:
+        if _embedding_cache is None:
+            config = get_config()
+            maxsize = getattr(config, "CACHE_EMBEDDING_SIZE", 5000)
+            _embedding_cache = EmbeddingCache(maxsize=maxsize)
+        return _embedding_cache
+
+
+def get_rerank_cache() -> RerankCache:
+    """Get or create singleton RerankCache instance."""
+    global _rerank_cache
+    with _enhanced_cache_lock:
+        if _rerank_cache is None:
+            config = get_config()
+            maxsize = getattr(config, "CACHE_RERANK_SIZE", 10000)
+            ttl = getattr(config, "CACHE_RETRIEVAL_TTL", 1800)
+            _rerank_cache = RerankCache(maxsize=maxsize, ttl_seconds=ttl)
+        return _rerank_cache
+
+
+def get_all_cache_stats() -> Dict[str, Any]:
+    """Get combined stats from all cache layers."""
+    stats = {
+        "rag_cache": get_cache().get_stats(),
+    }
+
+    # Only include enhanced caches if they've been initialized
+    global _embedding_cache, _rerank_cache
+    if _embedding_cache is not None:
+        stats["embedding_cache"] = _embedding_cache.get_stats()
+    if _rerank_cache is not None:
+        stats["rerank_cache"] = _rerank_cache.get_stats()
+
+    return stats
+
+
+def reset_all_caches() -> None:
+    """Reset all cache instances (for testing)."""
+    global _embedding_cache, _rerank_cache
+    reset_cache()  # Reset RAGCache
+    with _enhanced_cache_lock:
+        if _embedding_cache:
+            _embedding_cache.clear()
+        _embedding_cache = None
+        if _rerank_cache:
+            _rerank_cache.clear()
+        _rerank_cache = None

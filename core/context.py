@@ -217,6 +217,106 @@ def reorder_context_by_relevance(ctx_items: List[Dict], query: str) -> List[Dict
     return reordered
 
 
+# =============================================================================
+#                    CONTEXT COMPRESSION (Phase 4)
+# =============================================================================
+
+
+def compress_passage(text: str, max_chars: int = 800) -> str:
+    """
+    Compress a single passage by keeping start (60%) and end (30%) portions.
+    Middle content is truncated with ellipsis to reduce context size while
+    preserving key information (usually at beginning and conclusion).
+
+    Args:
+        text: Original passage text
+        max_chars: Maximum characters to keep (default 800)
+
+    Returns:
+        Compressed text with middle portion truncated
+    """
+    if not text or len(text) <= max_chars:
+        return text
+
+    # Calculate portions: 60% start, 30% end, 10% for ellipsis
+    start_chars = int(max_chars * 0.6)
+    end_chars = int(max_chars * 0.3)
+
+    # Find clean break points (sentence or newline boundaries)
+    start_portion = text[:start_chars]
+    end_portion = text[-end_chars:]
+
+    # Try to break at sentence boundary for start
+    last_period = max(
+        start_portion.rfind("."),
+        start_portion.rfind("。"),
+        start_portion.rfind("\n"),
+    )
+    if last_period > start_chars * 0.7:
+        start_portion = start_portion[: last_period + 1]
+
+    # Try to break at sentence boundary for end
+    first_period = min(
+        end_portion.find(".") if end_portion.find(".") >= 0 else len(end_portion),
+        end_portion.find("。") if end_portion.find("。") >= 0 else len(end_portion),
+        end_portion.find("\n") if end_portion.find("\n") >= 0 else len(end_portion),
+    )
+    if first_period < end_chars * 0.3 and first_period > 0:
+        end_portion = end_portion[first_period + 1 :]
+
+    return f"{start_portion.strip()} [...] {end_portion.strip()}"
+
+
+def compress_context_items(
+    items: List[Dict], max_total_chars: int = 6000, max_per_item: int = 800
+) -> List[Dict]:
+    """
+    Compress multiple context items to fit within total character limit.
+    Applies compression to each item and stops when limit is reached.
+
+    Args:
+        items: List of context items with 'text' and 'meta' keys
+        max_total_chars: Maximum total characters for all items (default 6000)
+        max_per_item: Maximum characters per item (default 800)
+
+    Returns:
+        List of compressed context items (copies, originals unchanged)
+    """
+    if not items:
+        return []
+
+    compressed = []
+    total_chars = 0
+
+    for item in items:
+        text = item.get("text", "")
+
+        # Compress individual passage
+        compressed_text = compress_passage(text, max_per_item)
+
+        # Check if adding this item would exceed limit
+        if total_chars + len(compressed_text) > max_total_chars:
+            # Try with further compression
+            remaining_chars = max_total_chars - total_chars
+            if remaining_chars > 200:  # Only add if meaningful content fits
+                compressed_text = compress_passage(text, remaining_chars)
+                compressed.append({
+                    **item,
+                    "text": compressed_text,
+                    "compressed": True,
+                })
+            break
+
+        compressed.append({
+            **item,
+            "text": compressed_text,
+            "compressed": len(compressed_text) < len(text),
+        })
+        total_chars += len(compressed_text)
+
+    return compressed
+
+
 def format_context_for_llm(ctx_items: List[Dict], max_tokens: int = 2000) -> str:
     """
     Format context items for LLM consumption.

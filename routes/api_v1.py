@@ -5,6 +5,7 @@ Provides versioned API endpoints under /api/v1/ prefix.
 This allows for future API versioning while maintaining backward compatibility.
 """
 
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -484,16 +485,17 @@ async def api_info():
 
 # Rate limiting for cache clear (simple in-memory tracking)
 _cache_clear_last_call = 0
+_cache_clear_lock = threading.Lock()  # Thread-safe rate limiting
 _CACHE_CLEAR_COOLDOWN = 60  # seconds between cache clears
 
 
 @router.get("/cache/stats")
 async def get_cache_stats():
-    """Get cache statistics including hit rate, entry counts, and invalidations."""
+    """Get cache statistics including hit rate, entry counts, and invalidations for all cache layers."""
     try:
-        from core.cache import get_cache
-        cache = get_cache()
-        return success_response(cache.get_stats())
+        from core.cache import get_all_cache_stats
+        stats = get_all_cache_stats()
+        return success_response(stats)
     except Exception as e:
         return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to get cache stats: {e}")
 
@@ -504,20 +506,21 @@ async def clear_cache():
     import time
     global _cache_clear_last_call
 
-    # Rate limiting check
-    now = time.time()
-    if now - _cache_clear_last_call < _CACHE_CLEAR_COOLDOWN:
-        remaining = int(_CACHE_CLEAR_COOLDOWN - (now - _cache_clear_last_call))
-        return error_response(
-            ErrorCode.RATE_LIMITED,
-            f"Cache clear rate limited. Try again in {remaining}s"
-        )
+    # Thread-safe rate limiting check
+    with _cache_clear_lock:
+        now = time.time()
+        if now - _cache_clear_last_call < _CACHE_CLEAR_COOLDOWN:
+            remaining = int(_CACHE_CLEAR_COOLDOWN - (now - _cache_clear_last_call))
+            return error_response(
+                ErrorCode.RATE_LIMITED,
+                f"Cache clear rate limited. Try again in {remaining}s"
+            )
 
-    try:
-        from core.cache import get_cache
-        cache = get_cache()
-        cache.invalidate_all()
-        _cache_clear_last_call = now
-        return success_response({"message": "Cache cleared successfully"})
-    except Exception as e:
-        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to clear cache: {e}")
+        try:
+            from core.cache import get_cache
+            cache = get_cache()
+            cache.invalidate_all()
+            _cache_clear_last_call = now
+            return success_response({"message": "Cache cleared successfully"})
+        except Exception as e:
+            return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to clear cache: {e}")
