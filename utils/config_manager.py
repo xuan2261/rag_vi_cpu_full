@@ -177,10 +177,10 @@ class RetrievalConfig:
     Optimized for Vietnamese legal documents
     """
 
-    # Hybrid search weights
-    HYBRID_ALPHA = safe_float_from_env("HYBRID_ALPHA", 0.9)  # 90% FAISS, 10% BM25
-    BM25_BOOST = safe_float_from_env("BM25_BOOST", 0.7)  # BM25 boost factor
-    HYBRID_POOL = safe_int_from_env("HYBRID_POOL", 60)  # Candidate pool size
+    # Hybrid search weights (optimized for Vietnamese legal docs)
+    HYBRID_ALPHA = safe_float_from_env("HYBRID_ALPHA", 0.75)  # was 0.9, better BM25 balance
+    BM25_BOOST = safe_float_from_env("BM25_BOOST", 1.0)  # was 0.7, full keyword matching
+    HYBRID_POOL = safe_int_from_env("HYBRID_POOL", 40)  # was 60, reduced for efficiency
 
     # Chunking
     CHUNK_SIZE = safe_int_from_env("CHUNK_SIZE", 1200)  # Characters per chunk
@@ -188,7 +188,7 @@ class RetrievalConfig:
 
     # Retrieval limits
     TOP_K_DEFAULT = safe_int_from_env("TOP_K", 5)  # Default number of results
-    MAX_CONTEXT_TOKENS = safe_int_from_env("MAX_CONTEXT_TOKENS", 12000)
+    MAX_CONTEXT_TOKENS = safe_int_from_env("MAX_CONTEXT_TOKENS", 6144)  # was 12000, 50% reduction
 
     # Reranking
     MIN_RERANK_SCORE = safe_float_from_env("MIN_RERANK_SCORE", 0.15)  # 15% threshold

@@ -62,10 +62,10 @@ class RAGConfig:
         self.HOST = os.environ.get("HOST", "0.0.0.0")
         self.PORT = self._safe_int("PORT", 8000)
 
-        # Hybrid search config
-        self.HYBRID_ALPHA = self._safe_float("HYBRID_ALPHA", 0.9)
-        self.BM25_BOOST = self._safe_float("BM25_BOOST", 0.7)
-        self.HYBRID_POOL = self._safe_int("HYBRID_POOL", 60)
+        # Hybrid search config (optimized for Vietnamese legal docs)
+        self.HYBRID_ALPHA = self._safe_float_range("HYBRID_ALPHA", 0.75, 0.0, 1.0)  # validated [0,1]
+        self.BM25_BOOST = self._safe_float("BM25_BOOST", 1.0)  # was 0.7, full keyword matching
+        self.HYBRID_POOL = self._safe_int("HYBRID_POOL", 40)  # was 60, reduced for efficiency
 
         # RAG Fusion config (Phase 1)
         self.USE_RAG_FUSION = self._safe_bool("USE_RAG_FUSION", False)
@@ -89,7 +89,10 @@ class RAGConfig:
         self.CACHE_ENABLED = self._safe_bool("CACHE_ENABLED", True)
         self.CACHE_MAX_ENTRIES = self._safe_int("CACHE_MAX_ENTRIES", 1000)
         self.CACHE_TTL_SECONDS = self._safe_int("CACHE_TTL_SECONDS", 86400)  # 24h
-        self.CACHE_SEMANTIC_THRESHOLD = self._safe_float("CACHE_SEMANTIC_THRESHOLD", 0.92)
+        self.CACHE_SEMANTIC_THRESHOLD = self._safe_float("CACHE_SEMANTIC_THRESHOLD", 0.88)  # was 0.92, more cache hits
+
+        # Context optimization config
+        self.MAX_CONTEXT_TOKENS = self._safe_int("MAX_CONTEXT_TOKENS", 6144)  # was 12000, 50% reduction
 
         # LLM Generation config
         self.MAX_TOKENS = self._safe_int("MAX_TOKENS", 600)  # Max output tokens
@@ -123,6 +126,13 @@ class RAGConfig:
             return float(os.environ.get(env_var, default))
         except (ValueError, TypeError):
             return default
+
+    def _safe_float_range(self, env_var: str, default: float, min_val: float, max_val: float) -> float:
+        """Safely get float from environment with range validation"""
+        value = self._safe_float(env_var, default)
+        if value < min_val or value > max_val:
+            return default
+        return value
 
     def _safe_bool(self, env_var: str, default: bool) -> bool:
         """Safely get bool from environment"""

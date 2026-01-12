@@ -12,6 +12,54 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ---
 
+## [2.3.0] - 2025-01-12
+
+### Phase 1 Quick Wins - RAG Pipeline Optimization
+
+Phiên bản này tối ưu hóa RAG pipeline cho Vietnamese legal documents với các thay đổi config và cải thiện hiệu suất.
+
+### Changed (Thay đổi)
+
+#### `core/config_values.py` - Config Optimization
+- **HYBRID_ALPHA**: 0.9 → 0.75 (tối ưu cho Vietnamese legal docs, cân bằng semantic/keyword)
+- **BM25_BOOST**: 0.7 → 1.0 (full keyword matching cho legal terminology)
+- **HYBRID_POOL**: 60 → 40 (giảm pool size, tăng hiệu suất)
+- **CACHE_SEMANTIC_THRESHOLD**: 0.92 → 0.88 (tăng cache hits)
+- **MAX_CONTEXT_TOKENS**: 12000 → 6144 (giảm 50%, tối ưu context window)
+- Thêm `_safe_float_range()` method cho validation HYBRID_ALPHA trong [0,1]
+
+#### `core/search.py`
+- Sử dụng `MAX_CONTEXT_TOKENS` từ config thay vì hardcoded value
+
+#### `core/cache.py`
+- Cache semantic threshold giờ đọc từ `get_config()` thay vì hardcoded
+
+#### `utils/config_manager.py`
+- Đồng bộ config values với core/config_values.py
+
+### Technical Details
+
+#### Config Validation
+```python
+def _safe_float_range(self, env_var: str, default: float, min_val: float, max_val: float) -> float:
+    """Safely get float from environment with range validation"""
+    value = self._safe_float(env_var, default)
+    if value < min_val or value > max_val:
+        return default
+    return value
+```
+
+#### Optimized Defaults Table
+| Config | Before | After | Reason |
+|--------|--------|-------|--------|
+| HYBRID_ALPHA | 0.9 | 0.75 | Better balance semantic/keyword for legal docs |
+| BM25_BOOST | 0.7 | 1.0 | Full keyword matching importance |
+| HYBRID_POOL | 60 | 40 | Reduced pool, faster processing |
+| CACHE_SEMANTIC_THRESHOLD | 0.92 | 0.88 | More aggressive caching |
+| MAX_CONTEXT_TOKENS | 12000 | 6144 | 50% reduction, fits model context |
+
+---
+
 ## [2.2.0] - 2024-12-21
 
 ### Frontend Improvements & Analytics Release

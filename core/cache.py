@@ -11,6 +11,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from .config_values import get_config
+
 try:
     from cachetools import TTLCache
 except ImportError:
@@ -272,13 +274,22 @@ _cache_lock = threading.Lock()
 
 
 def get_cache(embedding_model=None, **kwargs) -> RAGCache:
-    """Get or create singleton cache instance."""
+    """Get or create singleton cache instance using config values."""
     global _cache_instance
     with _cache_lock:
         if _cache_instance is None:
+            config = get_config()
+            # Use config values with kwargs overrides
+            cache_kwargs = {
+                "max_entries": getattr(config, "CACHE_MAX_ENTRIES", 1000),
+                "ttl_seconds": getattr(config, "CACHE_TTL_SECONDS", 86400),
+                "semantic_threshold": getattr(config, "CACHE_SEMANTIC_THRESHOLD", 0.88),
+                "enabled": getattr(config, "CACHE_ENABLED", True),
+            }
+            cache_kwargs.update(kwargs)  # Allow overrides
             _cache_instance = RAGCache(
                 embedding_model=embedding_model,
-                **kwargs
+                **cache_kwargs
             )
         elif embedding_model is not None and _cache_instance.embedding_model is None:
             _cache_instance.embedding_model = embedding_model

@@ -97,6 +97,18 @@ print(config.CHUNK_SIZE)        # 512
 | LLM | `CTX_LEN`, `MAX_TOKENS`, `TEMPERATURE` | Cấu hình LLM |
 | Processing | `CHUNK_SIZE`, `CHUNK_OVERLAP`, `TOP_K` | Xử lý văn bản |
 | Server | `HOST`, `PORT` | Cấu hình server |
+| Hybrid Search | `HYBRID_ALPHA`, `BM25_BOOST`, `HYBRID_POOL` | Cấu hình hybrid search |
+| Cache | `CACHE_ENABLED`, `CACHE_SEMANTIC_THRESHOLD`, `CACHE_TTL_SECONDS` | Cấu hình cache |
+| Context | `MAX_CONTEXT_TOKENS` | Giới hạn context tokens |
+
+**Hybrid Search Defaults (v2.3.0 - Optimized for Vietnamese Legal Docs):**
+| Config | Value | Description |
+|--------|-------|-------------|
+| `HYBRID_ALPHA` | 0.75 | Balance semantic (75%) vs keyword (25%), validated [0,1] |
+| `BM25_BOOST` | 1.0 | Full keyword matching boost |
+| `HYBRID_POOL` | 40 | Candidate pool size before reranking |
+| `CACHE_SEMANTIC_THRESHOLD` | 0.88 | Similarity threshold for cache hits |
+| `MAX_CONTEXT_TOKENS` | 6144 | Max tokens in context window |
 
 #### 2.2 `rag_context.py` - RAGContext
 

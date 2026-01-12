@@ -4,23 +4,27 @@ Search và retrieval utilities cho hệ thống RAG tiếng Việt
 
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .config_values import get_config
 from .text_processing import estimate_tokens, nice_title
 
 
 def format_context_with_token_limit(
-    items: List[Dict], max_tokens: int = 12000, logger=None
+    items: List[Dict], max_tokens: int = None, logger=None
 ) -> str:
     """
     Format context with token limit to prevent context window overflow
 
     Args:
         items: List of context items with 'meta' and 'text' fields
-        max_tokens: Maximum number of tokens allowed
+        max_tokens: Maximum number of tokens allowed (uses config if None)
         logger: Optional logger for debugging
 
     Returns:
         Formatted context string
     """
+    if max_tokens is None:
+        config = get_config()
+        max_tokens = getattr(config, "MAX_CONTEXT_TOKENS", 6144)
     lines = []
     total_tokens = 0
 
