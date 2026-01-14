@@ -7,7 +7,128 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 ## [Unreleased]
 
 ### Đang phát triển
-- RAG v2.5 Phase 4: Semantic Router
+- RAG v2.5 Phase 5: Advanced Features
+
+---
+
+## [2.5.0-rc2] - 2025-01-14
+
+### RAG v2.5 Phase 4: Semantic Router
+
+Phien ban nay them Semantic Router de dinh tuyen query den pipeline phu hop dua tren intent classification.
+
+### Added (Them moi)
+
+#### Intent Classification (`core/intent_classifier.py`)
+
+- **`Intent` dataclass** - Dinh nghia intent voi keywords, pipeline, search_config
+- **`ClassificationResult` dataclass** - Ket qua phan loai voi confidence score
+- **`IntentClassifier` class** - Phan loai query dua tren keyword matching
+  - Vietnamese diacritics support (loai bo dau khi matching)
+  - Configurable confidence threshold (default: 0.2)
+  - Hot-reload capability
+- **Helper functions:**
+  - `get_intent_classifier()` - Singleton accessor
+  - `reset_intent_classifier()` - Reset for testing
+
+#### Semantic Router (`core/semantic_router.py`)
+
+- **`RouteResult` dataclass** - Ket qua routing voi response va metadata
+- **`SemanticRouter` class** - Dinh tuyen query den pipeline
+  - Auto-register 5 default pipelines
+  - Integration voi ConversationMemory
+  - `route()` - Route va execute pipeline
+  - `classify_only()` - Phan loai khong execute
+  - `get_stats()` - Router statistics
+  - `reload_config()` - Hot-reload
+- **Helper functions:**
+  - `get_semantic_router()` - Singleton accessor
+  - `reset_semantic_router()` - Reset for testing
+
+#### Pipelines Package (`pipelines/`)
+
+- **`pipelines/__init__.py`** - Package exports
+- **`pipelines/base_pipeline.py`** - `execute_rag_pipeline()` common logic
+- **`pipelines/legal_pipeline.py`** - Cau hoi phap luat (alpha=0.7, top_k=8)
+- **`pipelines/technical_pipeline.py`** - Cau hoi ky thuat (alpha=0.8, top_k=6)
+- **`pipelines/comparison_pipeline.py`** - So sanh (alpha=0.75, top_k=10)
+- **`pipelines/definition_pipeline.py`** - Dinh nghia (alpha=0.85, top_k=4)
+- **`pipelines/general_pipeline.py`** - Mac dinh (alpha=0.75, top_k=5)
+
+#### Intent Configuration (`config/intents.yaml`)
+
+- 5 intent definitions: legal, technical, comparison, definition, general
+- Configurable keywords per intent
+- Search parameters per intent (alpha, top_k, use_rerank)
+- Routing config (default_intent, confidence_threshold)
+
+#### New API Endpoint
+
+- **`POST /ask/classify`** - Phan loai intent khong execute pipeline
+  - Input: `{question: string}`
+  - Output: intent, confidence, matched_keywords, pipeline, search_config
+
+#### New Prompt Templates (`prompts/templates.yaml`)
+
+- **`qa_legal`** - Template cho cau hoi phap luat voi trich dan chinh xac
+- **`qa_technical`** - Template cho cau hoi ky thuat voi giai thich chi tiet
+- **`qa_comparison`** - Template cho cau hoi so sanh
+
+### Changed (Thay doi)
+
+#### `routes/ask.py`
+
+- Import `get_intent_classifier`
+- **`/ask` response** - Them `intent` field voi classification result
+- **`POST /ask/classify`** - New endpoint for intent classification
+
+#### `routes/state.py`
+
+- Them `_semantic_router` va `_intent_classifier` fields
+- Them `set_semantic_router()`, `set_intent_classifier()` setters
+- Them getters cho semantic router
+
+### Features
+
+#### Intent-Based Query Routing
+
+```python
+from core.semantic_router import get_semantic_router
+
+router = get_semantic_router()
+result = router.route(query="Dieu 15 quy dinh gi?", kb_name="default")
+# result.intent = "legal"
+# result.pipeline_name = "legal"
+# result.response = "Theo Dieu 15..."
+```
+
+#### Keyword Matching voi Vietnamese Support
+
+```python
+from core.intent_classifier import get_intent_classifier
+
+classifier = get_intent_classifier()
+
+# Both match "dieu" keyword
+classifier.classify("Điều 15 là gì?")  # -> legal, conf=0.5
+classifier.classify("Dieu 15 la gi?")  # -> legal, conf=0.5
+```
+
+#### Optimized Search per Intent
+
+| Intent | alpha | top_k | Template |
+|--------|-------|-------|----------|
+| legal | 0.7 | 8 | qa_legal |
+| technical | 0.8 | 6 | qa_technical |
+| comparison | 0.75 | 10 | qa_comparison |
+| definition | 0.85 | 4 | qa_default |
+| general | 0.75 | 5 | qa_default |
+
+### Backward Compatibility
+
+- `intent` field in `/ask` response is optional - clients can ignore
+- Existing queries work without changes
+- Default pipeline handles unclassified queries
 
 ---
 

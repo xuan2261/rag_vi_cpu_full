@@ -1176,7 +1176,231 @@ get_retriever(kb_name="kb/../../")
 
 ---
 
-## 4. Các Module Hỗ Trợ
+## 4. Semantic Router Module (Phase 4)
+
+### 4.1 `core/intent_classifier.py` - Intent Classification
+
+**Muc dich:** Phan loai intent cua cau hoi nguoi dung dua tren keyword matching.
+
+**Pattern:** Singleton
+
+#### Classes
+
+##### `Intent`
+
+```python
+@dataclass
+class Intent:
+    name: str           # Intent identifier
+    display_name: str   # Human-readable name
+    description: str    # Intent description
+    keywords: List[str] # Keywords for matching
+    examples: List[str] # Example queries
+    pipeline: str       # Pipeline to use
+    prompt_template: str # Template for this intent
+    search_config: Dict[str, Any]  # Optimized search params
+```
+
+##### `ClassificationResult`
+
+```python
+@dataclass
+class ClassificationResult:
+    intent: str              # Detected intent name
+    confidence: float        # Confidence score (0-1)
+    matched_keywords: List[str]  # Keywords that matched
+    pipeline: str            # Recommended pipeline
+    prompt_template: str     # Template to use
+    search_config: Dict[str, Any]  # Search parameters
+```
+
+##### `IntentClassifier`
+
+```python
+from core.intent_classifier import get_intent_classifier
+
+classifier = get_intent_classifier()
+
+# Classify a query
+result = classifier.classify("Dieu 15 quy dinh gi?")
+print(result.intent)       # "legal"
+print(result.confidence)   # 0.5
+print(result.pipeline)     # "legal"
+
+# List all intents
+intents = classifier.list_intents()
+# {"legal": "Hoi ve dieu luat...", "technical": "...", ...}
+
+# Hot-reload config
+classifier.reload()
+```
+
+#### Intent Types
+
+| Intent | Description | Keywords |
+|--------|-------------|----------|
+| `legal` | Cau hoi phap luat | dieu, khoan, luat, nghi dinh, thong tu, quy dinh... |
+| `technical` | Cau hoi ky thuat | thiet bi, quy trinh, van hanh, bao tri, radar... |
+| `comparison` | So sanh 2+ doi tuong | so sanh, khac nhau, giong nhau, hon, kem... |
+| `definition` | Hoi dinh nghia | la gi, nghia la, dinh nghia, khai niem... |
+| `general` | Cac cau hoi khac | (default fallback) |
+
+#### Vietnamese Diacritics Support
+
+Classifier loai bo dau tieng Viet khi matching de ho tro ca query co dau va khong dau:
+
+```python
+# Both queries match "dieu" keyword
+classifier.classify("Điều 15 là gì?")  # -> legal
+classifier.classify("Dieu 15 la gi?")  # -> legal
+```
+
+---
+
+### 4.2 `core/semantic_router.py` - Query Routing
+
+**Muc dich:** Dinh tuyen query den pipeline phu hop dua tren intent.
+
+**Pattern:** Singleton
+
+#### Classes
+
+##### `RouteResult`
+
+```python
+@dataclass
+class RouteResult:
+    intent: str                    # Detected intent
+    confidence: float              # Classification confidence
+    pipeline_name: str             # Pipeline that executed
+    response: str                  # Generated response
+    citations: List[Dict[str, Any]]  # Source citations
+    session_id: Optional[str]      # Session ID if multi-turn
+    metadata: Dict[str, Any]       # Additional metadata
+```
+
+##### `SemanticRouter`
+
+```python
+from core.semantic_router import get_semantic_router
+
+router = get_semantic_router()
+
+# Route a query
+result = router.route(
+    query="Dieu 15 quy dinh gi?",
+    session_id="sess-123",
+    kb_name="default"
+)
+
+print(result.intent)        # "legal"
+print(result.pipeline_name) # "legal"
+print(result.response)      # "Theo Dieu 15..."
+print(result.citations)     # [{source: "...", score: 0.95}]
+
+# Classify without executing pipeline
+classification = router.classify_only("So sanh A va B?")
+
+# Get router statistics
+stats = router.get_stats()
+
+# Hot-reload config
+router.reload_config()
+```
+
+---
+
+### 4.3 `pipelines/` - Specialized Pipelines
+
+**Muc dich:** Cac pipeline chuyen biet voi tham so toi uu cho tung loai query.
+
+#### Pipeline Files
+
+| File | Function | Description |
+|------|----------|-------------|
+| `base_pipeline.py` | `execute_rag_pipeline()` | Logic RAG chung |
+| `legal_pipeline.py` | `legal_pipeline()` | Cau hoi phap luat (alpha=0.7, top_k=8) |
+| `technical_pipeline.py` | `technical_pipeline()` | Cau hoi ky thuat (alpha=0.8, top_k=6) |
+| `comparison_pipeline.py` | `comparison_pipeline()` | So sanh (alpha=0.75, top_k=10) |
+| `definition_pipeline.py` | `definition_pipeline()` | Dinh nghia (alpha=0.85, top_k=4) |
+| `general_pipeline.py` | `general_pipeline()` | Mac dinh (alpha=0.75, top_k=5) |
+
+#### Pipeline Signature
+
+```python
+def legal_pipeline(
+    query: str,
+    kb_name: str,
+    template_name: str,
+    history: str = "",
+    search_config: Dict[str, Any] = None,
+    **kwargs
+) -> Dict[str, Any]:
+    """
+    Returns:
+        {
+            "response": str,
+            "citations": List[Dict],
+            "metrics": {"retrieval_time": float, "generation_time": float, ...}
+        }
+    """
+```
+
+#### Search Config per Intent
+
+| Intent | alpha | top_k | use_rerank | Template |
+|--------|-------|-------|------------|----------|
+| legal | 0.7 | 8 | True | qa_legal |
+| technical | 0.8 | 6 | True | qa_technical |
+| comparison | 0.75 | 10 | True | qa_comparison |
+| definition | 0.85 | 4 | True | qa_default |
+| general | 0.75 | 5 | True | qa_default |
+
+---
+
+### 4.4 `config/intents.yaml` - Intent Configuration
+
+**Muc dich:** Cau hinh intent voi hot-reload capability.
+
+#### Format
+
+```yaml
+version: "1.0"
+
+intents:
+  legal:
+    name: "Cau hoi phap luat"
+    description: "Hoi ve dieu luat, quy dinh, nghi dinh"
+    keywords:
+      - "dieu"
+      - "khoan"
+      - "luat"
+    examples:
+      - "Dieu 15 quy dinh gi?"
+    pipeline: "legal"
+    prompt_template: "qa_legal"
+    search_config:
+      alpha: 0.7
+      top_k: 8
+      use_rerank: true
+
+routing:
+  default_intent: "general"
+  confidence_threshold: 0.2
+```
+
+#### Hot-Reload
+
+```python
+from core.intent_classifier import get_intent_classifier
+
+classifier = get_intent_classifier()
+classifier.reload()  # Reload from disk
+```
+
+---
+
+## 5. Cac Module Ho Tro
 
 ### `analytics.py`
 

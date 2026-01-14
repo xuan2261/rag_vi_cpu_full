@@ -673,9 +673,94 @@ Hot-reload tất cả templates từ disk. Chỉ cho phép từ localhost.
 
 ---
 
-## 7. Analytics API
+## 7. Intent Classification API (Phase 4)
 
-### 6.1 GET /api/analytics/overview
+### 7.1 POST /ask/classify
+
+Phan loai intent cua query ma khong thuc thi RAG pipeline.
+
+**Request:**
+```json
+{
+    "question": "Dieu 15 quy dinh gi?"
+}
+```
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `question` | string | Yes | Query to classify (1-10000 chars) |
+
+**Response:**
+```json
+{
+    "success": true,
+    "question": "Dieu 15 quy dinh gi?",
+    "classification": {
+        "intent": "legal",
+        "confidence": 0.5,
+        "matched_keywords": ["dieu", "quy dinh"],
+        "pipeline": "legal",
+        "prompt_template": "qa_legal",
+        "search_config": {
+            "alpha": 0.7,
+            "top_k": 8,
+            "use_rerank": true
+        }
+    }
+}
+```
+
+**Response Fields:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `intent` | string | Detected intent (legal, technical, comparison, definition, general) |
+| `confidence` | float | Confidence score (0-1) |
+| `matched_keywords` | array | Keywords that matched from query |
+| `pipeline` | string | Recommended pipeline for this intent |
+| `prompt_template` | string | Template to use for generation |
+| `search_config` | object | Optimized search parameters |
+
+**Intent Types:**
+
+| Intent | Description | Example Query |
+|--------|-------------|---------------|
+| `legal` | Cau hoi phap luat | "Dieu 15 quy dinh gi?" |
+| `technical` | Cau hoi ky thuat | "Cach van hanh radar?" |
+| `comparison` | So sanh 2+ doi tuong | "So sanh Dieu 15 va Dieu 16?" |
+| `definition` | Hoi dinh nghia | "Hai quan la gi?" |
+| `general` | Cac cau hoi khac | "Cho toi biet thong tin..." |
+
+---
+
+### 7.2 Intent in /ask Response
+
+Response cua `/ask` endpoint gio bao gom `intent` field:
+
+**Response (partial):**
+```json
+{
+    "ok": true,
+    "answer": "Theo quy dinh...",
+    "citations": [...],
+    "intent": {
+        "name": "legal",
+        "confidence": 0.5,
+        "matched_keywords": ["dieu", "quy dinh"],
+        "pipeline": "legal"
+    }
+}
+```
+
+**Note:** Intent classification is backward compatible - clients can ignore this field if not needed.
+
+---
+
+## 8. Analytics API
+
+### 8.1 GET /api/analytics/overview
 
 Thống kê tổng quan.
 
@@ -694,7 +779,7 @@ Thống kê tổng quan.
 
 ---
 
-### 6.2 GET /api/analytics/timeseries
+### 8.2 GET /api/analytics/timeseries
 
 Thống kê theo thời gian.
 
@@ -718,7 +803,7 @@ Thống kê theo thời gian.
 
 ---
 
-### 6.3 GET /api/analytics/response-time
+### 8.3 GET /api/analytics/response-time
 
 Phân bổ thời gian phản hồi.
 
@@ -738,7 +823,7 @@ Phân bổ thời gian phản hồi.
 
 ---
 
-### 6.4 GET /api/analytics/kb-stats
+### 8.4 GET /api/analytics/kb-stats
 
 Thống kê theo knowledge base.
 
@@ -761,7 +846,7 @@ Thống kê theo knowledge base.
 
 ---
 
-### 6.5 GET /api/analytics/popular-words
+### 8.5 GET /api/analytics/popular-words
 
 Từ khóa phổ biến.
 
@@ -785,7 +870,7 @@ Từ khóa phổ biến.
 
 ---
 
-### 6.6 GET /api/analytics/recent
+### 8.6 GET /api/analytics/recent
 
 Các queries gần đây.
 
@@ -814,11 +899,11 @@ Các queries gần đây.
 
 ---
 
-## 8. API v1 (Versioned)
+## 9. API v1 (Versioned)
 
 API v1 cung cấp endpoints chuẩn hóa với response format nhất quán.
 
-### 7.1 GET /api/v1/health
+### 9.1 GET /api/v1/health
 
 Full health check.
 
@@ -847,7 +932,7 @@ Full health check.
 
 ---
 
-### 7.2 GET /api/v1/health/live
+### 9.2 GET /api/v1/health/live
 
 Kubernetes liveness probe.
 
@@ -861,7 +946,7 @@ Kubernetes liveness probe.
 
 ---
 
-### 7.3 GET /api/v1/health/ready
+### 9.3 GET /api/v1/health/ready
 
 Kubernetes readiness probe.
 
@@ -884,7 +969,7 @@ Kubernetes readiness probe.
 
 ---
 
-### 7.4 GET /api/v1/status
+### 9.4 GET /api/v1/status
 
 System status.
 
@@ -914,7 +999,7 @@ System status.
 
 ---
 
-### 7.5 GET /api/v1/metrics
+### 9.5 GET /api/v1/metrics
 
 Prometheus metrics (text format).
 
@@ -934,7 +1019,7 @@ rag_latency_seconds_bucket{le="1.0"} 100
 
 ---
 
-### 7.6 GET /api/v1/metrics/json
+### 9.6 GET /api/v1/metrics/json
 
 Metrics in JSON format.
 
@@ -963,7 +1048,7 @@ Metrics in JSON format.
 
 ---
 
-### 7.7 GET /api/v1/knowledge-bases
+### 9.7 GET /api/v1/knowledge-bases
 
 List KBs với pagination.
 
@@ -995,7 +1080,7 @@ List KBs với pagination.
 
 ---
 
-### 7.8 GET /api/v1/dashboard/summary
+### 9.8 GET /api/v1/dashboard/summary
 
 Dashboard summary data.
 
@@ -1033,7 +1118,7 @@ Dashboard summary data.
 
 ---
 
-### 7.9 GET /api/v1/info
+### 9.9 GET /api/v1/info
 
 API info và capabilities.
 
@@ -1064,9 +1149,9 @@ API info và capabilities.
 
 ---
 
-## 9. Error Handling
+## 10. Error Handling
 
-### 8.1 Error Codes
+### 10.1 Error Codes
 
 | Code | HTTP Status | Description |
 |------|-------------|-------------|
@@ -1079,7 +1164,7 @@ API info và capabilities.
 | `INTERNAL_ERROR` | 500 | Lỗi server |
 | `SERVICE_UNAVAILABLE` | 503 | Service không khả dụng |
 
-### 8.2 Error Response Format
+### 10.2 Error Response Format
 
 ```json
 {
@@ -1095,7 +1180,7 @@ API info và capabilities.
 
 ---
 
-## 10. Rate Limiting
+## 11. Rate Limiting
 
 Hiện tại chưa có rate limiting. Khuyến nghị:
 

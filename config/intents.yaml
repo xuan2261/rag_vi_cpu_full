@@ -1,0 +1,123 @@
+# Intent Configuration for Semantic Router
+# RAG HVHQ v2.5 - Phase 4
+
+version: "1.0"
+
+intents:
+  legal:
+    name: "Cau hoi phap luat"
+    description: "Hoi ve dieu luat, quy dinh, nghi dinh"
+    keywords:
+      - "dieu"
+      - "khoan"
+      - "luat"
+      - "nghi dinh"
+      - "thong tu"
+      - "quy dinh"
+      - "xu phat"
+      - "hinh phat"
+      - "vi pham"
+      - "quyet dinh"
+      - "van ban"
+      - "quy che"
+      - "noi quy"
+    examples:
+      - "Dieu 15 quy dinh gi?"
+      - "Luat Hai quan co bao nhieu dieu?"
+      - "Hinh phat cho vi pham nay la gi?"
+    pipeline: "legal"
+    prompt_template: "qa_legal"
+    search_config:
+      alpha: 0.7
+      top_k: 8
+      use_rerank: true
+
+  technical:
+    name: "Cau hoi ky thuat"
+    description: "Hoi ve thiet bi, quy trinh ky thuat"
+    keywords:
+      - "thiet bi"
+      - "may moc"
+      - "quy trinh"
+      - "ky thuat"
+      - "van hanh"
+      - "bao tri"
+      - "sua chua"
+      - "lap dat"
+      - "thong so"
+      - "radar"
+      - "dong co"
+      - "tau"
+      - "he thong"
+      - "cau tao"
+    examples:
+      - "Cach van hanh radar?"
+      - "Quy trinh bao tri dong co?"
+      - "Thong so ky thuat cua tau X?"
+    pipeline: "technical"
+    prompt_template: "qa_technical"
+    search_config:
+      alpha: 0.8
+      top_k: 6
+      use_rerank: true
+
+  comparison:
+    name: "Cau hoi so sanh"
+    description: "So sanh 2+ doi tuong"
+    keywords:
+      - "so sanh"
+      - "khac nhau"
+      - "giong nhau"
+      - "hon"
+      - "kem"
+      - "tot hon"
+      - "khac biet"
+      - "tuong tu"
+      - "giua"
+    examples:
+      - "So sanh Dieu 15 va Dieu 16?"
+      - "Khac nhau giua tau A va tau B?"
+    pipeline: "comparison"
+    prompt_template: "qa_comparison"
+    search_config:
+      alpha: 0.75
+      top_k: 10
+      use_rerank: true
+
+  definition:
+    name: "Cau hoi dinh nghia"
+    description: "Hoi khai niem, dinh nghia"
+    keywords:
+      - "la gi"
+      - "nghia la"
+      - "dinh nghia"
+      - "khai niem"
+      - "giai thich"
+      - "the nao"
+      - "hieu nhu the nao"
+    examples:
+      - "Hai quan la gi?"
+      - "The nao la tau chien?"
+    pipeline: "definition"
+    prompt_template: "qa_default"
+    search_config:
+      alpha: 0.85
+      top_k: 4
+      use_rerank: true
+
+  general:
+    name: "Cau hoi chung"
+    description: "Cac cau hoi khac"
+    keywords: []
+    examples: []
+    pipeline: "general"
+    prompt_template: "qa_default"
+    search_config:
+      alpha: 0.75
+      top_k: 5
+      use_rerank: true
+
+routing:
+  default_intent: "general"
+  confidence_threshold: 0.2
+  use_embedding_fallback: false

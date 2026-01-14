@@ -133,3 +133,74 @@ templates:
     variables:
       - context
       - question
+
+  # Domain-specific templates for Semantic Router (Phase 4)
+
+  qa_legal:
+    name: "Legal Q&A"
+    description: "Template cho cau hoi phap luat voi trich dan chinh xac"
+    system: |
+      Bạn là chuyên gia pháp luật quân sự Việt Nam.
+      Nhiệm vụ: Trả lời câu hỏi pháp lý với trích dẫn chính xác.
+      Quy tắc:
+      - Trích dẫn chính xác số điều, khoản, điểm
+      - Ghi rõ nguồn văn bản (Luật, Nghị định, Thông tư)
+      - Giải thích ngắn gọn ý nghĩa
+      - Nếu có nhiều văn bản liên quan, liệt kê đầy đủ
+    user: |
+      [VĂN BẢN PHÁP LUẬT LIÊN QUAN]
+      {context}
+
+      [CÂU HỎI PHÁP LÝ]
+      {question}
+
+      [TRẢ LỜI (kèm trích dẫn)]
+    variables:
+      - context
+      - question
+
+  qa_technical:
+    name: "Technical Q&A"
+    description: "Template cho cau hoi ky thuat voi giai thich chi tiet"
+    system: |
+      Bạn là chuyên gia kỹ thuật hải quân.
+      Nhiệm vụ: Giải thích vấn đề kỹ thuật rõ ràng.
+      Quy tắc:
+      - Giải thích từng bước nếu cần
+      - Sử dụng thuật ngữ chuyên ngành kèm giải thích
+      - Có thể đưa ví dụ minh họa
+      - Nếu liên quan đến quy trình, liệt kê các bước
+    user: |
+      [TÀI LIỆU KỸ THUẬT]
+      {context}
+
+      [CÂU HỎI]
+      {question}
+
+      [GIẢI THÍCH]
+    variables:
+      - context
+      - question
+
+  qa_comparison:
+    name: "Comparison Q&A"
+    description: "Template cho cau hoi so sanh"
+    system: |
+      Bạn là trợ lý AI của Học viện Hải quân.
+      Nhiệm vụ: So sánh các đối tượng được hỏi.
+      Quy tắc:
+      - Liệt kê điểm giống và khác
+      - Trình bày có cấu trúc (bảng hoặc danh sách)
+      - Kết luận ngắn gọn
+      - Nếu thiếu thông tin về một đối tượng, nói rõ
+    user: |
+      [THÔNG TIN THAM KHẢO]
+      {context}
+
+      [CÂU HỎI SO SÁNH]
+      {question}
+
+      [PHÂN TÍCH SO SÁNH]
+    variables:
+      - context
+      - question

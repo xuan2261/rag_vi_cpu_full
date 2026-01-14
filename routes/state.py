@@ -69,6 +69,10 @@ class AppState:
         # Conversation memory manager
         self._conversation_manager: Any = None
 
+        # Semantic router (Phase 4)
+        self._semantic_router: Any = None
+        self._intent_classifier: Any = None
+
     # ==================== Setters ====================
 
     def set_llm_loader(self, loader: Callable):
@@ -148,6 +152,12 @@ class AppState:
 
     def set_conversation_manager(self, manager):
         self._conversation_manager = manager
+
+    def set_semantic_router(self, router):
+        self._semantic_router = router
+
+    def set_intent_classifier(self, classifier):
+        self._intent_classifier = classifier
 
     # ==================== Getters ====================
 
@@ -265,6 +275,14 @@ class AppState:
     @property
     def conversation_manager(self):
         return self._conversation_manager
+
+    @property
+    def semantic_router(self):
+        return self._semantic_router
+
+    @property
+    def intent_classifier(self):
+        return self._intent_classifier
 
     def get_kb_version(self, kb: str) -> str:
         """Get version hash for KB (based on index modification time)."""

@@ -18,6 +18,7 @@ from core.cache import get_cache
 from core.config_values import get_config
 from core.prompt_manager import get_prompt_manager
 from core.conversation_memory import get_conversation_manager
+from core.intent_classifier import get_intent_classifier
 
 from .state import get_app_state
 
@@ -1044,6 +1045,19 @@ def api_ask(req: AskReq):
 
     response = {"answer": ans, "citations": cites, "mode": "rag", "kb": req.kb}
 
+    # Add intent classification to response (Phase 4: Semantic Router)
+    try:
+        classifier = get_intent_classifier()
+        classification = classifier.classify(req.question)
+        response["intent"] = {
+            "name": classification.intent,
+            "confidence": classification.confidence,
+            "matched_keywords": classification.matched_keywords,
+            "pipeline": classification.pipeline,
+        }
+    except Exception as e:
+        rag_logger.warning("INTENT", f"Intent classification failed: {e}")
+
     # Add session_id to response for frontend tracking
     if session:
         response["session_id"] = session.session_id
@@ -1134,3 +1148,73 @@ def get_sessions_stats():
     """Get conversation manager statistics."""
     conv_manager = get_conversation_manager()
     return conv_manager.get_stats()
+
+
+# ==================== Intent Classification Endpoints (Phase 4) ====================
+
+
+class ClassifyRequest(BaseModel):
+    """Request model for intent classification."""
+    question: str = Field(..., min_length=1, max_length=10000, description="Query to classify")
+
+
+@router.post("/ask/classify")
+def classify_intent(req: ClassifyRequest):
+    """
+    Classify query intent without executing RAG pipeline.
+
+    Returns intent classification result with:
+    - intent: The detected intent name (legal, technical, comparison, definition, general)
+    - confidence: Confidence score (0-1)
+    - matched_keywords: Keywords that matched
+    - pipeline: Recommended pipeline
+    - search_config: Optimized search parameters for this intent
+    """
+    try:
+        classifier = get_intent_classifier()
+        result = classifier.classify(req.question)
+
+        return {
+            "success": True,
+            "question": req.question,
+            "classification": {
+                "intent": result.intent,
+                "confidence": result.confidence,
+                "matched_keywords": result.matched_keywords,
+                "pipeline": result.pipeline,
+                "prompt_template": result.prompt_template,
+                "search_config": result.search_config,
+            },
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Classification failed: {str(e)}")
+
+
+@router.get("/ask/intents")
+def list_intents():
+    """List all available intents with their descriptions."""
+    try:
+        classifier = get_intent_classifier()
+        return {
+            "success": True,
+            "intents": classifier.list_intents(),
+            "default_intent": classifier.default_intent,
+            "confidence_threshold": classifier.confidence_threshold,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list intents: {str(e)}")
+
+
+@router.post("/ask/intents/reload")
+def reload_intents():
+    """Reload intent configuration from disk (hot-reload)."""
+    try:
+        classifier = get_intent_classifier()
+        classifier.reload()
+        return {
+            "success": True,
+            "message": "Intents reloaded",
+            "intents": classifier.list_intents(),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to reload intents: {str(e)}")
