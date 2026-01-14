@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from model_performance_tracker import ModelInfo
 from core.cache import get_cache
 from core.config_values import get_config
+from core.prompt_manager import get_prompt_manager
 
 from .state import get_app_state
 
@@ -525,9 +526,12 @@ def api_ask_stream(req: AskReq):
         context = format_context(ctx_items)
         format_time = rag_logger.end_timer("context_formatting", log_result=False)
 
-        # System prompt and user prompt preparation
-        sys = state.system_prompt
-        user_prompt = f"Câu hỏi: {q}\n\nThông tin tham khảo:\n{context}\n\nTrả lời:"
+        # System prompt and user prompt preparation using templates
+        prompt_manager = get_prompt_manager()
+        template = prompt_manager.get_template("qa_simple")
+        rendered = template.render(context=context, question=q)
+        sys = rendered["system"]
+        user_prompt = rendered["user"]
 
         rag_logger.info(
             "ASK_STREAM",
@@ -802,28 +806,29 @@ def api_ask(req: AskReq):
         },
     )
 
-    sys = state.system_prompt
-    if req.force_vietnamese and "TIẾNG VIỆT" not in sys.upper():
-        sys = "Luôn trả lời bằng TIẾNG VIỆT.\n" + sys
+    # Use prompt templates for system and user prompts
+    prompt_manager = get_prompt_manager()
 
+    # Select template based on request options
+    if req.force_vietnamese:
+        template_name = "qa_force_vietnamese"
+    elif strict_mode:
+        template_name = "qa_strict"
+    else:
+        template_name = "qa_default"
+
+    template = prompt_manager.get_template(template_name)
+
+    # Build tail based on strict mode
     tail = (
         "- Nếu thông tin còn thiếu: nêu rõ phần cần kiểm chứng thêm và đưa ra hướng dẫn dựa trên văn bản dẫn chiếu."
         if not strict_mode
         else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
     )
 
-    user_prompt = f"""[THÔNG TIN THAM KHẢO]
-{context}
-
-[CÂU HỎI]
-{q}
-
-[YÊU CẦU BẮT BUỘC]
-1. CHỈ trả lời thông tin về đối tượng được hỏi. LỌC BỎ các đối tượng khác.
-2. KHÔNG dùng markdown CODE BLOCK (```)
-3. Xuống dòng cho mỗi ý. Có dòng trống trước danh sách.
-4. Luôn có trích dẫn [n].
-{tail}"""
+    rendered = template.render(context=context, question=q, tail=tail)
+    sys = rendered["system"]
+    user_prompt = rendered["user"]
 
     # Log prompts for debugging
     rag_logger.step_debugging(f"System prompt:\n{sys}")

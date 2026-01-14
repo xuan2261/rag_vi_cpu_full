@@ -11,10 +11,11 @@ Tài liệu tham khảo đầy đủ cho tất cả API endpoints của HVHQ RAG
 3. [Core Endpoints](#3-core-endpoints)
 4. [Knowledge Base API](#4-knowledge-base-api)
 5. [Models API](#5-models-api)
-6. [Analytics API](#6-analytics-api)
-7. [API v1 (Versioned)](#7-api-v1-versioned)
-8. [Error Handling](#8-error-handling)
-9. [Rate Limiting](#9-rate-limiting)
+6. [Prompts API](#6-prompts-api)
+7. [Analytics API](#7-analytics-api)
+8. [API v1 (Versioned)](#8-api-v1-versioned)
+9. [Error Handling](#9-error-handling)
+10. [Rate Limiting](#10-rate-limiting)
 
 ---
 
@@ -459,7 +460,97 @@ Lấy danh sách models có sẵn.
 
 ---
 
-## 6. Analytics API
+## 6. Prompts API
+
+API quản lý prompt templates với khả năng hot-reload.
+
+### 6.1 GET /prompts
+
+Lấy danh sách tất cả prompt templates.
+
+**Response:**
+```json
+{
+    "ok": true,
+    "data": {
+        "templates": {
+            "qa_default": "Template mac dinh cho hoi dap RAG",
+            "qa_with_history": "Template co lich su hoi thoai cho multi-turn",
+            "qa_strict": "Template che do nghiem ngat",
+            "qa_force_vietnamese": "Template bat buoc tra loi bang tieng Viet",
+            "qa_simple": "Template don gian cho streaming response"
+        },
+        "count": 5,
+        "default": "qa_default"
+    }
+}
+```
+
+---
+
+### 6.2 GET /prompts/{template_name}
+
+Lấy thông tin chi tiết một template.
+
+**Path Parameters:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `template_name` | string | Tên template |
+
+**Response:**
+```json
+{
+    "ok": true,
+    "data": {
+        "name": "qa_default",
+        "description": "Template mac dinh cho hoi dap RAG",
+        "variables": ["context", "question", "tail"],
+        "system_prompt_preview": "Bạn là trợ lý AI của Học viện Hải quân...",
+        "user_prompt_preview": "[THÔNG TIN THAM KHẢO]\n{context}..."
+    }
+}
+```
+
+**Error Response (404):**
+```json
+{
+    "detail": "Template 'unknown' not found"
+}
+```
+
+---
+
+### 6.3 POST /prompts/reload
+
+Hot-reload tất cả templates từ disk. Chỉ cho phép từ localhost.
+
+**Security:** Localhost only (127.0.0.1, ::1)
+
+**Response:**
+```json
+{
+    "ok": true,
+    "data": {
+        "status": "reloaded",
+        "previous_count": 5,
+        "current_count": 5,
+        "templates": ["qa_default", "qa_with_history", "qa_strict", "qa_force_vietnamese", "qa_simple"]
+    },
+    "message": "Templates reloaded successfully"
+}
+```
+
+**Error Response (403):**
+```json
+{
+    "detail": "Admin operation only allowed from localhost"
+}
+```
+
+---
+
+## 7. Analytics API
 
 ### 6.1 GET /api/analytics/overview
 
@@ -600,7 +691,7 @@ Các queries gần đây.
 
 ---
 
-## 7. API v1 (Versioned)
+## 8. API v1 (Versioned)
 
 API v1 cung cấp endpoints chuẩn hóa với response format nhất quán.
 
@@ -850,7 +941,7 @@ API info và capabilities.
 
 ---
 
-## 8. Error Handling
+## 9. Error Handling
 
 ### 8.1 Error Codes
 
@@ -881,7 +972,7 @@ API info và capabilities.
 
 ---
 
-## 9. Rate Limiting
+## 10. Rate Limiting
 
 Hiện tại chưa có rate limiting. Khuyến nghị:
 
@@ -890,5 +981,5 @@ Hiện tại chưa có rate limiting. Khuyến nghị:
 
 ---
 
-*API Reference Version: 2.2.0*
-*Last Updated: December 2024*
+*API Reference Version: 2.5.0*
+*Last Updated: January 2025*

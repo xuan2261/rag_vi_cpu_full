@@ -7,8 +7,78 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 ## [Unreleased]
 
 ### Đang phát triển
-- Cải thiện exception handling cho các routes còn lại
-- Thêm rate limiting
+- RAG v2.5 Phase 2: Query Rewriting
+- RAG v2.5 Phase 3: Adaptive Retrieval
+- RAG v2.5 Phase 4: Response Quality
+
+---
+
+## [2.5.0-alpha] - 2025-01-14
+
+### RAG v2.5 Phase 1: Prompt Templates System
+
+Phiên bản này thêm hệ thống quản lý prompt templates với hot-reload capability.
+
+### Added (Thêm mới)
+
+#### Prompt Templates Package (`prompts/`)
+
+- **`prompts/__init__.py`** - Package initialization
+- **`prompts/templates.yaml`** - 5 template definitions:
+  - `qa_default` - Default RAG Q&A template
+  - `qa_with_history` - Multi-turn conversation support
+  - `qa_strict` - Strict mode, chỉ trả lời khi có đủ thông tin
+  - `qa_force_vietnamese` - Force Vietnamese response
+  - `qa_simple` - Simple streaming template
+
+#### Core Module
+
+- **`core/prompt_manager.py`** (~190 LOC) - PromptManager singleton
+  - `PromptTemplate` class với variable substitution
+  - `PromptManager` class với hot-reload capability
+  - Thread-safe singleton pattern
+  - `get_prompt_manager()` helper function
+  - `reset_prompt_manager()` for testing
+
+#### Prompts API (`routes/prompts.py`)
+
+- `GET /prompts` - List all templates với count và default
+- `GET /prompts/{name}` - Get template details (variables, preview)
+- `POST /prompts/reload` - Hot-reload templates (localhost only)
+
+#### Tests
+
+- **`tests/test_prompt_manager.py`** - 20 unit tests
+  - Template loading tests
+  - Variable substitution tests
+  - Hot-reload tests
+  - Error handling tests
+
+### Changed (Thay đổi)
+
+- **`routes/ask.py`** - Sử dụng templates thay vì hardcoded prompts
+- **`index_and_run.py`** - Include prompts router
+
+### Technical Details
+
+#### Template Variable Substitution
+
+```python
+template = manager.get_template("qa_default")
+result = template.render(
+    context="[1] Điều 5: Quy định...",
+    question="Quy định nghỉ phép năm?",
+    tail=""  # optional variable
+)
+# Returns: {"system": "...", "user": "..."}
+```
+
+#### Hot-Reload API
+
+```bash
+# Reload templates without server restart
+curl -X POST http://localhost:8686/prompts/reload
+```
 
 ---
 

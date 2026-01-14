@@ -1428,6 +1428,7 @@ from routes.api_v1 import router as api_v1_router
 from routes.debug import router as debug_router
 from routes.knowledge_base import router as kb_router
 from routes.models import router as models_router
+from routes.prompts import router as prompts_router
 from routes.system import router as system_router
 
 # Initialize API v1 dependencies
@@ -1444,6 +1445,7 @@ app.include_router(kb_router)
 app.include_router(system_router)
 app.include_router(api_v1_router)
 app.include_router(analytics_router)
+app.include_router(prompts_router)
 rag_logger.info("STARTUP", "All routers included successfully")
 
 

@@ -16,6 +16,7 @@ Tài liệu mô tả chi tiết từng module trong hệ thống RAG tiếng Vi�
    - [responses.py](#17-responsespy---api-responses-mới)
    - [health.py](#18-healthpy---health--metrics-mới)
    - [async_utils.py](#19-async_utilspy---async-utilities-mới)
+   - [prompt_manager.py](#110-prompt_managerpy---prompt-templates-mới)
 2. [Routes Modules](#2-routes-modules)
    - [state.py](#21-statepy---appstate)
    - [ask.py](#22-askpy---rag-endpoints)
@@ -669,6 +670,128 @@ async def flaky_operation():
 processor = AsyncBatchProcessor(batch_size=10, max_concurrent=3)
 results = await processor.process(items, async_process_batch)
 ```
+
+---
+
+### 1.10 `prompt_manager.py` - Prompt Templates (Mới)
+
+**Mục đích:** Quản lý prompt templates với hot-reload capability.
+
+**Pattern:** Singleton
+
+#### Classes
+
+##### `PromptTemplate`
+
+Template đơn lẻ với variable substitution:
+
+```python
+class PromptTemplate:
+    """Single prompt template with variable substitution."""
+
+    name: str           # Template name
+    description: str    # Template description
+    system_prompt: str  # System prompt với placeholders
+    user_prompt: str    # User prompt với placeholders
+    variables: List[str] # Required variables (e.g., ["context", "question"])
+```
+
+##### `PromptManager`
+
+Manager singleton quản lý tất cả templates:
+
+```python
+from core.prompt_manager import get_prompt_manager
+
+manager = get_prompt_manager()
+
+# Get template
+template = manager.get_template("qa_default")
+
+# Render với variables
+result = template.render(
+    context="Thông tin...",
+    question="Câu hỏi?",
+    tail=""  # optional
+)
+# Returns: {"system": "...", "user": "..."}
+
+# List all templates
+templates = manager.list_templates()
+# Returns: {"qa_default": "Description...", ...}
+
+# Hot-reload từ disk
+manager.reload()
+```
+
+#### Cách sử dụng
+
+```python
+from core.prompt_manager import get_prompt_manager, reset_prompt_manager
+
+# Lấy singleton instance
+manager = get_prompt_manager()
+
+# Get default template
+template = manager.get_template()  # returns qa_default
+
+# Get specific template
+template = manager.get_template("qa_with_history")
+
+# Render prompts
+prompts = template.render(
+    context="[1] Điều 5: Quy định...",
+    question="Quy định nghỉ phép năm?",
+    history="User: Xin chào\nAI: Chào bạn"  # for qa_with_history
+)
+
+print(prompts["system"])  # System prompt
+print(prompts["user"])    # User prompt
+
+# Get template info
+info = manager.get_template_info("qa_strict")
+# Returns: {name, description, variables, system_prompt_preview, user_prompt_preview}
+
+# Reset singleton (testing)
+reset_prompt_manager()
+```
+
+#### Template YAML Format
+
+Templates được định nghĩa trong `prompts/templates.yaml`:
+
+```yaml
+version: "1.0"
+default_template: "qa_default"
+
+templates:
+  qa_default:
+    name: "Default Q&A"
+    description: "Template mac dinh cho hoi dap RAG"
+    system: |
+      Bạn là trợ lý AI...
+    user: |
+      [THÔNG TIN THAM KHẢO]
+      {context}
+
+      [CÂU HỎI]
+      {question}
+      {tail}
+    variables:
+      - context
+      - question
+      - tail
+```
+
+#### Available Templates
+
+| Template | Description | Variables |
+|----------|-------------|-----------|
+| `qa_default` | Default RAG Q&A | context, question, tail |
+| `qa_with_history` | Multi-turn với history | history, context, question |
+| `qa_strict` | Strict mode, chỉ trả lời khi có đủ thông tin | context, question |
+| `qa_force_vietnamese` | Buộc trả lời tiếng Việt | context, question, tail |
+| `qa_simple` | Simple streaming | context, question |
 
 ---
 
