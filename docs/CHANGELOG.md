@@ -7,8 +7,107 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 ## [Unreleased]
 
 ### Đang phát triển
-- RAG v2.5 Phase 3: LangChain Adapter
 - RAG v2.5 Phase 4: Semantic Router
+
+---
+
+## [2.5.0-rc1] - 2025-01-14
+
+### RAG v2.5 Phase 3: LangChain Adapter
+
+Phiên bản này thêm LangChain adapter cho tích hợp với LangChain ecosystem.
+
+### Added (Thêm mới)
+
+#### Adapters Package (`adapters/`)
+
+- **`adapters/__init__.py`** - Package exports
+- **`adapters/langchain_adapter.py`** (~360 LOC) - LangChain integration
+  - `HVHQRetriever` - LangChain BaseRetriever implementation
+  - `HVHQRetrieverSimple` - Fallback khi không có LangChain
+  - `HVHQDocument` - Document dataclass cho simple mode
+  - `get_retriever()` - Factory function auto-select retriever
+  - `is_langchain_available()` - Check LangChain availability
+  - `_validate_kb_name()` - Security validation
+
+#### Examples
+
+- **`examples/langchain_integration.py`** - Usage examples
+  - Basic retrieval example
+  - LangChain QA chain example
+  - External system integration example
+
+#### Documentation
+
+- **`docs/langchain-integration.md`** - Usage guide
+
+### Features
+
+#### Optional LangChain Dependency
+
+```python
+# Check availability
+from adapters import is_langchain_available
+if is_langchain_available():
+    from adapters import HVHQRetriever
+```
+
+#### LangChain-Compatible Retriever
+
+```python
+from adapters import HVHQRetriever
+
+retriever = HVHQRetriever(kb_name="default", top_k=5)
+docs = retriever.get_relevant_documents("Dieu 15 la gi?")
+
+# With chains
+from langchain.chains import RetrievalQA
+chain = RetrievalQA.from_chain_type(llm=llm, retriever=retriever)
+```
+
+#### Graceful Degradation
+
+```python
+from adapters import get_retriever
+
+# Auto-selects HVHQRetriever or HVHQRetrieverSimple
+retriever = get_retriever(kb_name="default")
+docs = retriever.retrieve("query")
+```
+
+#### Security - kb_name Validation
+
+```python
+# Prevents path traversal attacks
+get_retriever(kb_name="../etc/passwd")  # ValueError
+get_retriever(kb_name="kb/../../")      # ValueError
+
+# Allowed: alphanumeric, underscore, hyphen only
+get_retriever(kb_name="legal_docs")     # OK
+get_retriever(kb_name="kb-2024")        # OK
+```
+
+### Technical Details
+
+#### Retriever Parameters
+
+| Parameter | Type | Default | Range |
+|-----------|------|---------|-------|
+| `kb_name` | str | "default" | alphanumeric, `_`, `-` |
+| `top_k` | int | 5 | 1-50 |
+| `use_rerank` | bool | True | - |
+| `hybrid_alpha` | float | 0.75 | 0.0-1.0 |
+
+#### Document Metadata
+
+```python
+{
+    "source": "file.txt",
+    "score": 0.95,
+    "article": "Điều 15",
+    "kb_name": "default"
+}
+```
 
 ---
 

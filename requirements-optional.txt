@@ -1,0 +1,9 @@
+# Optional dependencies for HVHQ RAG System
+# Install with: pip install -r requirements-optional.txt
+
+# LangChain integration (for adapters/langchain_adapter.py)
+langchain>=0.1.0,<0.3.0
+langchain-core>=0.1.0,<0.3.0
+
+# Note: LangChain is optional. The adapter gracefully degrades
+# to HVHQRetrieverSimple when LangChain is not installed.

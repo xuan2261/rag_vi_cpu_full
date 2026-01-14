@@ -25,7 +25,7 @@ Nang cap he thong RAG tu v2.3 len v2.5 voi 4 tinh nang moi:
 |-------|---------|----------|--------|--------|
 | [Phase 1](./phase-01-prompt-templates.md) | Prompt Templates | P0 | 1d | **DONE** |
 | [Phase 2](./phase-02-conversation-memory-integration.md) | Conversation Memory Integration | P1 | 2d | **DONE** |
-| [Phase 3](./phase-03-langchain-adapter.md) | LangChain Adapter | P2 | 2d | pending |
+| [Phase 3](./phase-03-langchain-adapter.md) | LangChain Adapter | P2 | 2d | **DONE** |
 | [Phase 4](./phase-04-semantic-router.md) | Semantic Router | P3 | 4d | pending |
 
 ## Architecture
@@ -73,7 +73,7 @@ Phase 3 (LangChain Adapter) -- Independent
 
 - [x] Prompts externalized to YAML, hot-reload works
 - [x] Multi-turn conversations work with session_id
-- [ ] LangChain integration tested with RetrievalQA
+- [x] LangChain integration tested with RetrievalQA
 - [ ] Intent classification routes to correct pipeline
 - [ ] All existing tests pass
 - [ ] Performance not degraded (< 5% latency increase)

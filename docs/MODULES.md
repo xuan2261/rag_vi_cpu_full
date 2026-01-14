@@ -1078,7 +1078,105 @@ record_query(
 
 ---
 
-## 3. Các Module Hỗ Trợ
+## 3. Adapters Module
+
+### 3.1 `adapters/langchain_adapter.py` - LangChain Integration (Mới)
+
+**Mục đích:** Tích hợp HVHQ RAG với LangChain ecosystem.
+
+**Pattern:** Factory + Adapter
+
+#### Classes
+
+##### `HVHQRetriever`
+
+LangChain-compatible retriever wrapping HVHQ hybrid search:
+
+```python
+from adapters import HVHQRetriever
+
+retriever = HVHQRetriever(
+    kb_name="default",
+    top_k=5,
+    use_rerank=True,
+    hybrid_alpha=0.75
+)
+
+# LangChain interface
+docs = retriever.get_relevant_documents("Dieu 15 la gi?")
+
+# Với LangChain chains
+from langchain.chains import RetrievalQA
+chain = RetrievalQA.from_chain_type(llm=llm, retriever=retriever)
+```
+
+##### `HVHQRetrieverSimple`
+
+Fallback retriever khi không có LangChain:
+
+```python
+from adapters import get_retriever
+
+retriever = get_retriever(prefer_langchain=False)
+docs = retriever.retrieve("Dieu 15 la gi?")
+
+for doc in docs:
+    print(doc.page_content)
+    print(doc.metadata)  # source, score, article
+```
+
+##### `HVHQDocument`
+
+Document dataclass cho non-LangChain usage:
+
+```python
+@dataclass
+class HVHQDocument:
+    page_content: str
+    metadata: Dict[str, Any]
+```
+
+#### Factory Function
+
+```python
+from adapters import get_retriever, is_langchain_available
+
+# Auto-select retriever
+retriever = get_retriever(
+    kb_name="legal_docs",
+    top_k=5,
+    use_rerank=True,
+    prefer_langchain=True  # Use LangChain if available
+)
+
+# Check availability
+if is_langchain_available():
+    print("LangChain mode")
+else:
+    print("Simple mode")
+```
+
+#### Security
+
+kb_name validation ngăn path traversal:
+
+```python
+# Valid: alphanumeric, underscore, hyphen
+get_retriever(kb_name="legal_docs")
+get_retriever(kb_name="kb-2024")
+
+# Invalid - raises ValueError
+get_retriever(kb_name="../etc/passwd")
+get_retriever(kb_name="kb/../../")
+```
+
+#### Xem thêm
+
+- [langchain-integration.md](./langchain-integration.md) - Hướng dẫn chi tiết
+
+---
+
+## 4. Các Module Hỗ Trợ
 
 ### `analytics.py`
 
