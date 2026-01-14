@@ -17,6 +17,7 @@ from model_performance_tracker import ModelInfo
 from core.cache import get_cache
 from core.config_values import get_config
 from core.prompt_manager import get_prompt_manager
+from core.conversation_memory import get_conversation_manager
 
 from .state import get_app_state
 
@@ -47,6 +48,12 @@ class AskReq(BaseModel):
     emb_model: Optional[str] = None
     force_vietnamese: bool = False
     include_debug: bool = False
+
+    # Session ID for conversation memory (multi-turn chat)
+    session_id: Optional[str] = Field(
+        default=None,
+        description="Session ID for multi-turn conversation. If provided, conversation history is used.",
+    )
 
     model_config = {"protected_namespaces": ()}
 
@@ -92,6 +99,7 @@ def create_streaming_response_generator(
     emb_session_id: str,
     llm_session_id: str,
     request_start_time: float,
+    conversation_session=None,
 ) -> Iterator[str]:
     """Generator for streaming LLM response, yields JSON-encoded chunks
 
@@ -307,6 +315,11 @@ def create_streaming_response_generator(
                 },
             },
         }
+
+        # Save exchange to conversation memory if session exists
+        if conversation_session:
+            conversation_session.add_exchange(req.question, ans)
+            final_data["data"]["session_id"] = conversation_session.session_id
 
         # Add debug info if requested
         if hasattr(req, "include_debug") and req.include_debug:
@@ -528,8 +541,20 @@ def api_ask_stream(req: AskReq):
 
         # System prompt and user prompt preparation using templates
         prompt_manager = get_prompt_manager()
-        template = prompt_manager.get_template("qa_simple")
-        rendered = template.render(context=context, question=q)
+
+        # Get conversation memory and history if session_id provided
+        conv_manager = get_conversation_manager()
+        session = conv_manager.get_or_create_session(req.session_id) if req.session_id else None
+        history = session.get_context(max_turns=5) if session else ""
+
+        # Select template based on history
+        if history:
+            template = prompt_manager.get_template("qa_with_history")
+            rendered = template.render(context=context, question=q, history=history)
+        else:
+            template = prompt_manager.get_template("qa_simple")
+            rendered = template.render(context=context, question=q)
+
         sys = rendered["system"]
         user_prompt = rendered["user"]
 
@@ -557,6 +582,7 @@ def api_ask_stream(req: AskReq):
                 emb_session_id=emb_session_id,
                 llm_session_id=llm_session_id,
                 request_start_time=request_start_time,
+                conversation_session=session,
             ),
             media_type="text/event-stream",
             headers={
@@ -809,8 +835,15 @@ def api_ask(req: AskReq):
     # Use prompt templates for system and user prompts
     prompt_manager = get_prompt_manager()
 
-    # Select template based on request options
-    if req.force_vietnamese:
+    # Get conversation memory and history if session_id provided
+    conv_manager = get_conversation_manager()
+    session = conv_manager.get_or_create_session(req.session_id) if req.session_id else None
+    history = session.get_context(max_turns=5) if session else ""
+
+    # Select template based on request options and history
+    if history:
+        template_name = "qa_with_history"
+    elif req.force_vietnamese:
         template_name = "qa_force_vietnamese"
     elif strict_mode:
         template_name = "qa_strict"
@@ -826,7 +859,14 @@ def api_ask(req: AskReq):
         else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
     )
 
-    rendered = template.render(context=context, question=q, tail=tail)
+    # Render template with history if available
+    render_kwargs = {"context": context, "question": q}
+    if history:
+        render_kwargs["history"] = history
+    else:
+        render_kwargs["tail"] = tail
+
+    rendered = template.render(**render_kwargs)
     sys = rendered["system"]
     user_prompt = rendered["user"]
 
@@ -998,7 +1038,15 @@ def api_ask(req: AskReq):
     # End debug session
     debug_summary = rag_debugger.end_session(debug_session_id)
 
+    # Save exchange to conversation memory if session exists
+    if session:
+        session.add_exchange(req.question, ans)
+
     response = {"answer": ans, "citations": cites, "mode": "rag", "kb": req.kb}
+
+    # Add session_id to response for frontend tracking
+    if session:
+        response["session_id"] = session.session_id
 
     # Add debug info if requested
     if hasattr(req, "include_debug") and req.include_debug:
@@ -1021,3 +1069,68 @@ def api_ask(req: AskReq):
         rag_logger.warning("CACHE", f"Failed to cache response: {e}")
 
     return response
+
+
+# ==================== Session Management Endpoints ====================
+
+
+class ClearHistoryRequest(BaseModel):
+    """Request model for clearing conversation history."""
+    session_id: str = Field(..., description="Session ID to clear history for")
+
+
+class SessionInfoResponse(BaseModel):
+    """Response model for session information."""
+    session_id: str
+    created_at: float
+    last_active: float
+    message_count: int
+    history_preview: Optional[str] = None
+
+
+@router.post("/ask/clear-history")
+def clear_conversation_history(req: ClearHistoryRequest):
+    """Clear conversation history for a session while keeping the session active."""
+    conv_manager = get_conversation_manager()
+    success = conv_manager.clear_session_history(req.session_id)
+
+    if success:
+        return {"success": True, "session_id": req.session_id, "message": "History cleared"}
+    return {"success": False, "session_id": req.session_id, "message": "Session not found"}
+
+
+@router.get("/ask/session/{session_id}")
+def get_session_info(session_id: str):
+    """Get information about a conversation session."""
+    conv_manager = get_conversation_manager()
+    session = conv_manager.get_session(session_id)
+
+    if not session:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+
+    return {
+        "session_id": session.session_id,
+        "created_at": session.created_at,
+        "last_active": session.last_active,
+        "message_count": len(session.history),
+        "history_preview": session.get_context(max_turns=2) if session.history else None,
+    }
+
+
+@router.delete("/ask/session/{session_id}")
+def delete_session(session_id: str):
+    """Delete a conversation session completely."""
+    conv_manager = get_conversation_manager()
+    success = conv_manager.delete_session(session_id)
+
+    if not success:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+
+    return {"success": True, "session_id": session_id, "message": "Session deleted"}
+
+
+@router.get("/ask/sessions/stats")
+def get_sessions_stats():
+    """Get conversation manager statistics."""
+    conv_manager = get_conversation_manager()
+    return conv_manager.get_stats()

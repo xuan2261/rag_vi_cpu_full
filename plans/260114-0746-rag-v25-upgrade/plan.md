@@ -24,7 +24,7 @@ Nang cap he thong RAG tu v2.3 len v2.5 voi 4 tinh nang moi:
 | Phase | Feature | Priority | Effort | Status |
 |-------|---------|----------|--------|--------|
 | [Phase 1](./phase-01-prompt-templates.md) | Prompt Templates | P0 | 1d | **DONE** |
-| [Phase 2](./phase-02-conversation-memory-integration.md) | Conversation Memory Integration | P1 | 2d | pending |
+| [Phase 2](./phase-02-conversation-memory-integration.md) | Conversation Memory Integration | P1 | 2d | **DONE** |
 | [Phase 3](./phase-03-langchain-adapter.md) | LangChain Adapter | P2 | 2d | pending |
 | [Phase 4](./phase-04-semantic-router.md) | Semantic Router | P3 | 4d | pending |
 
@@ -72,7 +72,7 @@ Phase 3 (LangChain Adapter) -- Independent
 ## Success Criteria
 
 - [x] Prompts externalized to YAML, hot-reload works
-- [ ] Multi-turn conversations work with session_id
+- [x] Multi-turn conversations work with session_id
 - [ ] LangChain integration tested with RetrievalQA
 - [ ] Intent classification routes to correct pipeline
 - [ ] All existing tests pass
@@ -106,7 +106,7 @@ Phase 3 (LangChain Adapter) -- Independent
 
 ### Action Items (Plan Updates Needed)
 
-- [ ] **Phase 2**: Xóa note "file đã tồn tại", implement mới với disk persistence
+- [x] **Phase 2**: Xóa note "file đã tồn tại", implement mới với disk persistence
 - [ ] **Phase 4**: Thêm embedding-based fallback khi keyword confidence thấp
 - [ ] **Phase 3**: Pin LangChain 0.1.x trong requirements.txt
 - [ ] **All phases**: Ensure backward compatibility for /ask response

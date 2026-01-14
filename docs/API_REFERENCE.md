@@ -108,6 +108,7 @@ Gửi câu hỏi và nhận câu trả lời (synchronous).
 | `multi_hop` | boolean | ❌ | false | Bật multi-hop search |
 | `llm_model` | string | ❌ | null | Path tới LLM model |
 | `emb_model` | string | ❌ | null | Path tới embedding model |
+| `session_id` | string | ❌ | null | Session ID cho multi-turn conversation |
 
 **Response:**
 ```json
@@ -144,7 +145,7 @@ Gửi câu hỏi và nhận câu trả lời (synchronous).
 
 Gửi câu hỏi và nhận câu trả lời streaming (Server-Sent Events).
 
-**Request:** Giống `/ask`
+**Request:** Giống `/ask` (bao gồm `session_id` tùy chọn)
 
 **Response:** SSE Stream
 
@@ -200,6 +201,128 @@ while (true) {
     }
 }
 ```
+
+---
+
+### 3.3 POST /ask/clear-history
+
+Xóa lịch sử hội thoại của một session nhưng giữ session active.
+
+**Request:**
+```json
+{
+    "session_id": "sess-1736834520-a1b2c3d4"
+}
+```
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `session_id` | string | ✅ | Session ID cần xóa lịch sử |
+
+**Response (Success):**
+```json
+{
+    "success": true,
+    "session_id": "sess-1736834520-a1b2c3d4",
+    "message": "History cleared"
+}
+```
+
+**Response (Not Found):**
+```json
+{
+    "success": false,
+    "session_id": "sess-1736834520-a1b2c3d4",
+    "message": "Session not found"
+}
+```
+
+---
+
+### 3.4 GET /ask/session/{session_id}
+
+Lấy thông tin chi tiết về một conversation session.
+
+**Path Parameters:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `session_id` | string | Session ID cần lấy thông tin |
+
+**Response (Success):**
+```json
+{
+    "session_id": "sess-1736834520-a1b2c3d4",
+    "created_at": 1736834520.123,
+    "last_active": 1736835000.456,
+    "message_count": 6,
+    "history_preview": "User: Quy định nghỉ phép?\nAssistant: Theo Điều 5..."
+}
+```
+
+**Error Response (404):**
+```json
+{
+    "detail": "Session 'unknown-session' not found"
+}
+```
+
+---
+
+### 3.5 DELETE /ask/session/{session_id}
+
+Xóa hoàn toàn một conversation session.
+
+**Path Parameters:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `session_id` | string | Session ID cần xóa |
+
+**Response (Success):**
+```json
+{
+    "success": true,
+    "session_id": "sess-1736834520-a1b2c3d4",
+    "message": "Session deleted"
+}
+```
+
+**Error Response (404):**
+```json
+{
+    "detail": "Session 'unknown-session' not found"
+}
+```
+
+---
+
+### 3.6 GET /ask/sessions/stats
+
+Lấy thống kê về Conversation Manager.
+
+**Response:**
+```json
+{
+    "active_sessions": 15,
+    "max_sessions": 1000,
+    "session_timeout": 1800,
+    "window_size": 10,
+    "storage_enabled": true
+}
+```
+
+**Response Fields:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `active_sessions` | integer | Số session đang active |
+| `max_sessions` | integer | Giới hạn tối đa sessions |
+| `session_timeout` | integer | Thời gian timeout (giây) |
+| `window_size` | integer | Số lượt hội thoại tối đa mỗi session |
+| `storage_enabled` | boolean | Có bật lưu trữ disk không |
 
 ---
 

@@ -7,9 +7,98 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 ## [Unreleased]
 
 ### Đang phát triển
-- RAG v2.5 Phase 2: Query Rewriting
-- RAG v2.5 Phase 3: Adaptive Retrieval
-- RAG v2.5 Phase 4: Response Quality
+- RAG v2.5 Phase 3: LangChain Adapter
+- RAG v2.5 Phase 4: Semantic Router
+
+---
+
+## [2.5.0-beta] - 2025-01-14
+
+### RAG v2.5 Phase 2: Conversation Memory Integration
+
+Phiên bản này thêm hệ thống quản lý conversation memory cho multi-turn chat với sliding window và auto-cleanup.
+
+### Added (Thêm mới)
+
+#### Conversation Memory Module (`core/conversation_memory.py`)
+
+- **`Message` dataclass** - Đại diện một tin nhắn (role, content, timestamp)
+- **`ConversationSession` class** - Session với sliding window history
+  - `add_exchange()` - Thêm cặp user/assistant message
+  - `get_context()` - Lấy history formatted cho prompt injection
+  - `is_expired()` - Kiểm tra session timeout (default 30 phút)
+  - `clear()` - Xóa history giữ session
+  - Serialization: `to_dict()`, `from_dict()`
+
+- **`ConversationManager` class** - Quản lý sessions
+  - Thread-safe singleton pattern với RLock
+  - Sliding window: 10 exchanges max (configurable)
+  - Auto-cleanup expired sessions (5 phút interval)
+  - Disk persistence (optional)
+  - LRU eviction khi đạt max_sessions (1000)
+  - Session ID validation (alphanumeric, dash, underscore)
+
+- **Helper functions:**
+  - `get_conversation_manager()` - Singleton accessor
+  - `reset_conversation_manager()` - Reset for testing
+
+#### Session Management API (`routes/ask.py`)
+
+- `POST /ask/clear-history` - Xóa history giữ session active
+- `GET /ask/session/{session_id}` - Lấy thông tin session
+- `DELETE /ask/session/{session_id}` - Xóa session hoàn toàn
+- `GET /ask/sessions/stats` - Thống kê Conversation Manager
+
+### Changed (Thay đổi)
+
+#### `routes/ask.py`
+
+- **`AskReq` model** - Thêm `session_id` field (optional)
+- **`/ask` endpoint** - Tích hợp conversation memory:
+  - Sử dụng `qa_with_history` template khi có history
+  - Tự động lưu exchange sau response
+  - Trả về `session_id` trong response
+- **`/ask/stream` endpoint** - Tương tự `/ask`
+
+#### Frontend Integration
+
+- `static/index.html` - Session tracking với `sessionStorage`
+- Auto-generate session ID khi bắt đầu conversation
+- Gửi `session_id` trong mỗi request
+
+### Technical Details
+
+#### Session Configuration
+
+| Config | Value | Description |
+|--------|-------|-------------|
+| `max_sessions` | 1000 | Số sessions tối đa |
+| `session_timeout` | 1800 | Timeout 30 phút (giây) |
+| `cleanup_interval` | 300 | Cleanup mỗi 5 phút |
+| `window_size` | 10 | Max 10 exchanges/session |
+
+#### Session ID Format
+
+```
+sess-{timestamp}-{uuid8}
+Example: sess-1736834520-a1b2c3d4
+```
+
+#### History Context Injection
+
+```python
+# Template qa_with_history sử dụng history
+template.render(
+    context="[1] Điều 5...",
+    question="Quy định nghỉ phép?",
+    history="User: Câu hỏi trước\nAssistant: Trả lời trước"
+)
+```
+
+#### Backward Compatibility
+
+- `session_id` là optional - không ảnh hưởng single-turn queries
+- Khi không có `session_id`, hoạt động như trước
 
 ---
 

@@ -66,6 +66,9 @@ class AppState:
         self._strict_mode: bool = True
         self._hybrid_pool: int = 100
 
+        # Conversation memory manager
+        self._conversation_manager: Any = None
+
     # ==================== Setters ====================
 
     def set_llm_loader(self, loader: Callable):
@@ -142,6 +145,9 @@ class AppState:
 
     def set_hybrid_pool(self, value: int):
         self._hybrid_pool = value
+
+    def set_conversation_manager(self, manager):
+        self._conversation_manager = manager
 
     # ==================== Getters ====================
 
@@ -256,6 +262,10 @@ class AppState:
     def hybrid_pool(self):
         return self._hybrid_pool
 
+    @property
+    def conversation_manager(self):
+        return self._conversation_manager
+
     def get_kb_version(self, kb: str) -> str:
         """Get version hash for KB (based on index modification time)."""
         import hashlib
@@ -320,6 +330,7 @@ def init_app_state(
     nice_title=None,
     strict_mode=None,
     hybrid_pool=None,
+    conversation_manager=None,
     **config,
 ) -> AppState:
     """
@@ -376,6 +387,8 @@ def init_app_state(
         state.set_strict_mode(strict_mode)
     if hybrid_pool is not None:
         state.set_hybrid_pool(hybrid_pool)
+    if conversation_manager:
+        state.set_conversation_manager(conversation_manager)
 
     for key, value in config.items():
         state.set_config(key, value)

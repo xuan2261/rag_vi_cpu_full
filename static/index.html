@@ -2088,6 +2088,23 @@
             );
             let isProcessing = false;
 
+            // Session management for multi-turn conversations
+            // Using sessionStorage for per-tab isolation (more secure than localStorage)
+            const SESSION_KEY = "rag-session-id";
+            let currentSessionId = sessionStorage.getItem(SESSION_KEY) || null;
+
+            function setSessionId(sessionId) {
+                if (sessionId) {
+                    currentSessionId = sessionId;
+                    sessionStorage.setItem(SESSION_KEY, sessionId);
+                }
+            }
+
+            function clearSession() {
+                currentSessionId = null;
+                sessionStorage.removeItem(SESSION_KEY);
+            }
+
             function saveChatHistory() {
                 localStorage.setItem(
                     "chatHistory",
@@ -3314,6 +3331,7 @@
                             multi_hop: hop,
                             llm_model: llmModel,
                             emb_model: embModel,
+                            session_id: currentSessionId,
                         }),
                     });
 
@@ -3375,6 +3393,11 @@
                                         streamingContent.innerHTML =
                                             formatAssistantAnswer(fullAnswer);
                                         streamingMeta.textContent = `${timestamp} • KB: ${kb}`;
+
+                                        // Save session_id for multi-turn conversations
+                                        if (data.data.session_id) {
+                                            setSessionId(data.data.session_id);
+                                        }
                                     }
                                 } catch (parseErr) {
                                     // Ignore parse errors for incomplete JSON

@@ -92,6 +92,7 @@ from core.text_processing import (
     normalize_text,
     tokenize_vi,
 )
+from core.conversation_memory import get_conversation_manager
 
 # Import KB Manager for advanced Knowledge Base management
 from kb_manager import get_kb_manager
@@ -1410,6 +1411,7 @@ init_app_state(
     nice_title=nice_title,
     strict_mode=STRICT_MODE,
     hybrid_pool=HYBRID_POOL,
+    conversation_manager=get_conversation_manager(),
 )
 
 # Initialize route dependencies
