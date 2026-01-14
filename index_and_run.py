@@ -1354,7 +1354,7 @@ def multi_hop_context(q, kb, emb_model, llm, top_k=5, session_id=None):
 
 
 rag_logger.info("STARTUP", "Initializing FastAPI app...")
-app = FastAPI(title="RAG VI CPU v6.3", version="1.3")
+app = FastAPI(title="RAG Vietnamese CPU", version="2.3.0")
 rag_logger.info("STARTUP", "FastAPI app created successfully")
 
 rag_logger.info("STARTUP", f"Mounting static files from: {STATIC_DIR}")

@@ -826,6 +826,6 @@ ctx.clear_all_caches()
 
 ## Tài Liệu Liên Quan
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) - Tổng quan kiến trúc
+- [system-architecture.md](./system-architecture.md) - Tổng quan kiến trúc
 - [MODULES.md](./MODULES.md) - Chi tiết các module
 - [API_DOCS.md](./API_DOCS.md) - API documentation

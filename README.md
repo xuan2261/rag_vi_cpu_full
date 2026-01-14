@@ -4,7 +4,7 @@
 
 Hệ thống trợ lý AI hỏi đáp thông minh, chạy **hoàn toàn offline** trên **CPU**, ưu tiên **tiếng Việt**.
 
-**Phiên bản:** 2.2.0 | **Cập nhật:** Tháng 12/2024
+**Phiên bản:** 2.3.0 | **Cập nhật:** Tháng 01/2025
 
 ---
 
@@ -85,7 +85,7 @@ python index_and_run.py --build-index --kb default
 python index_and_run.py
 
 # Mở trình duyệt
-# http://localhost:8686
+# http://localhost:8000
 ```
 
 ---
@@ -143,7 +143,7 @@ rag_vi_cpu_full/
 │   ├── download_vietnamese_model.py
 │   └── update_config.py
 │
-├── tests/                    # 156 unit tests
+├── tests/                    # 201 unit tests
 ├── docs/                     # Documentation
 ├── data/                     # Knowledge base documents
 ├── index/                    # FAISS & BM25 indices
@@ -192,7 +192,7 @@ Xem [API_REFERENCE.md](docs/API_REFERENCE.md) để biết chi tiết.
 # Chạy tất cả tests
 pytest tests/ -v
 
-# Kết quả: 156 tests passed
+# Kết quả: 201 tests passed
 ```
 
 **Test Coverage:**
@@ -238,7 +238,7 @@ TEMPERATURE=0.3
 
 # Server
 HOST=0.0.0.0
-PORT=8686
+PORT=8000
 ```
 
 ---
@@ -263,7 +263,7 @@ Xem thêm: [USER_GUIDE.md#10-xử-lý-sự-cố](docs/USER_GUIDE.md#10-xử-lý-
 
 ## Version History
 
-### v2.2.0 (Dec 2024)
+### v2.3.0 (Dec 2024)
 - Offline libraries (Chart.js, Marked.js, DOMPurify)
 - Analytics backend & dashboard
 - XSS protection
@@ -278,7 +278,7 @@ Xem thêm: [USER_GUIDE.md#10-xử-lý-sự-cố](docs/USER_GUIDE.md#10-xử-lý-
 ### v2.0.0 (Dec 2024)
 - Core refactoring (RAGConfig, RAGContext)
 - Input validation (Pydantic)
-- 156 unit tests
+- 201 unit tests
 
 Xem [CHANGELOG.md](docs/CHANGELOG.md) để biết chi tiết.
 

@@ -9,7 +9,7 @@ HVHQ RAG Assistant documentation organized by category.
 | [USER_GUIDE.md](USER_GUIDE.md) | End-user guide |
 | [INSTALLATION.md](INSTALLATION.md) | Installation & deployment |
 | [API_REFERENCE.md](API_REFERENCE.md) | API documentation |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System architecture |
+| [system-architecture.md](system-architecture.md) | System architecture |
 | [MODULES.md](MODULES.md) | Module details |
 | [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) | Developer guide |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |

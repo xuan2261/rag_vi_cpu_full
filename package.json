@@ -43,5 +43,9 @@
     "start_server.sh",
     "start_server.bat",
     "README.md"
-  ]
+  ],
+  "dependencies": {
+    "docx": "^9.5.1",
+    "pptxgenjs": "^4.0.1"
+  }
 }

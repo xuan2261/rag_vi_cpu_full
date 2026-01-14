@@ -995,5 +995,5 @@ results = await processor.process_batch(queries)
 
 ## Tài Liệu Liên Quan
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) - Tổng quan kiến trúc
+- [system-architecture.md](./system-architecture.md) - Tổng quan kiến trúc
 - [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) - Hướng dẫn phát triển

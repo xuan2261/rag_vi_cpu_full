@@ -303,7 +303,7 @@ Phiên bản này thực hiện refactoring lớn để cải thiện cấu trú
   - Thread safety tests
 
 #### Documentation
-- **`docs/ARCHITECTURE.md`** - Kiến trúc hệ thống
+- **`docs/system-architecture.md`** - Kiến trúc hệ thống
 - **`docs/MODULES.md`** - Chi tiết các module
 - **`docs/DEVELOPER_GUIDE.md`** - Hướng dẫn phát triển
 - **`docs/CHANGELOG.md`** - File này

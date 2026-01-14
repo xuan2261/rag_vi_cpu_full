@@ -560,6 +560,6 @@ def metrics():
 
 ## Tài Liệu Liên Quan
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) - Kiến trúc hệ thống
+- [system-architecture.md](./system-architecture.md) - Kiến trúc hệ thống
 - [MODULES.md](./MODULES.md) - Chi tiết các module
 - [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) - Hướng dẫn phát triển
