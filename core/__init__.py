@@ -26,13 +26,13 @@ from .chunking import (
     simple_chunk,
 )
 
-# Config utilities
-from .config import (
+# Config utilities (migrated from core.config to core.config_helpers)
+from .config_helpers import (
     load_text_file,
-    safe_bool_from_env,
-    safe_float_from_env,
-    safe_int_from_env,
-    safe_str_from_env,
+    safe_bool as safe_bool_from_env,
+    safe_float as safe_float_from_env,
+    safe_int as safe_int_from_env,
+    safe_str as safe_str_from_env,
 )
 
 # Constants

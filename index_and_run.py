@@ -32,7 +32,6 @@ from typing import Any, Dict, Iterator, List
 import faiss
 import numpy as np
 import uvicorn
-from dotenv import load_dotenv
 from fastapi import FastAPI, File, Query, UploadFile
 from fastapi.responses import RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -43,18 +42,7 @@ from sentence_transformers import SentenceTransformer
 # Import App Config Manager for settings persistence
 from app_config import get_app_config
 from core.chunking import legal_chunk_article_based
-from core.config import (
-    safe_bool_from_env as _safe_bool,
-)
-from core.config import (
-    safe_float_from_env as _safe_float,
-)
-from core.config import (
-    safe_int_from_env as _safe_int,
-)
-from core.config import (
-    safe_str_from_env,
-)
+from core.config_values import get_config
 from core.constants import RE_ARTICLE, RE_SECTION, ROLE_HINTS, ROLE_KEYWORDS
 from core.context import filter_context_by_query_intent
 from core.kb_utils import (
@@ -124,23 +112,18 @@ except Exception:
 # =============================================================================
 
 ROOT = Path(__file__).parent
-load_dotenv(ROOT / ".env")
+# load_dotenv handled by RAGConfig singleton — no duplicate call needed
+_cfg = get_config(ROOT)
 
 # ---------- Advanced Logging System ----------
 
-# ---------- Directory Config ----------
-DATA_DIR = ROOT / "data"
-INDEX_DIR = ROOT / "index"
-STATIC_DIR = ROOT / "static"
-MODELS_DIR = ROOT / "models"
-
-# ---------- Model Paths ----------
-LLM_MODELS_DIR = MODELS_DIR / "model"
-EMBEDDING_MODELS_DIR = MODELS_DIR / "embedding"
-
-# Create model dirs
-LLM_MODELS_DIR.mkdir(parents=True, exist_ok=True)
-EMBEDDING_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+# ---------- Directory Config (from RAGConfig singleton) ----------
+DATA_DIR = _cfg.DATA_DIR
+INDEX_DIR = _cfg.INDEX_DIR
+STATIC_DIR = _cfg.STATIC_DIR
+MODELS_DIR = _cfg.MODELS_DIR
+LLM_MODELS_DIR = _cfg.LLM_MODELS_DIR
+EMBEDDING_MODELS_DIR = _cfg.EMBEDDING_MODELS_DIR
 
 # Initialize App Config Manager
 try:
@@ -158,72 +141,13 @@ except Exception as e:
     rag_logger.error("INIT", f"Failed to initialize KB Manager: {e}")
     kb_manager = None
 
-# ---------- Default Models ----------
+# ---------- Default Models (from RAGConfig singleton) ----------
 rag_logger.info("STARTUP", "Loading model configurations...")
-GGUF_PATH = os.environ.get(
-    "GGUF_PATH", str(LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf")
-)
-EMB_MODEL_NAME = os.environ.get(
-    "EMB_MODEL", str(EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder")
-)
-RERANKER_PATH = os.environ.get("RERANKER_PATH", str(MODELS_DIR / "bge-reranker-v2-m3"))
+GGUF_PATH = _cfg.GGUF_PATH
+EMB_MODEL_NAME = _cfg.EMB_MODEL_NAME
+RERANKER_PATH = _cfg.RERANKER_PATH
 rag_logger.info("STARTUP", "Model configurations loaded")
 
-
-# Config helpers with logging
-def safe_int_from_env(env_var, default_value):
-    return _safe_int(env_var, default_value, rag_logger)
-
-
-def safe_float_from_env(env_var, default_value):
-    return _safe_float(env_var, default_value, rag_logger)
-
-
-def safe_bool_from_env(env_var, default_value):
-    return _safe_bool(env_var, default_value)
-
-
-# ---------- LLM Config ----------
-CTX_LEN = safe_int_from_env("CTX_LEN", 16384)
-N_GPU_LAYERS = safe_int_from_env("N_GPU_LAYERS", 0)
-N_THREADS = safe_int_from_env("N_THREADS", os.cpu_count() or 4)
-
-# ---------- Server Config ----------
-HOST = safe_str_from_env("HOST", "0.0.0.0")
-PORT = safe_int_from_env("PORT", 8000)
-
-# ---------- Hybrid Search Config ----------
-HYBRID_ALPHA = safe_float_from_env("HYBRID_ALPHA", 0.9)
-BM25_BOOST = safe_float_from_env("BM25_BOOST", 0.7)
-HYBRID_POOL = safe_int_from_env("HYBRID_POOL", 60)
-
-# ---------- RAG Fusion Config (Phase 1) ----------
-USE_RAG_FUSION = safe_bool_from_env("USE_RAG_FUSION", False)
-RRF_K = safe_int_from_env("RRF_K", 60)
-MAX_QUERY_VARIANTS = safe_int_from_env("MAX_QUERY_VARIANTS", 3)
-USE_LLM_QUERY_EXPANSION = safe_bool_from_env("USE_LLM_QUERY_EXPANSION", True)
-
-# ---------- CRAG-lite Config (Phase 2) ----------
-USE_CRAG_EVALUATION = safe_bool_from_env("USE_CRAG_EVALUATION", False)
-CRAG_THRESHOLD = safe_float_from_env("CRAG_THRESHOLD", 0.5)
-CRAG_MAX_RETRIES = safe_int_from_env("CRAG_MAX_RETRIES", 1)
-CRAG_BATCH_SIZE = safe_int_from_env("CRAG_BATCH_SIZE", 5)
-
-# ---------- Processing Config ----------
-STRICT_MODE = safe_bool_from_env("STRICT_MODE", False)
-CHUNK_SIZE = safe_int_from_env("CHUNK_SIZE", 1200)
-TOP_K_DEFAULT = safe_int_from_env("TOP_K_DEFAULT", 5)
-
-# ---------- Prompts & QA ----------
-rag_logger.info("STARTUP", "Loading system prompt...")
-SYSTEM_PROMPT = (
-    (ROOT / "system_prompt_vi_v6.txt").read_text(encoding="utf-8")
-    if (ROOT / "system_prompt_vi_v6.txt").exists()
-    else "Luôn trả lời tiếng Việt."
-)
-rag_logger.info("STARTUP", "System prompt loaded")
-CANON_QA = ROOT / "canon_qa.csv"
-rag_logger.info("STARTUP", "Configuration loading completed")
 
 # =============================================================================
 #                           UTILITY FUNCTIONS
@@ -380,13 +304,12 @@ def load_llm(model_path=None):
                     if not model_file.exists():
                         raise RuntimeError(f"Không tìm thấy GGUF model: {model_path}")
 
-                # Get LLM optimization params from config (Phase 4)
-                from core.config_values import get_config
+                # Get LLM optimization params from config
                 config = get_config()
                 n_batch = config.LLM_N_BATCH
                 use_mmap = config.LLM_USE_MMAP
                 use_mlock = config.LLM_USE_MLOCK
-                offload_kqv = config.LLM_OFFLOAD_KVCACHE and N_GPU_LAYERS > 0
+                offload_kqv = config.LLM_OFFLOAD_KVCACHE and config.N_GPU_LAYERS > 0
 
                 # Register for performance tracking
                 model_info = ModelInfo(
@@ -404,8 +327,8 @@ def load_llm(model_path=None):
                     "model_loading",
                     {
                         "model_path": model_path,
-                        "context_length": CTX_LEN,
-                        "gpu_layers": N_GPU_LAYERS,
+                        "context_length": config.CTX_LEN,
+                        "gpu_layers": config.N_GPU_LAYERS,
                         "n_batch": n_batch,
                         "use_mmap": use_mmap,
                         "use_mlock": use_mlock,
@@ -424,11 +347,11 @@ def load_llm(model_path=None):
                     del _llm_cache
 
                 # Get context length from config or use default
-                context_length = CTX_LEN  # Default fallback
+                context_length = config.CTX_LEN  # Default fallback
                 if app_config is not None:
                     try:
                         context_length = (
-                            app_config.get_setting("context_length") or CTX_LEN
+                            app_config.get_setting("context_length") or config.CTX_LEN
                         )
                         rag_logger.model_loading(
                             f"Using context_length from config: {context_length}"
@@ -442,8 +365,8 @@ def load_llm(model_path=None):
                 llama_kwargs = {
                     "model_path": model_path,
                     "n_ctx": context_length,
-                    "n_gpu_layers": N_GPU_LAYERS,
-                    "n_threads": N_THREADS,
+                    "n_gpu_layers": config.N_GPU_LAYERS,
+                    "n_threads": config.N_THREADS,
                     "n_batch": n_batch,
                     "use_mmap": use_mmap,
                     "use_mlock": use_mlock,
@@ -451,7 +374,7 @@ def load_llm(model_path=None):
                 }
 
                 # Add offload_kqv only if GPU layers > 0 (GPU mode)
-                if N_GPU_LAYERS > 0 and offload_kqv:
+                if config.N_GPU_LAYERS > 0 and offload_kqv:
                     llama_kwargs["offload_kqv"] = True
 
                 # Load new model with optimized params
@@ -558,9 +481,8 @@ def load_reranker():
         rag_logger.warning("RERANK", "FlagEmbedding not installed; reranker OFF")
         return None
 
-    # Phase 3: Get reranker config
-    from core.config_values import get_config
-    config = get_config()
+    # Get reranker config
+    config = _cfg
     use_gpu = config.RERANKER_USE_GPU
     use_fp16 = config.RERANKER_USE_FP16
 
@@ -866,15 +788,14 @@ def hybrid_search(
     """
     t0 = time.perf_counter()
     if pool is None:
-        pool = HYBRID_POOL
+        pool = _cfg.HYBRID_POOL
     if alpha is None:
-        alpha = HYBRID_ALPHA
+        alpha = _cfg.HYBRID_ALPHA
     if bm25_boost is None:
-        bm25_boost = BM25_BOOST
+        bm25_boost = _cfg.BM25_BOOST
 
-    # Phase 5: Get parallel search config
-    from core.config_values import get_config
-    config = get_config()
+    # Get parallel search config
+    config = _cfg
     if use_parallel is None:
         use_parallel = config.USE_PARALLEL_SEARCH
 
@@ -914,6 +835,7 @@ def hybrid_search(
     embed_time = rag_logger.end_timer("embedding_encode", log_result=False)
 
     # Phase 5: Parallel or sequential FAISS+BM25 search
+    bm25_time = 0  # Default for parallel path where BM25 runs inside parallel_search_sync
     if use_parallel:
         # Run FAISS and BM25 in parallel using ThreadPoolExecutor
         rag_logger.start_timer("parallel_search")
@@ -987,15 +909,15 @@ def hybrid_search(
                 rag_logger.step_debugging(f"BM25 top results: {top_b}")
         bm25_time = rag_logger.end_timer("bm25_search", log_result=False)
 
-    rag_debugger.breakpoint(
-        "bm25_search",
-        session_id=session_id,
-        query=q_aug,
-        tokenized_query=tokenize_vi(q_aug) if bm25 else None,
-        bm25_scores=dict(list(bm_map.items())[:10]),
-        bm25_time=bm25_time,
-        bm25_enabled=bm25 is not None,
-    )
+        rag_debugger.breakpoint(
+            "bm25_search",
+            session_id=session_id,
+            query=q_aug,
+            tokenized_query=tokenize_vi(q_aug) if bm25 else None,
+            bm25_scores=dict(list(bm_map.items())[:10]),
+            bm25_time=bm25_time,
+            bm25_enabled=bm25 is not None,
+        )
 
     def norm(d):
         if not d:
@@ -1162,7 +1084,7 @@ def retrieval_with_fusion(
 
     When disabled, falls back to standard hybrid_search.
     """
-    if not USE_RAG_FUSION:
+    if not _cfg.USE_RAG_FUSION:
         return hybrid_search(
             query, index, bm25, chunks, emb_model,
             top_k=top_k, pool=pool, session_id=session_id
@@ -1172,7 +1094,7 @@ def retrieval_with_fusion(
 
     # Get LLM for query expansion if configured
     llm = None
-    if USE_LLM_QUERY_EXPANSION:
+    if _cfg.USE_LLM_QUERY_EXPANSION:
         try:
             llm = load_llm()
         except Exception as e:
@@ -1188,9 +1110,9 @@ def retrieval_with_fusion(
         emb_model=emb_model,
         llm=llm,
         top_k=top_k,
-        rrf_k=RRF_K,
-        use_llm=USE_LLM_QUERY_EXPANSION and llm is not None,
-        max_variants=MAX_QUERY_VARIANTS,
+        rrf_k=_cfg.RRF_K,
+        use_llm=_cfg.USE_LLM_QUERY_EXPANSION and llm is not None,
+        max_variants=_cfg.MAX_QUERY_VARIANTS,
         session_id=session_id,
         rag_logger=rag_logger
     )
@@ -1202,9 +1124,9 @@ def retrieval_with_fusion(
         "rag_fusion",
         session_id=session_id,
         query=query,
-        use_llm=USE_LLM_QUERY_EXPANSION and llm is not None,
-        max_variants=MAX_QUERY_VARIANTS,
-        rrf_k=RRF_K,
+        use_llm=_cfg.USE_LLM_QUERY_EXPANSION and llm is not None,
+        max_variants=_cfg.MAX_QUERY_VARIANTS,
+        rrf_k=_cfg.RRF_K,
         results_count=len(results),
         top_rrf_scores=[r.get("rrf_score", 0) for r in results[:5]] if results else []
     )
@@ -1223,9 +1145,8 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
         )
         return passages[:top_k]
 
-    # Phase 3: Get reranker config
-    from core.config_values import get_config
-    config = get_config()
+    # Get reranker config
+    config = _cfg
     batch_size = config.RERANKER_BATCH_SIZE
     if min_score is None:
         min_score = config.RERANKER_MIN_SCORE
@@ -1323,7 +1244,7 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
 
 def try_canonical_answer(q_text: str, emb_model, threshold=0.85):
     """Wrapper for core try_canonical_answer with local CANON_QA path"""
-    return core_try_canonical_answer(q_text, emb_model, CANON_QA, threshold)
+    return core_try_canonical_answer(q_text, emb_model, _cfg.CANON_QA, threshold)
 
 
 def decompose_query(llm, q):
@@ -1347,7 +1268,7 @@ def multi_hop_context(q, kb, emb_model, llm, top_k=5, session_id=None):
         decompose_query_fn=decompose_query,
         hybrid_search_fn=hybrid_search,
         rerank_passages_fn=rerank_passages,
-        hybrid_pool=HYBRID_POOL,
+        hybrid_pool=_cfg.HYBRID_POOL,
         top_k=top_k,
         session_id=session_id,
         logger=rag_logger,
@@ -1404,13 +1325,13 @@ init_app_state(
     try_canonical_answer=try_canonical_answer,
     format_context=format_context_with_token_limit,
     reorder_context=reorder_context,
-    system_prompt=SYSTEM_PROMPT,
+    system_prompt=_cfg.SYSTEM_PROMPT,
     filter_context_by_query_intent=filter_context_by_query_intent,
     normalize_text=normalize_text,
     clean_response_text=clean_response_text,
     nice_title=nice_title,
-    strict_mode=STRICT_MODE,
-    hybrid_pool=HYBRID_POOL,
+    strict_mode=_cfg.STRICT_MODE,
+    hybrid_pool=_cfg.HYBRID_POOL,
     conversation_manager=get_conversation_manager(),
 )
 
@@ -1656,8 +1577,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--build-index", action="store_true")
     parser.add_argument("--kb", default="default")
-    parser.add_argument("--host", default=HOST)
-    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--host", default=_cfg.HOST)
+    parser.add_argument("--port", type=int, default=_cfg.PORT)
     parser.add_argument(
         "--no-preload", action="store_true", help="Skip model pre-loading"
     )

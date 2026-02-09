@@ -1,6 +1,7 @@
 """
-Configuration values for RAG system.
-Loads all config from environment variables with defaults.
+NGUON SU THAT DUY NHAT cho toan bo he thong RAG.
+Moi config doc tu .env → os.environ → default.
+Cac module khac chi can: from core.config_values import get_config
 """
 
 import os
@@ -9,9 +10,18 @@ from typing import Optional
 
 from dotenv import load_dotenv
 
+from core.config_helpers import (
+    load_text_file,
+    safe_bool,
+    safe_float,
+    safe_float_range,
+    safe_int,
+    safe_str,
+)
+
 
 class RAGConfig:
-    """Central configuration class for RAG system"""
+    """Singleton config — nguon su that duy nhat cho he thong RAG"""
 
     _instance: Optional["RAGConfig"] = None
 
@@ -25,149 +35,130 @@ class RAGConfig:
         if self._initialized:
             return
         self._initialized = True
-
-        # Root path
         self.ROOT = root_path or Path(__file__).parent.parent
         load_dotenv(self.ROOT / ".env")
+        self._load_all()
 
-        # Directory paths
-        self.DATA_DIR = self.ROOT / "data"
-        self.INDEX_DIR = self.ROOT / "index"
-        self.STATIC_DIR = self.ROOT / "static"
-        self.MODELS_DIR = self.ROOT / "models"
-        self.LLM_MODELS_DIR = self.MODELS_DIR / "model"
-        self.EMBEDDING_MODELS_DIR = self.MODELS_DIR / "embedding"
+    def _load_all(self):
+        """Doc toan bo config tu env vars. Goi lai khi reload()."""
 
-        # Create directories
+        # --- Thu muc ---
+        self.DATA_DIR = self.ROOT / "data"          # Thu muc chua tai lieu goc
+        self.INDEX_DIR = self.ROOT / "index"        # Thu muc chua FAISS index + BM25
+        self.STATIC_DIR = self.ROOT / "static"      # Thu muc frontend
+        self.MODELS_DIR = self.ROOT / "models"      # Thu muc goc chua models
+        self.LLM_MODELS_DIR = self.MODELS_DIR / "model"        # GGUF models
+        self.EMBEDDING_MODELS_DIR = self.MODELS_DIR / "embedding"  # Embedding models
+
+        # Tao thu muc neu chua co
         self.LLM_MODELS_DIR.mkdir(parents=True, exist_ok=True)
         self.EMBEDDING_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
-        # Model paths
-        self.GGUF_PATH = os.environ.get(
+        # --- Duong dan model ---
+        self.GGUF_PATH = os.environ.get(                    # File GGUF cua LLM
             "GGUF_PATH", str(self.LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf")
         )
-        self.EMB_MODEL_NAME = os.environ.get(
+        self.EMB_MODEL_NAME = os.environ.get(               # Ten/duong dan embedding model
             "EMB_MODEL", str(self.EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder")
         )
-        self.RERANKER_PATH = os.environ.get(
+        self.RERANKER_PATH = os.environ.get(                # Duong dan reranker model
             "RERANKER_PATH", str(self.MODELS_DIR / "bge-reranker-v2-m3")
         )
 
-        # LLM config
-        self.CTX_LEN = self._safe_int("CTX_LEN", 8192)  # Reduced from 16384 for faster inference
-        self.N_GPU_LAYERS = self._safe_int("N_GPU_LAYERS", 0)
-        self.N_THREADS = self._safe_int("N_THREADS", os.cpu_count() or 4)
+        # --- LLM runtime ---
+        self.CTX_LEN = safe_int("CTX_LEN", 16384)          # Do dai context window (tokens)
+        self.N_GPU_LAYERS = safe_int("N_GPU_LAYERS", 0)     # So layer offload GPU (0 = CPU only)
+        self.N_THREADS = safe_int("N_THREADS", os.cpu_count() or 4)  # So luong CPU threads
 
-        # LLM optimization params (Phase 4)
-        self.LLM_N_BATCH = self._safe_int("LLM_N_BATCH", 512)  # Batch size for prompt processing
-        self.LLM_USE_MMAP = self._safe_bool("LLM_USE_MMAP", True)  # Memory-map model for faster loading
-        self.LLM_USE_MLOCK = self._safe_bool("LLM_USE_MLOCK", False)  # Lock model in RAM (requires permissions)
-        self.LLM_OFFLOAD_KVCACHE = self._safe_bool("LLM_OFFLOAD_KVCACHE", True)  # Offload KV cache to GPU (GPU only)
+        # --- LLM optimization (toi uu cho 80GB RAM) ---
+        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 4096)   # Batch size cho prompt processing
+        self.LLM_USE_MMAP = safe_bool("LLM_USE_MMAP", True)   # Memory-map model, load nhanh hon
+        self.LLM_USE_MLOCK = safe_bool("LLM_USE_MLOCK", True) # Khoa model trong RAM, tranh swap
+        self.LLM_OFFLOAD_KVCACHE = safe_bool("LLM_OFFLOAD_KVCACHE", True)  # Offload KV cache len GPU
 
-        # Server config
-        self.HOST = os.environ.get("HOST", "0.0.0.0")
-        self.PORT = self._safe_int("PORT", 8000)
+        # --- LLM generation params (truoc day hardcode trong routes/ask.py) ---
+        self.MAX_TOKENS = safe_int("MAX_TOKENS", 1500)           # So token toi da cho cau tra loi
+        self.TEMPERATURE = safe_float("TEMPERATURE", 0.1)        # Nhiet do sinh van ban (thap = chac chan hon)
+        self.TOP_P = safe_float("TOP_P", 0.9)                   # Top-p sampling (nucleus sampling)
+        self.REPEAT_PENALTY = safe_float("REPEAT_PENALTY", 1.05) # Phat lap tu (>1 = it lap hon)
 
-        # Hybrid search config (optimized for Vietnamese legal docs)
-        self.HYBRID_ALPHA = self._safe_float_range("HYBRID_ALPHA", 0.75, 0.0, 1.0)  # validated [0,1]
-        self.BM25_BOOST = self._safe_float("BM25_BOOST", 1.0)  # was 0.7, full keyword matching
-        self.HYBRID_POOL = self._safe_int("HYBRID_POOL", 40)  # was 60, reduced for efficiency
+        # --- Server ---
+        self.HOST = safe_str("HOST", "0.0.0.0")            # Dia chi server listen
+        self.PORT = safe_int("PORT", 8000)                  # Cong server
 
-        # RAG Fusion config (Phase 1)
-        self.USE_RAG_FUSION = self._safe_bool("USE_RAG_FUSION", False)
-        self.RRF_K = self._safe_int("RRF_K", 60)
-        self.MAX_QUERY_VARIANTS = self._safe_int("MAX_QUERY_VARIANTS", 3)
-        self.USE_LLM_QUERY_EXPANSION = self._safe_bool("USE_LLM_QUERY_EXPANSION", True)
+        # --- Tim kiem hybrid (FAISS semantic + BM25 keyword) ---
+        self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.85, 0.0, 1.0)  # Ty trong FAISS (0=BM25, 1=FAISS)
+        self.BM25_BOOST = safe_float("BM25_BOOST", 0.5)    # He so tang BM25 score
+        self.HYBRID_POOL = safe_int("HYBRID_POOL", 50)      # So ung vien lay tu moi nguon truoc rerank
 
-        # CRAG-lite config (Phase 2)
-        self.USE_CRAG_EVALUATION = self._safe_bool("USE_CRAG_EVALUATION", False)
-        self.CRAG_THRESHOLD = self._safe_float("CRAG_THRESHOLD", 0.5)
-        self.CRAG_MAX_RETRIES = self._safe_int("CRAG_MAX_RETRIES", 1)
-        self.CRAG_BATCH_SIZE = self._safe_int("CRAG_BATCH_SIZE", 5)
+        # --- RAG Fusion (Phase 1) ---
+        self.USE_RAG_FUSION = safe_bool("USE_RAG_FUSION", False)         # Bat/tat RAG Fusion
+        self.RRF_K = safe_int("RRF_K", 60)                              # Hang so K trong Reciprocal Rank Fusion
+        self.MAX_QUERY_VARIANTS = safe_int("MAX_QUERY_VARIANTS", 3)      # So bien the query tao ra
+        self.USE_LLM_QUERY_EXPANSION = safe_bool("USE_LLM_QUERY_EXPANSION", True)  # Dung LLM mo rong query
 
-        # Graph RAG config (Phase 3)
-        self.USE_GRAPH_RAG = self._safe_bool("USE_GRAPH_RAG", False)
-        self.GRAPH_HOPS = self._safe_int("GRAPH_HOPS", 2)
-        self.GRAPH_TOP_K = self._safe_int("GRAPH_TOP_K", 5)
-        self.GRAPH_MERGE_WEIGHT = self._safe_float("GRAPH_MERGE_WEIGHT", 0.3)
+        # --- CRAG-lite (Phase 2) ---
+        self.USE_CRAG_EVALUATION = safe_bool("USE_CRAG_EVALUATION", False)  # Bat/tat CRAG evaluation
+        self.CRAG_THRESHOLD = safe_float("CRAG_THRESHOLD", 0.5)            # Nguong diem CRAG
+        self.CRAG_MAX_RETRIES = safe_int("CRAG_MAX_RETRIES", 1)            # So lan thu lai khi CRAG fail
+        self.CRAG_BATCH_SIZE = safe_int("CRAG_BATCH_SIZE", 5)              # Batch size danh gia CRAG
 
-        # Cache config
-        self.CACHE_ENABLED = self._safe_bool("CACHE_ENABLED", True)
-        self.CACHE_MAX_ENTRIES = self._safe_int("CACHE_MAX_ENTRIES", 1000)
-        self.CACHE_TTL_SECONDS = self._safe_int("CACHE_TTL_SECONDS", 86400)  # 24h
-        self.CACHE_SEMANTIC_THRESHOLD = self._safe_float("CACHE_SEMANTIC_THRESHOLD", 0.88)  # was 0.92, more cache hits
+        # --- Graph RAG (Phase 3) ---
+        self.USE_GRAPH_RAG = safe_bool("USE_GRAPH_RAG", False)       # Bat/tat Graph RAG
+        self.GRAPH_HOPS = safe_int("GRAPH_HOPS", 2)                  # So buoc nhay trong do thi
+        self.GRAPH_TOP_K = safe_int("GRAPH_TOP_K", 5)                # Top-K node lay tu graph
+        self.GRAPH_MERGE_WEIGHT = safe_float("GRAPH_MERGE_WEIGHT", 0.3)  # Trong so merge graph vao ket qua
 
-        # Phase 2: Enhanced caching config
-        self.CACHE_EMBEDDING_SIZE = self._safe_int("CACHE_EMBEDDING_SIZE", 5000)  # LRU cache for embeddings
-        self.CACHE_RERANK_SIZE = self._safe_int("CACHE_RERANK_SIZE", 10000)  # Cache for rerank scores
-        self.CACHE_RETRIEVAL_TTL = self._safe_int("CACHE_RETRIEVAL_TTL", 1800)  # 30min TTL for retrieval cache
+        # --- Cache (toi uu cho 80GB RAM) ---
+        self.CACHE_ENABLED = safe_bool("CACHE_ENABLED", True)       # Bat/tat cache
+        self.CACHE_MAX_ENTRIES = safe_int("CACHE_MAX_ENTRIES", 5000) # So entry toi da trong cache
+        self.CACHE_TTL_SECONDS = safe_int("CACHE_TTL_SECONDS", 86400)  # Thoi gian song cache (24h)
+        self.CACHE_SEMANTIC_THRESHOLD = safe_float("CACHE_SEMANTIC_THRESHOLD", 0.88)  # Nguong tuong dong de cache hit
 
-        # Phase 3: Reranker optimization config
-        self.RERANKER_USE_GPU = self._safe_bool("RERANKER_USE_GPU", False)  # Auto-detect if possible
-        self.RERANKER_USE_FP16 = self._safe_bool("RERANKER_USE_FP16", True)  # FP16 for faster inference
-        self.RERANKER_BATCH_SIZE = self._safe_int("RERANKER_BATCH_SIZE", 8)  # Batch size for reranking
-        self.RERANKER_MAX_CANDIDATES = self._safe_int("RERANKER_MAX_CANDIDATES", 4)  # Max candidates to fetch (was 6)
-        self.RERANKER_MIN_SCORE = self._safe_float("RERANKER_MIN_SCORE", 0.15)  # Min score threshold
+        # --- Enhanced caching (Phase 2) ---
+        self.CACHE_EMBEDDING_SIZE = safe_int("CACHE_EMBEDDING_SIZE", 20000)  # Kich thuoc cache embedding
+        self.CACHE_RERANK_SIZE = safe_int("CACHE_RERANK_SIZE", 50000)        # Kich thuoc cache rerank
+        self.CACHE_RETRIEVAL_TTL = safe_int("CACHE_RETRIEVAL_TTL", 1800)     # TTL cache retrieval (30 phut)
 
-        # Context optimization config
-        self.MAX_CONTEXT_TOKENS = self._safe_int("MAX_CONTEXT_TOKENS", 6144)  # was 12000, 50% reduction
+        # --- Reranker optimization (Phase 3) ---
+        self.RERANKER_USE_GPU = safe_bool("RERANKER_USE_GPU", False)     # Chay reranker tren GPU
+        self.RERANKER_USE_FP16 = safe_bool("RERANKER_USE_FP16", True)    # Dung FP16 cho reranker (nhanh hon)
+        self.RERANKER_BATCH_SIZE = safe_int("RERANKER_BATCH_SIZE", 16)   # Batch size reranker
+        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 4)  # So ung vien toi da qua reranker
+        self.RERANKER_MIN_SCORE = safe_float("RERANKER_MIN_SCORE", 0.15)      # Diem toi thieu de giu lai
 
-        # Phase 5: Parallel search config
-        self.USE_PARALLEL_SEARCH = self._safe_bool("USE_PARALLEL_SEARCH", True)  # Run FAISS+BM25 in parallel
-        self.PARALLEL_SEARCH_WORKERS = self._safe_int("PARALLEL_SEARCH_WORKERS", 2)  # ThreadPoolExecutor workers
+        # --- Context ---
+        self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 8192)  # So token toi da trong context gui LLM
 
-        # LLM Generation config
-        self.MAX_TOKENS = self._safe_int("MAX_TOKENS", 600)  # Max output tokens
+        # --- Parallel search (Phase 5) ---
+        self.USE_PARALLEL_SEARCH = safe_bool("USE_PARALLEL_SEARCH", True)    # Chay FAISS+BM25 song song
+        self.PARALLEL_SEARCH_WORKERS = safe_int("PARALLEL_SEARCH_WORKERS", 4)  # So worker song song
 
-        # Processing config
-        self.STRICT_MODE = self._safe_bool("STRICT_MODE", False)
-        self.CHUNK_SIZE = self._safe_int("CHUNK_SIZE", 1200)
-        self.TOP_K_DEFAULT = self._safe_int("TOP_K_DEFAULT", 5)
+        # --- Processing ---
+        self.STRICT_MODE = safe_bool("STRICT_MODE", False)   # Che do nghiem ngat (chi tra loi khi du can cu)
+        self.CHUNK_SIZE = safe_int("CHUNK_SIZE", 1200)       # Kich thuoc chunk (ky tu)
+        self.TOP_K_DEFAULT = safe_int("TOP_K_DEFAULT", 5)    # So ket qua tra ve mac dinh
 
-        # System prompt
+        # --- System prompt ---
         prompt_file = self.ROOT / "system_prompt_vi_v6.txt"
-        self.SYSTEM_PROMPT = (
-            prompt_file.read_text(encoding="utf-8")
-            if prompt_file.exists()
-            else "Luôn trả lời tiếng Việt."
-        )
+        self.SYSTEM_PROMPT = load_text_file(prompt_file, "Luôn trả lời tiếng Việt.")
 
-        # Canonical QA path
-        self.CANON_QA = self.ROOT / "canon_qa.csv"
+        # --- Canonical QA ---
+        self.CANON_QA = self.ROOT / "canon_qa.csv"  # File cau hoi-tra loi chuan
 
-    def _safe_int(self, env_var: str, default: int) -> int:
-        """Safely get int from environment"""
-        try:
-            return int(os.environ.get(env_var, default))
-        except (ValueError, TypeError):
-            return default
-
-    def _safe_float(self, env_var: str, default: float) -> float:
-        """Safely get float from environment"""
-        try:
-            return float(os.environ.get(env_var, default))
-        except (ValueError, TypeError):
-            return default
-
-    def _safe_float_range(self, env_var: str, default: float, min_val: float, max_val: float) -> float:
-        """Safely get float from environment with range validation"""
-        value = self._safe_float(env_var, default)
-        if value < min_val or value > max_val:
-            return default
-        return value
-
-    def _safe_bool(self, env_var: str, default: bool) -> bool:
-        """Safely get bool from environment"""
-        val = os.environ.get(env_var, str(default)).lower()
-        return val in ("true", "1", "yes", "on")
+    def reload(self):
+        """Hot-reload: doc lai .env va cap nhat toan bo config.
+        Vi la singleton, moi module dang giu reference se thay doi ngay."""
+        load_dotenv(self.ROOT / ".env", override=True)
+        self._load_all()
 
 
-# Singleton accessor
+# --- Singleton accessor ---
 _config: Optional[RAGConfig] = None
 
 
 def get_config(root_path: Optional[Path] = None) -> RAGConfig:
-    """Get singleton config instance"""
+    """Lay singleton config instance"""
     global _config
     if _config is None:
         _config = RAGConfig(root_path)

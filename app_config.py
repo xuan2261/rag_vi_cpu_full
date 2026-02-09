@@ -27,25 +27,13 @@ from rag_logger import rag_logger
 
 @dataclass
 class ModelSettings:
-    """Model configuration settings"""
+    """Model configuration settings — CHI chua model paths + embedding config.
+    Cac config runtime (context_length, gpu_layers, threads, hybrid_alpha, ...)
+    da chuyen sang RAGConfig singleton (core/config_values.py)."""
     llm_model_path: str = ""
     embedding_model_path: str = ""
     reranker_model_path: str = ""
-    
-    # LLM settings
-    context_length: int = 16384  # Increased from 8192 to handle complex queries
-    gpu_layers: int = 0
-    threads: int = 4
-    
-    # Embedding settings
-    batch_size: int = 64
     normalize_embeddings: bool = True
-    
-    # Search settings
-    hybrid_alpha: float = 0.9
-    bm25_boost: float = 0.7
-    hybrid_pool: int = 60
-    top_k_default: int = 10
 
 
 @dataclass
@@ -124,8 +112,10 @@ class AppConfig:
         config.auto_migration = data.get("auto_migration", True)
         config.custom_settings = data.get("custom_settings", {})
         
-        # Load model settings
+        # Load model settings (backward-compatible: bo qua fields cu da chuyen sang RAGConfig)
         model_data = data.get("model_settings", {})
+        _model_fields = {f.name for f in ModelSettings.__dataclass_fields__.values()}
+        model_data = {k: v for k, v in model_data.items() if k in _model_fields}
         config.model_settings = ModelSettings(**model_data)
         
         # Load UI settings

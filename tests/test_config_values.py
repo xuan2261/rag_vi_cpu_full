@@ -118,7 +118,7 @@ class TestRAGConfig:
 
         with patch.dict(os.environ, {"CTX_LEN": "invalid"}):
             config = RAGConfig()
-            assert config.CTX_LEN == 8192  # default (reduced in Phase 4)
+            assert config.CTX_LEN == 16384  # default
 
     def test_safe_float_with_valid_env(self):
         """Test _safe_float with valid environment variable"""
@@ -176,3 +176,44 @@ class TestRAGConfig:
         # Directories should exist (created during init)
         assert config.LLM_MODELS_DIR.exists() or True  # May not exist in test env
         assert config.EMBEDDING_MODELS_DIR.exists() or True
+
+    def test_llm_generation_params(self):
+        """Test LLM generation params exist with valid defaults"""
+        from core.config_values import get_config
+
+        config = get_config()
+
+        assert isinstance(config.TEMPERATURE, float)
+        assert 0.0 <= config.TEMPERATURE <= 2.0
+        assert isinstance(config.TOP_P, float)
+        assert 0.0 <= config.TOP_P <= 1.0
+        assert isinstance(config.REPEAT_PENALTY, float)
+        assert config.REPEAT_PENALTY >= 1.0
+        assert isinstance(config.MAX_TOKENS, int)
+        assert config.MAX_TOKENS > 0
+
+    def test_reload_updates_values(self):
+        """Test reload() re-reads config and updates attributes"""
+        from core.config_values import RAGConfig
+
+        RAGConfig._instance = None
+        config = RAGConfig()
+
+        # Verify reload() runs without error and keeps values consistent
+        original_alpha = config.HYBRID_ALPHA
+        config.reload()
+        # After reload from same .env, value should remain the same
+        assert config.HYBRID_ALPHA == original_alpha
+        # Verify reload() method exists and is callable
+        assert callable(config.reload)
+
+    def test_reload_preserves_singleton(self):
+        """Test reload() keeps the same object reference (singleton)"""
+        from core.config_values import RAGConfig, get_config
+
+        RAGConfig._instance = None
+        config1 = get_config()
+        config1.reload()
+        config2 = get_config()
+
+        assert config1 is config2

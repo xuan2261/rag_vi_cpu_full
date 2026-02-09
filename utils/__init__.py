@@ -1,13 +1,6 @@
 """Utils package for RAG system"""
 
 # Error messages
-# Configuration
-from .config_manager import (
-    Config,
-    get_config,
-    reload_config,
-    validate_config,
-)
 from .error_messages import (
     format_file_size,
     format_kb_list,
@@ -78,8 +71,4 @@ __all__ = [
     "cached_expand_query",
     "EDU_EXPANSIONS",
     "ROLE_EXPANSIONS",
-    "Config",
-    "get_config",
-    "validate_config",
-    "reload_config",
 ]

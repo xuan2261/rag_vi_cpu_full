@@ -159,10 +159,10 @@ def create_streaming_response_generator(
                 {"role": "system", "content": sys},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=0.1,
-            max_tokens=600,
-            top_p=0.9,
-            repeat_penalty=1.1,
+            temperature=get_config().TEMPERATURE,
+            max_tokens=get_config().MAX_TOKENS,
+            top_p=get_config().TOP_P,
+            repeat_penalty=get_config().REPEAT_PENALTY,
             stream=True,
         )
 
@@ -257,8 +257,8 @@ def create_streaming_response_generator(
             tokens_per_second=tokens_per_second,
             answer_length=len(ans),
             llm_model=req.llm_model or current_llm_path,
-            temperature=0.1,
-            max_tokens=600,
+            temperature=get_config().TEMPERATURE,
+            max_tokens=get_config().MAX_TOKENS,
             answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
         )
 
@@ -548,15 +548,37 @@ def api_ask_stream(req: AskReq):
         session = conv_manager.get_or_create_session(req.session_id) if req.session_id else None
         history = session.get_context(max_turns=5) if session else ""
 
-        # Select template based on history
+        # Select template (same logic as non-streaming for consistency)
+        strict_mode = getattr(req, "strict_mode", False) or state.strict_mode
         if history:
-            template = prompt_manager.get_template("qa_with_history")
-            rendered = template.render(context=context, question=q, history=history)
+            template_name = "qa_with_history"
+        elif getattr(req, "force_vietnamese", False):
+            template_name = "qa_force_vietnamese"
+        elif strict_mode:
+            template_name = "qa_strict"
         else:
-            template = prompt_manager.get_template("qa_simple")
-            rendered = template.render(context=context, question=q)
+            template_name = "qa_default"
 
-        sys = rendered["system"]
+        template = prompt_manager.get_template(template_name)
+
+        # Build tail and render kwargs
+        tail = (
+            "- Nếu thông tin còn thiếu: nêu rõ phần cần kiểm chứng thêm và đưa ra hướng dẫn dựa trên văn bản dẫn chiếu."
+            if not strict_mode
+            else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
+        )
+        render_kwargs = {"context": context, "question": q}
+        if history:
+            render_kwargs["history"] = history
+        else:
+            render_kwargs["tail"] = tail
+
+        rendered = template.render(**render_kwargs)
+
+        # Use base system prompt (v6 with source filtering rules) if available,
+        # otherwise fall back to template system prompt
+        base_sys = state.system_prompt if hasattr(state, "system_prompt") and state.system_prompt else ""
+        sys = base_sys if base_sys else rendered["system"]
         user_prompt = rendered["user"]
 
         rag_logger.info(
@@ -595,13 +617,14 @@ def api_ask_stream(req: AskReq):
         )
 
     except Exception as e:
-        rag_logger.error("ASK_STREAM", f"Streaming request failed: {e}")
+        error_msg = str(e)
+        rag_logger.error("ASK_STREAM", f"Streaming request failed: {error_msg}")
         rag_debugger.end_session(debug_session_id)
 
         def error_generator():
             data = {
                 "type": "error",
-                "data": {"error": str(e), "session_id": debug_session_id},
+                "data": {"error": error_msg, "session_id": debug_session_id},
             }
             yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
@@ -868,7 +891,11 @@ def api_ask(req: AskReq):
         render_kwargs["tail"] = tail
 
     rendered = template.render(**render_kwargs)
-    sys = rendered["system"]
+
+    # Use base system prompt (v6 with source filtering rules) if available,
+    # otherwise fall back to template system prompt
+    base_sys = state.system_prompt if hasattr(state, "system_prompt") and state.system_prompt else ""
+    sys = base_sys if base_sys else rendered["system"]
     user_prompt = rendered["user"]
 
     # Log prompts for debugging
@@ -882,7 +909,7 @@ def api_ask(req: AskReq):
         {
             "question_length": len(q),
             "context_length": len(context),
-            "max_tokens": 1200,
+            "max_tokens": 1500,
             "temperature": 0.1,
         },
     )
@@ -894,10 +921,10 @@ def api_ask(req: AskReq):
             {"role": "system", "content": sys},
             {"role": "user", "content": user_prompt},
         ],
-        temperature=0.1,
-        max_tokens=1200,
-        top_p=0.9,
-        repeat_penalty=1.05,
+        temperature=get_config().TEMPERATURE,
+        max_tokens=get_config().MAX_TOKENS,
+        top_p=get_config().TOP_P,
+        repeat_penalty=get_config().REPEAT_PENALTY,
         stream=False,
     )
     generation_time = rag_logger.end_timer("llm_generation", log_result=False)
@@ -939,8 +966,8 @@ def api_ask(req: AskReq):
         tokens_per_second=tokens_per_second,
         answer_length=len(ans) if ans else 0,
         llm_model=req.llm_model or current_llm_path,
-        temperature=0.1,
-        max_tokens=1200,
+        temperature=get_config().TEMPERATURE,
+        max_tokens=get_config().MAX_TOKENS,
         answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
     )
 
