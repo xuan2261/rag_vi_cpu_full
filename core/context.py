@@ -34,10 +34,15 @@ def filter_context_by_query_intent(
     # Detect expected role and rank
     expected_role = None
     expected_rank = None
+    # Track if query specifically says "giảng viên" (not "giáo viên")
+    query_says_giang_vien = "giảng viên" in query_lower
+    query_says_giao_vien = "giáo viên" in query_lower
 
     # Role detection
     if "giảng viên" in query_lower or "giang vien" in query_lower:
         expected_role = "giang_vien"
+    elif "giáo viên" in query_lower:
+        expected_role = "giang_vien"  # Same role but we track exact term above
     elif "nghiên cứu viên" in query_lower:
         expected_role = "nghien_cuu"
     elif "kỹ sư" in query_lower:
@@ -100,6 +105,22 @@ def filter_context_by_query_intent(
             if chunk_role != expected_role:
                 matches = False
                 reason = f"role mismatch: expected {expected_role}, got {chunk_role}"
+
+        # Strict "giảng viên" vs "giáo viên" disambiguation
+        # When query says "giảng viên", filter out "giáo viên" articles and vice versa
+        if matches and expected_role == "giang_vien":
+            title_has_giang_vien = "giảng viên" in article_title
+            title_has_giao_vien = "giáo viên" in article_title
+            if query_says_giang_vien and not query_says_giao_vien:
+                # Query asks about "giảng viên" → reject "giáo viên" chunks
+                if title_has_giao_vien and not title_has_giang_vien:
+                    matches = False
+                    reason = "title contains 'giáo viên' but query asks 'giảng viên'"
+            elif query_says_giao_vien and not query_says_giang_vien:
+                # Query asks about "giáo viên" → reject "giảng viên" chunks
+                if title_has_giang_vien and not title_has_giao_vien:
+                    matches = False
+                    reason = "title contains 'giảng viên' but query asks 'giáo viên'"
 
         if matches:
             filtered_items.append(item)

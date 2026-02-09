@@ -60,10 +60,25 @@ def clean_response_text(text: str) -> str:
 
     # 1. Remove meta-text patterns (LLM thường thêm những câu này)
     meta_patterns = [
-        r"^(Tôi sẽ|Tôi có thể|Dưới đây là|Câu trả lời là|Theo tài liệu|Dựa vào|Căn cứ vào).*?\n",
-        r"(Hy vọng.*?giúp ích|Nếu bạn cần.*?thêm|Vui lòng.*?thêm|Chúc.*?may mắn).*?$",
+        # Opening meta-text
+        r"^(Để trả lời|Tôi sẽ|Tôi có thể|Dưới đây là|Câu trả lời là|Theo tài liệu|Dựa vào|Căn cứ vào).*?\n",
         r"^Dựa trên.*?tham khảo.*?\n",
         r"^Theo.*?được cung cấp.*?\n",
+        r"^Để trả lời.*?như sau:?\s*\n",
+        r"^Dựa trên (các )?nguồn.*?\n",
+        r"^Theo thông tin.*?\n",
+        # Closing meta-text / trailing filler
+        r"(Hy vọng.*?giúp ích|Nếu bạn cần.*?thêm|Vui lòng.*?thêm|Chúc.*?may mắn).*?$",
+        r"Nếu có thêm thông tin.*?bổ sung.*?$",
+        r"Nếu cần thêm.*?liên hệ.*?$",
+        r"Điều kiện cụ thể (sẽ|có thể).*?$",
+        r"Tùy thuộc vào.*?$",
+        # Trailing filler / unnecessary disclaimers
+        r"Nếu thông tin còn thiếu.*?$",
+        r"[Cc]ần kiểm chứng thêm.*?$",
+        r"[Cc]ần liên hệ.*?cơ quan.*?$",
+        # "Lưu ý" sections that are not from source documents
+        r"\n+#{0,3}\s*Lưu ý:?\s*\n([-•*]\s*(Nếu|Cần|Các|Tùy|Điều kiện).*?\n?)+$",
     ]
 
     cleaned_text = text
@@ -76,19 +91,8 @@ def clean_response_text(text: str) -> str:
     cleaned_text = re.sub(r"```.*?```", "", cleaned_text, flags=re.DOTALL)
     cleaned_text = re.sub(r"`[^`]+`", "", cleaned_text)  # inline code
 
-    # 3. Word limit enforcement (200 words max theo prompt)
-    words = cleaned_text.split()
-    if len(words) > 250:  # 200 words + buffer
-        # Truncate gracefully at sentence boundary
-        truncated = " ".join(words[:200])
-        # Find last sentence boundary
-        last_period = max(
-            truncated.rfind("."), truncated.rfind("!"), truncated.rfind("?")
-        )
-        if last_period > len(truncated) * 0.7:  # Only if we're not cutting too much
-            cleaned_text = truncated[: last_period + 1]
-        else:
-            cleaned_text = truncated + "..."
+    # 3. Word limit enforcement removed - max_tokens already controls output length
+    # Previously truncated to 200 words which cut off detailed answers
 
     # 4. Remove excessive formatting
     cleaned_text = re.sub(r"\*{3,}", "**", cleaned_text)  # Max 2 stars

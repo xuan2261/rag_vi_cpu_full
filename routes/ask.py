@@ -563,7 +563,7 @@ def api_ask_stream(req: AskReq):
 
         # Build tail and render kwargs
         tail = (
-            "- Nếu thông tin còn thiếu: nêu rõ phần cần kiểm chứng thêm và đưa ra hướng dẫn dựa trên văn bản dẫn chiếu."
+            "- Nếu không tìm thấy thông tin: trả lời \"Không tìm thấy trong tài liệu hiện có.\"\n- KHÔNG thêm câu kết thừa như \"cần kiểm chứng thêm\", \"tùy thuộc vào...\", \"nếu thông tin còn thiếu...\"."
             if not strict_mode
             else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
         )
@@ -575,10 +575,11 @@ def api_ask_stream(req: AskReq):
 
         rendered = template.render(**render_kwargs)
 
-        # Use base system prompt (v6 with source filtering rules) if available,
-        # otherwise fall back to template system prompt
+        # Merge base system prompt (v6 with source filtering rules) WITH template system prompt
+        # Base prompt has general rules, template prompt has format-specific instructions
         base_sys = state.system_prompt if hasattr(state, "system_prompt") and state.system_prompt else ""
-        sys = base_sys if base_sys else rendered["system"]
+        template_sys = rendered["system"]
+        sys = f"{base_sys}\n\n{template_sys}" if base_sys and template_sys else (base_sys or template_sys)
         user_prompt = rendered["user"]
 
         rag_logger.info(
@@ -784,7 +785,9 @@ def api_ask(req: AskReq):
         )
     else:
         # Fetch more candidates to allow for filtering
-        fetch_top_k = min(req.top_k * 2, 6)
+        # Use config for max candidates (consistent with streaming endpoint)
+        config = get_config()
+        fetch_top_k = min(req.top_k * 2, config.RERANKER_MAX_CANDIDATES)
 
         ctx_items = state.hybrid_search(
             q,
@@ -878,7 +881,7 @@ def api_ask(req: AskReq):
 
     # Build tail based on strict mode
     tail = (
-        "- Nếu thông tin còn thiếu: nêu rõ phần cần kiểm chứng thêm và đưa ra hướng dẫn dựa trên văn bản dẫn chiếu."
+        "- Nếu không tìm thấy thông tin: trả lời \"Không tìm thấy trong tài liệu hiện có.\"\n- KHÔNG thêm câu kết thừa như \"cần kiểm chứng thêm\", \"tùy thuộc vào...\", \"nếu thông tin còn thiếu...\"."
         if not strict_mode
         else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
     )
@@ -892,10 +895,11 @@ def api_ask(req: AskReq):
 
     rendered = template.render(**render_kwargs)
 
-    # Use base system prompt (v6 with source filtering rules) if available,
-    # otherwise fall back to template system prompt
+    # Merge base system prompt (v6 with source filtering rules) WITH template system prompt
+    # Base prompt has general rules, template prompt has format-specific instructions
     base_sys = state.system_prompt if hasattr(state, "system_prompt") and state.system_prompt else ""
-    sys = base_sys if base_sys else rendered["system"]
+    template_sys = rendered["system"]
+    sys = f"{base_sys}\n\n{template_sys}" if base_sys and template_sys else (base_sys or template_sys)
     user_prompt = rendered["user"]
 
     # Log prompts for debugging

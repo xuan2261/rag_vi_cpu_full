@@ -124,7 +124,7 @@ class RAGConfig:
         self.RERANKER_USE_GPU = safe_bool("RERANKER_USE_GPU", False)     # Chay reranker tren GPU
         self.RERANKER_USE_FP16 = safe_bool("RERANKER_USE_FP16", True)    # Dung FP16 cho reranker (nhanh hon)
         self.RERANKER_BATCH_SIZE = safe_int("RERANKER_BATCH_SIZE", 16)   # Batch size reranker
-        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 4)  # So ung vien toi da qua reranker
+        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 10)  # So ung vien toi da qua reranker
         self.RERANKER_MIN_SCORE = safe_float("RERANKER_MIN_SCORE", 0.15)      # Diem toi thieu de giu lai
 
         # --- Context ---
