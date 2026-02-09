@@ -1,6 +1,6 @@
 # Tổng Quan Codebase - RAG Vietnamese CPU
 
-**Phiên bản:** 2.3.0 | **Cập nhật:** 2025-01-13
+**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-07
 
 ---
 
@@ -8,10 +8,10 @@
 
 | Metric | Giá trị |
 |--------|---------|
-| Tổng LOC | ~27,600 |
-| Modules Python | 40+ |
-| Unit Tests | 201 |
-| API Endpoints | 57 |
+| Tổng LOC | ~31,000 |
+| Modules Python | 50+ |
+| Unit Tests | ~260 |
+| API Endpoints | 66 |
 
 ---
 
@@ -19,15 +19,19 @@
 
 ```
 rag_vi_cpu_full/
-├── index_and_run.py      # Entry point (1688 LOC)
-├── app_config.py         # Runtime config manager
+├── index_and_run.py      # Entry point (~1692 LOC)
+├── app_config.py         # UI settings + model paths persistence
 ├── kb_manager.py         # Knowledge base manager
 ├── analytics.py          # Analytics tracking
 ├── conversation_memory.py # Session memory
-├── core/                 # Core engine (22 modules, ~5400 LOC)
-├── routes/               # API routes (9 modules, ~4200 LOC)
+├── core/                 # Core engine (28 modules, ~6500 LOC)
+├── routes/               # API routes (11 modules, ~4500 LOC)
+├── adapters/             # LangChain integration (2 modules, ~395 LOC)
+├── pipelines/            # RAG pipelines (7 modules, ~325 LOC)
+├── prompts/              # Prompt templates YAML
+├── config/               # Intent configuration YAML
 ├── static/               # Frontend (~10,300 LOC)
-├── tests/                # Unit tests (11 files, 201 tests)
+├── tests/                # Unit tests (15 files, ~260 tests)
 └── docs/                 # Documentation
 ```
 
@@ -39,9 +43,9 @@ rag_vi_cpu_full/
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `config_values.py` | 175 | RAGConfig singleton - tất cả config từ env |
+| `config_values.py` | 166 | RAGConfig singleton - nguồn sự thật duy nhất cho toàn bộ config |
+| `config_helpers.py` | 60 | DRY safe_* functions (safe_int, safe_float, safe_bool, ...) |
 | `rag_context.py` | 350 | RAGContext DI container |
-| `config.py` | 80 | Helper functions cho config |
 | `constants.py` | 50 | Constants (regex, keywords) |
 
 ### Search & Retrieval
@@ -54,6 +58,16 @@ rag_vi_cpu_full/
 | `crag_evaluation.py` | 180 | CRAG-lite evaluation (v2.3) |
 | `legal_graph.py` | 250 | Graph RAG cho legal docs (v2.3) |
 | `cache.py` | 300 | Multi-tier caching (Exact, Semantic, Embedding, Rerank) |
+
+### RAG v2.5 Modules
+
+| Module | LOC | Mô tả |
+|--------|-----|-------|
+| `prompt_manager.py` | 250 | Hot-reloadable prompt templates |
+| `conversation_memory.py` | 300 | Multi-turn chat, sliding window |
+| `semantic_router.py` | 200 | Intent-based query routing |
+| `intent_classifier.py` | 150 | Intent classification logic |
+| `response_validator.py` | ~100 | Response quality validation |
 
 ### Text Processing
 
@@ -90,6 +104,30 @@ rag_vi_cpu_full/
 | `debug.py` | `/debug/*` | 350 | Debug sessions, tracing |
 | `system.py` | `/system/*` | 150 | System info |
 | `state.py` | - | 120 | AppState singleton (không phải router) |
+| `prompts.py` | `/prompts/*` | 150 | Prompt template management (v2.5) |
+
+---
+
+## Adapters (`adapters/`) - v2.5
+
+| Module | LOC | Mô tả |
+|--------|-----|-------|
+| `langchain_adapter.py` | 300 | HVHQRetriever, HVHQRetrieverSimple |
+| `__init__.py` | 95 | Adapter exports |
+
+---
+
+## Pipelines (`pipelines/`) - v2.5
+
+| Module | LOC | Mô tả |
+|--------|-----|-------|
+| `__init__.py` | ~30 | Package init, pipeline exports |
+| `base_pipeline.py` | 129 | BasePipeline abstract class |
+| `general_pipeline.py` | ~30 | General QA (alpha=0.75, top_k=5) |
+| `legal_pipeline.py` | ~35 | Legal docs (alpha=0.70, top_k=8) |
+| `technical_pipeline.py` | ~30 | Technical (alpha=0.80, top_k=6) |
+| `comparison_pipeline.py` | ~30 | Comparison (alpha=0.75, top_k=10) |
+| `definition_pipeline.py` | ~20 | Definition (alpha=0.85, top_k=4) |
 
 ---
 
@@ -107,7 +145,11 @@ rag_vi_cpu_full/
 | `test_rrf_fusion.py` | 18 | RRF fusion (v2.3) |
 | `test_crag_evaluation.py` | 16 | CRAG-lite (v2.3) |
 | `test_legal_graph.py` | 14 | Graph RAG (v2.3) |
-| **Total** | **201** | |
+| `test_prompt_manager.py` | 12 | Prompt templates (v2.5) |
+| `test_conversation_memory.py` | 18 | Conversation memory (v2.5) |
+| `test_langchain_adapter.py` | 15 | LangChain adapter (v2.5) |
+| `test_semantic_router.py` | 20 | Semantic router (v2.5) |
+| **Total** | **~260** | |
 
 ---
 
@@ -138,10 +180,14 @@ rag_vi_cpu_full/
 | `AppState` | `routes/state.py` | Bridge giữa main và routes |
 | `RAGCache` | `core/cache.py` | Multi-tier caching |
 | `ModelTracker` | `model_performance_tracker.py` | Model performance |
+| `PromptManager` | `core/prompt_manager.py` | Prompt templates (v2.5) |
+| `ConversationManager` | `core/conversation_memory.py` | Session memory (v2.5) |
+| `SemanticRouter` | `core/semantic_router.py` | Intent routing (v2.5) |
+| `IntentClassifier` | `core/intent_classifier.py` | Intent classification (v2.5) |
 
 ---
 
-## Configuration Keys (v2.3.0)
+## Configuration Keys (v2.5.0)
 
 ### Server
 
@@ -203,7 +249,8 @@ rag_vi_cpu_full/
 
 | Category | Count | Prefix |
 |----------|-------|--------|
-| Ask/Query | 2 | `/ask` |
+| Ask/Query | 8 | `/ask` |
+| Prompts | 3 | `/prompts` |
 | API v1 | 15 | `/api/v1/` |
 | Analytics | 6 | `/api/analytics/` |
 | Knowledge Base | 8 | `/kbs/` |
@@ -211,11 +258,20 @@ rag_vi_cpu_full/
 | Debug | 10 | `/debug/` |
 | System | 6 | `/system/` |
 | Static | 5 | `/` |
-| **Total** | **57** | |
+| **Total** | **66** | |
 
 ---
 
-## Recent Changes (v2.3.0)
+## Recent Changes (v2.5.0)
+
+### RAG v2.5 Features (Jan 2025)
+- **Prompt Templates** (`core/prompt_manager.py`) - Hot-reloadable YAML templates
+- **Conversation Memory** (`core/conversation_memory.py`) - Multi-turn chat, sliding window
+- **LangChain Adapter** (`adapters/langchain_adapter.py`) - External RAG integration
+- **Semantic Router** (`core/semantic_router.py`) - Intent-based query routing
+- **5 Pipelines** (`pipelines/`) - general, legal, technical, comparison, definition
+
+### v2.3.0 Config Tuning (Dec 2024)
 
 ### Phase 1: Config Tuning
 - `HYBRID_ALPHA`: 0.9 -> 0.75
@@ -249,4 +305,4 @@ rag_vi_cpu_full/
 
 - [system-architecture.md](./system-architecture.md) - Kiến trúc chi tiết
 - [code-standards.md](./code-standards.md) - Coding conventions
-- [API_REFERENCE.md](./API_REFERENCE.md) - API documentation
+- [project-overview-pdr.md](./project-overview-pdr.md) - Product Development Requirements

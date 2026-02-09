@@ -1,6 +1,6 @@
 # Kiến Trúc Hệ Thống - RAG Vietnamese CPU
 
-**Phiên bản:** 2.3.0 | **Cập nhật:** 2025-01-13
+**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-07
 
 ---
 
@@ -19,35 +19,38 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 │                     FastAPI Application                          │
 │                     (index_and_run.py)                          │
 ├─────────────────────────────────────────────────────────────────┤
-│  routes/           │  Các API endpoints (57 total)              │
+│  routes/           │  Các API endpoints (66 total)              │
 │  ├── ask.py        │  /ask, /ask/stream - Hỏi đáp RAG          │
 │  ├── api_v1.py     │  /api/v1/* - Versioned API                │
 │  ├── analytics.py  │  /api/analytics/* - Thống kê              │
 │  ├── debug.py      │  /debug/* - Debug và tracing              │
 │  ├── knowledge_base│  /kbs/* - Quản lý knowledge base          │
 │  ├── models.py     │  /models/* - Quản lý models               │
+│  ├── prompts.py    │  /prompts/* - Prompt templates (v2.5)     │
 │  └── system.py     │  /system/* - Thông tin hệ thống           │
 └─────────────────────────────────────────────────────────────────┘
                                 │
-                                ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                        Core Engine (core/)                       │
-├─────────────────────────────────────────────────────────────────┤
-│  config_values.py  │  RAGConfig - Cấu hình singleton            │
-│  rag_context.py    │  RAGContext - Dependency Injection         │
-│  search.py         │  Hybrid Search, Multi-hop, Reranking       │
-│  async_search.py   │  Parallel FAISS+BM25 search (v2.3)         │
-│  rrf_fusion.py     │  RRF Fusion multi-query (v2.3)             │
-│  crag_evaluation.py│  CRAG-lite evaluation (v2.3)               │
-│  legal_graph.py    │  Graph RAG cho legal docs (v2.3)           │
-│  cache.py          │  Multi-tier caching (v2.3)                 │
-│  text_processing.py│  Xử lý văn bản tiếng Việt                  │
-│  responses.py      │  Standard API responses                    │
-│  health.py         │  Health checks & Prometheus metrics        │
-└─────────────────────────────────────────────────────────────────┘
-                                │
-                    ┌───────────┴───────────┐
-                    ▼                       ▼
+                    ┌───────────┼───────────┐
+                    ▼           ▼           ▼
+┌──────────────────────┐ ┌──────────────┐ ┌──────────────────────┐
+│  Core Engine (core/) │ │ Pipelines    │ │ Adapters             │
+│  28 modules          │ │ (pipelines/) │ │ (adapters/)          │
+├──────────────────────┤ ├──────────────┤ ├──────────────────────┤
+│  config_values.py    │ │ base_pipeline│ │ langchain_adapter.py │
+│  rag_context.py      │ │ general      │ │ HVHQRetriever        │
+│  search.py           │ │ legal        │ │ HVHQRetrieverSimple  │
+│  semantic_router.py  │ │ technical    │ └──────────────────────┘
+│  prompt_manager.py   │ │ comparison   │
+│  conversation_memory │ │ definition   │
+│  cache.py            │ └──────────────┘
+│  text_processing.py  │
+│  responses.py        │
+│  health.py           │
+│  response_validator  │
+└──────────────────────┘
+                    │
+        ┌───────────┴───────────┐
+        ▼                       ▼
 ┌──────────────────────────┐   ┌──────────────────────────┐
 │      Models (models/)     │   │     Index (index/)       │
 ├──────────────────────────┤   ├──────────────────────────┤
@@ -59,26 +62,31 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 
 ---
 
-## Luồng Xử Lý Query
+## Luồng Xử Lý Query (v2.5)
 
 ```
-┌──────────┐     ┌──────────┐     ┌──────────┐     ┌──────────┐
-│  Client  │────▶│  /ask    │────▶│  Search  │────▶│  LLM     │
-│  Request │     │  Route   │     │  Engine  │     │  Generate│
-└──────────┘     └──────────┘     └──────────┘     └──────────┘
+┌──────────┐     ┌──────────┐     ┌──────────┐     ┌──────────┐     ┌──────────┐
+│  Client  │────▶│  /ask    │────▶│ Semantic │────▶│  Search  │────▶│  LLM     │
+│  Request │     │  Route   │     │  Router  │     │  Engine  │     │  Generate│
+└──────────┘     └──────────┘     └──────────┘     └──────────┘     └──────────┘
+                      │                │                │                │
+                      ▼                ▼                ▼                ▼
+                 ┌─────────┐     ┌─────────┐     ┌─────────┐     ┌─────────┐
+                 │ Validate│     │ Intent  │     │ Hybrid  │     │ Format  │
+                 │ Request │     │ Classify│     │ Search  │     │ Response│
+                 └─────────┘     └─────────┘     └─────────┘     └─────────┘
                       │                │                │
-                      ▼                ▼                ▼
-                 ┌─────────┐     ┌─────────┐     ┌─────────┐
-                 │ Validate│     │ Hybrid  │     │ Format  │
-                 │ Request │     │ Search  │     │ Response│
-                 └─────────┘     └─────────┘     └─────────┘
-                                      │
-                           ┌──────────┼──────────┐
-                           ▼          ▼          ▼
-                      ┌─────────┐ ┌─────────┐ ┌─────────┐
-                      │ FAISS   │ │ BM25    │ │ Rerank  │
-                      │ Semantic│ │ Keyword │ │ Results │
-                      └─────────┘ └─────────┘ └─────────┘
+                      ▼                │      ┌─────────┼──────────┐
+                 ┌─────────┐           │      ▼         ▼          ▼
+                 │ Session │           │ ┌─────────┐ ┌─────────┐ ┌─────────┐
+                 │ Memory  │           │ │ FAISS   │ │ BM25    │ │ Rerank  │
+                 └─────────┘           │ │ Semantic│ │ Keyword │ │ Results │
+                      │                │ └─────────┘ └─────────┘ └─────────┘
+                      ▼                ▼
+                 ┌─────────┐     ┌─────────┐
+                 │ History │     │ Pipeline│
+                 │ Context │     │ Select  │
+                 └─────────┘     └─────────┘
 ```
 
 ### Chi Tiết Từng Bước
@@ -86,14 +94,19 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 | Step | Component | Mô tả |
 |------|-----------|-------|
 | 1 | Request Validation | Pydantic validators (AskReq) |
-| 2 | Cache Check | Exact match + Semantic similarity |
-| 3 | Query Processing | Normalize, expand, detect intent |
-| 4 | Hybrid Search | FAISS (semantic) + BM25 (keyword) |
-| 5 | Role/Rank Boost | Boost theo role metadata |
-| 6 | Reranking | BGE cross-encoder rerank |
-| 7 | Context Format | Token limit, dedup |
-| 8 | LLM Generation | Generate answer with context |
-| 9 | Response Clean | Clean, validate response |
+| 2 | Session Memory | Load conversation history (v2.5) |
+| 3 | Intent Classification | Classify query intent (v2.5) |
+| 4 | Pipeline Selection | Route to specialized pipeline (v2.5) |
+| 5 | Cache Check | Exact match + Semantic similarity |
+| 6 | Query Processing | Normalize, expand, detect intent |
+| 7 | Hybrid Search | FAISS (semantic) + BM25 (keyword) |
+| 8 | Role/Rank Boost | Boost theo role metadata |
+| 9 | Reranking | BGE cross-encoder rerank |
+| 10 | Context Format | Token limit, dedup |
+| 11 | Prompt Render | Apply prompt template (v2.5) |
+| 12 | LLM Generation | Generate answer with context |
+| 13 | Response Clean | Clean, validate response |
+| 14 | Save Session | Store to conversation memory (v2.5) |
 
 ---
 
@@ -125,6 +138,105 @@ Query ──▶ Entity Extract ──▶ Graph Traverse ──▶ Merge with Vec
 ```
 
 **Config:** `USE_GRAPH_RAG=true`, `GRAPH_HOPS=2`, `GRAPH_TOP_K=5`
+
+---
+
+## RAG v2.5 Components
+
+### Prompt Templates (`core/prompt_manager.py`)
+
+Hot-reloadable prompt management system.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      PromptManager                               │
+├─────────────────────────────────────────────────────────────────┤
+│  templates.yaml      │  8 YAML templates                        │
+│  get_prompt_manager()│  Singleton access                        │
+│  render()            │  Variable substitution                   │
+│  reload()            │  Hot-reload without restart              │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Templates:
+| Template | Use Case |
+|----------|----------|
+| qa_default | General Q&A |
+| qa_legal | Legal documents |
+| qa_technical | Technical queries |
+| qa_comparison | Compare items |
+| qa_with_history | Multi-turn follow-up |
+| qa_strict | Strict factual answers |
+| qa_force_vietnamese | Force Vietnamese output |
+| qa_simple | Simple/short answers |
+
+### Conversation Memory (`core/conversation_memory.py`)
+
+Multi-turn chat với sliding window.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                   ConversationManager                            │
+├─────────────────────────────────────────────────────────────────┤
+│  Session Storage     │  In-memory + disk persistence            │
+│  Sliding Window      │  10 exchanges max                        │
+│  Session Timeout     │  30 minutes                              │
+│  History Format      │  [{role, content, timestamp}]            │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**Endpoints:**
+- `DELETE /ask/clear-history` - Clear session
+- `GET /ask/session/{id}` - Get session info
+- `GET /ask/sessions/stats` - Session statistics
+
+### Semantic Router (`core/semantic_router.py`)
+
+Intent-based query routing to specialized pipelines.
+
+```
+Query ──▶ IntentClassifier ──▶ SemanticRouter ──▶ Pipeline
+                │                    │
+                ▼                    ▼
+         ┌──────────┐         ┌──────────────┐
+         │ general  │         │ GeneralPipe  │
+         │ legal    │         │ LegalPipe    │
+         │ technical│    ──▶  │ TechnicalPipe│
+         │ compare  │         │ ComparePipe  │
+         │ define   │         │ DefinePipe   │
+         └──────────┘         └──────────────┘
+```
+
+**Pipelines (`pipelines/`):**
+| Pipeline | Template | Alpha | Top-K | Use Case |
+|----------|----------|-------|-------|----------|
+| general | qa_default | 0.75 | 5 | Fallback |
+| legal | qa_legal | 0.70 | 8 | Legal docs, citations |
+| technical | qa_technical | 0.80 | 6 | Technical queries |
+| comparison | qa_comparison | 0.75 | 10 | Compare items |
+| definition | qa_default | 0.85 | 4 | Define terms |
+
+### LangChain Adapter (`adapters/langchain_adapter.py`)
+
+External RAG integration via LangChain.
+
+```python
+from adapters.langchain_adapter import HVHQRetriever, HVHQRetrieverSimple
+
+# Full retriever with reranking
+retriever = HVHQRetriever(
+    base_url="http://localhost:8000",
+    kb="default",
+    top_k=5
+)
+
+# Simple retriever (faster)
+simple = HVHQRetrieverSimple(base_url="http://localhost:8000")
+
+# Use in LangChain
+from langchain.chains import RetrievalQA
+chain = RetrievalQA.from_chain_type(llm=llm, retriever=retriever)
+```
 
 ---
 
@@ -175,17 +287,29 @@ python index_and_run.py --build-index --kb default  # Build specific KB
 
 ### 2. RAGConfig (`core/config_values.py`)
 
-Singleton class quản lý tất cả configuration từ environment.
+Singleton class — **nguồn sự thật duy nhất** cho toàn bộ config. Helper functions tách riêng trong `core/config_helpers.py`.
+
+```
+.env ──→ load_dotenv() MỘT LẦN ──→ RAGConfig singleton
+                                          │
+                   ┌──────────────────────┼──────────────────────┐
+                   ▼                      ▼                      ▼
+           index_and_run.py        routes/ask.py           core/search.py
+           (get_config().X)        (get_config().X)        (get_config().X)
+```
 
 **Key Config Groups:**
 
 | Group | Examples |
 |-------|----------|
 | Server | `PORT=8000`, `HOST=0.0.0.0` |
-| LLM | `CTX_LEN=8192`, `MAX_TOKENS=600` |
-| Hybrid Search | `HYBRID_ALPHA=0.75`, `BM25_BOOST=1.0` |
+| LLM Runtime | `CTX_LEN=64000`, `N_THREADS=20`, `N_BATCH=12228` |
+| LLM Generation | `TEMPERATURE=0.1`, `TOP_P=0.9`, `MAX_TOKENS=1500` |
+| Hybrid Search | `HYBRID_ALPHA=0.85`, `BM25_BOOST=0.5`, `HYBRID_POOL=50` |
 | Cache | `CACHE_ENABLED=true`, `CACHE_SEMANTIC_THRESHOLD=0.88` |
 | Advanced RAG | `USE_RAG_FUSION`, `USE_CRAG_EVALUATION`, `USE_GRAPH_RAG` |
+
+**Hot-reload:** `get_config().reload()` đọc lại `.env` mà không cần restart server.
 
 ### 3. RAGContext (`core/rag_context.py`)
 
@@ -221,7 +345,8 @@ llm = state.llm_loader()
 
 | Prefix | Router | Endpoints |
 |--------|--------|-----------|
-| `/ask` | ask.py | 2 (sync, stream) |
+| `/ask` | ask.py | 8 (sync, stream, classify, intents, sessions) |
+| `/prompts` | prompts.py | 3 (list, get, reload) |
 | `/api/v1/` | api_v1.py | 15 (health, metrics, KBs) |
 | `/api/analytics/` | analytics.py | 6 (stats, timeseries) |
 | `/kbs/` | knowledge_base.py | 8 (CRUD, build) |
