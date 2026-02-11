@@ -202,16 +202,27 @@ def create_streaming_response_generator(
         # Clean the response
         ans = clean_response_text(full_answer)
 
-        # Validate response quality (echo detection)
+        # Validate response quality (echo detection + false not-found)
         from core.response_validator import get_response_validator
         validator = get_response_validator()
         validation = validator.validate(ans, context=context, question=req.question)
         if not validation.is_valid:
             rag_logger.warning("VALIDATION", f"Response quality issues: {validation.issues}")
-            # If echo detected, build a direct-extract fallback from context
-            if any("Echo" in issue for issue in validation.issues):
-                rag_logger.warning("VALIDATION", "Echo response detected - retrying with simple prompt")
-                # Retry LLM with explicit system instruction to prevent echo
+            # Detect false not-found: LLM says "không tìm thấy" but reranker scores are high
+            top_rerank_score = max(
+                (item.get("rerank_score", item.get("score", 0)) for item in ctx_items),
+                default=0,
+            )
+            is_false_not_found = (
+                validator._is_not_found_response(ans)
+                and top_rerank_score > 0.9
+                and len(ctx_items) > 0
+            )
+            should_retry = any("Echo" in issue for issue in validation.issues) or is_false_not_found
+            if should_retry:
+                retry_reason = "false not-found (high reranker scores)" if is_false_not_found else "echo response"
+                rag_logger.warning("VALIDATION", f"Retrying due to {retry_reason}")
+                # Retry LLM with explicit system instruction to prevent echo/false-not-found
                 try:
                     retry_sys = (
                         "Ban la tro ly phap luat. Doc thong tin ben duoi va tra loi cau hoi. "
@@ -234,13 +245,15 @@ def create_streaming_response_generator(
                     )
                     retry_ans = retry_result["choices"][0]["message"]["content"].strip()
                     retry_ans = clean_response_text(retry_ans)
-                    # Check retry is not echo again
+                    # Check retry is not echo or false not-found again
                     retry_validation = validator.validate(retry_ans, context=context, question=req.question)
-                    if not any("Echo" in i for i in retry_validation.issues) and len(retry_ans) > len(req.question) * 2:
+                    retry_is_echo = any("Echo" in i for i in retry_validation.issues)
+                    retry_is_not_found = validator._is_not_found_response(retry_ans)
+                    if not retry_is_echo and not retry_is_not_found and len(retry_ans) > len(req.question) * 2:
                         rag_logger.info("VALIDATION", f"Retry succeeded: {len(retry_ans)} chars")
                         ans = retry_ans
                     else:
-                        raise ValueError("Retry still echo")
+                        raise ValueError("Retry still invalid")
                 except Exception as retry_err:
                     rag_logger.warning("VALIDATION", f"Retry failed ({retry_err}), using context extract fallback")
                     # Fallback: extract key content from top passage instead of raw dump

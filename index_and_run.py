@@ -387,12 +387,28 @@ def load_llm(model_path=None):
                     f"LLM model đã tải thành công - thời gian={load_metrics.get('response_time', 0):.3f}s"
                 )
 
-                # Warmup: Run a short inference to initialize internal states
+                # Warmup: Run realistic-length inference to pre-fill KV cache
+                # Short warmup ("Hi") doesn't prepare KV cache for real prompts (~4000 tokens)
+                # causing cold-start where LLM fails to parse long context on first request
                 try:
                     rag_logger.model_loading("Running LLM warmup...")
+                    warmup_context = ("Điều 1. Tiêu chuẩn chức danh nghề nghiệp giảng viên. " * 80).strip()
+                    warmup_sys = (
+                        "Ban la chuyen gia tra cuu tai lieu. "
+                        "Chi tra loi dua tren thong tin duoc cung cap. "
+                        "Neu khong tim thay, noi ro."
+                    )
+                    warmup_user = (
+                        f"Thong tin:\n{warmup_context}\n\n"
+                        f"Hoi: Giang vien chinh can nhung dieu kien gi?\n\n"
+                        f"Tra loi:"
+                    )
                     _llm_cache.create_chat_completion(
-                        messages=[{"role": "user", "content": "Hi"}],
-                        max_tokens=1,
+                        messages=[
+                            {"role": "system", "content": warmup_sys},
+                            {"role": "user", "content": warmup_user},
+                        ],
+                        max_tokens=16,
                         temperature=0.0,
                     )
                     rag_logger.model_loading("LLM warmup completed")
@@ -1197,15 +1213,27 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
     for p, s in zip(passages, scores):
         p["rerank_score"] = s
 
-    # NEW: Filter by minimum score threshold before sorting
+    # Filter by minimum score threshold, but guarantee min_passages
+    min_passages = config.RERANKER_MIN_PASSAGES
+    min_absolute_score = 0.01  # Nguong tuyet doi - duoi muc nay la rac
     filtered_passages = [p for p in passages if p.get("rerank_score", 0) >= min_score]
 
-    if not filtered_passages:
-        rag_logger.warning(
+    # Sort all passages by score (descending) for fallback
+    sorted_all = sorted(passages, key=lambda p: p.get("rerank_score", 0), reverse=True)
+
+    if len(filtered_passages) < min_passages:
+        # Only force passages with score >= min_absolute_score (skip garbage)
+        candidates = [p for p in sorted_all if p.get("rerank_score", 0) >= min_absolute_score]
+        if len(candidates) >= min_passages:
+            filtered_passages = candidates[:min_passages]
+        elif candidates:
+            filtered_passages = candidates  # Co it hon min_passages nhung deu co y nghia
+        else:
+            filtered_passages = sorted_all[:1]  # Fallback: chi lay top-1
+        rag_logger.info(
             "RERANK",
-            f"No passages meet min_score={min_score}, returning top passages anyway",
+            f"Expanded to {len(filtered_passages)} passages (min_passages={min_passages}, min_absolute={min_absolute_score})",
         )
-        filtered_passages = passages  # fallback to original passages
 
     # Sort filtered passages
     out = sorted(

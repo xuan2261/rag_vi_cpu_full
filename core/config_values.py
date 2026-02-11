@@ -71,7 +71,7 @@ class RAGConfig:
         self.N_THREADS = safe_int("N_THREADS", os.cpu_count() or 4)  # So luong CPU threads
 
         # --- LLM optimization (toi uu cho 80GB RAM) ---
-        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 4096)   # Batch size cho prompt processing
+        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 8192)   # Batch size cho prompt processing (8192 giup cold-start nhanh hon)
         self.LLM_USE_MMAP = safe_bool("LLM_USE_MMAP", True)   # Memory-map model, load nhanh hon
         self.LLM_USE_MLOCK = safe_bool("LLM_USE_MLOCK", True) # Khoa model trong RAM, tranh swap
         self.LLM_OFFLOAD_KVCACHE = safe_bool("LLM_OFFLOAD_KVCACHE", True)  # Offload KV cache len GPU
@@ -126,6 +126,7 @@ class RAGConfig:
         self.RERANKER_BATCH_SIZE = safe_int("RERANKER_BATCH_SIZE", 16)   # Batch size reranker
         self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 10)  # So ung vien toi da qua reranker
         self.RERANKER_MIN_SCORE = safe_float("RERANKER_MIN_SCORE", 0.15)      # Diem toi thieu de giu lai
+        self.RERANKER_MIN_PASSAGES = safe_int("RERANKER_MIN_PASSAGES", 2)      # So passage toi thieu phai giu lai
 
         # --- Context ---
         self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 8192)  # So token toi da trong context gui LLM
