@@ -202,7 +202,81 @@ def create_streaming_response_generator(
         # Clean the response
         ans = clean_response_text(full_answer)
 
-        # Calculate final metrics
+        # Validate response quality (echo detection)
+        from core.response_validator import get_response_validator
+        validator = get_response_validator()
+        validation = validator.validate(ans, context=context, question=req.question)
+        if not validation.is_valid:
+            rag_logger.warning("VALIDATION", f"Response quality issues: {validation.issues}")
+            # If echo detected, build a direct-extract fallback from context
+            if any("Echo" in issue for issue in validation.issues):
+                rag_logger.warning("VALIDATION", "Echo response detected - retrying with simple prompt")
+                # Retry LLM with explicit system instruction to prevent echo
+                try:
+                    retry_sys = (
+                        "Ban la tro ly phap luat. Doc thong tin ben duoi va tra loi cau hoi. "
+                        "KHONG duoc lap lai cau hoi. Chi tra loi noi dung, liet ke cac diem chinh."
+                    )
+                    retry_prompt = (
+                        f"Thong tin:\n{context}\n\n"
+                        f"Hoi: {req.question}\n\n"
+                        f"Hay liet ke cac diem chinh tu thong tin tren de tra loi cau hoi."
+                    )
+                    retry_result = llm.create_chat_completion(
+                        messages=[
+                            {"role": "system", "content": retry_sys},
+                            {"role": "user", "content": retry_prompt},
+                        ],
+                        temperature=0.05,
+                        max_tokens=get_config().MAX_TOKENS,
+                        top_p=get_config().TOP_P,
+                        repeat_penalty=1.15,
+                    )
+                    retry_ans = retry_result["choices"][0]["message"]["content"].strip()
+                    retry_ans = clean_response_text(retry_ans)
+                    # Check retry is not echo again
+                    retry_validation = validator.validate(retry_ans, context=context, question=req.question)
+                    if not any("Echo" in i for i in retry_validation.issues) and len(retry_ans) > len(req.question) * 2:
+                        rag_logger.info("VALIDATION", f"Retry succeeded: {len(retry_ans)} chars")
+                        ans = retry_ans
+                    else:
+                        raise ValueError("Retry still echo")
+                except Exception as retry_err:
+                    rag_logger.warning("VALIDATION", f"Retry failed ({retry_err}), using context extract fallback")
+                    # Fallback: extract key content from top passage instead of raw dump
+                    fallback_parts = []
+                    fallback_sources = []
+                    idx = 0
+                    for item in ctx_items:
+                        score = item.get("rerank_score", item.get("score", 1.0))
+                        if score < 0.01:
+                            continue
+                        idx += 1
+                        article_title = item["meta"].get("article_title", "")
+                        text = item["text"]
+                        # Extract bullet points and numbered items for concise fallback
+                        lines = text.split("\n")
+                        key_lines = []
+                        for line in lines:
+                            stripped = line.strip()
+                            if not stripped:
+                                continue
+                            # Keep article headers, bullet points, and numbered items
+                            if (stripped.startswith(("•", "-", "*"))
+                                    or (len(stripped) > 1 and stripped[0].isdigit() and stripped[1] in ".)")
+                                    or stripped.startswith("Điều")
+                                    or ":" in stripped[:40]):
+                                key_lines.append(stripped)
+                        # Use extracted key lines, or first 500 chars if no structure found
+                        if key_lines:
+                            excerpt = "\n".join(key_lines[:10])
+                        else:
+                            excerpt = text[:500] + ("..." if len(text) > 500 else "")
+                        header = f"**{article_title}** [{idx}]" if article_title else f"[{idx}]"
+                        fallback_parts.append(f"{header}\n{excerpt}")
+                        fallback_sources.append(f"[{idx}] {nice_title(item['meta']['source'])}")
+                    if fallback_parts:
+                        ans = "Theo tài liệu:\n\n" + "\n\n".join(fallback_parts) + "\n\n**Nguồn:**\n" + "\n".join(fallback_sources)
         total_time = time.perf_counter() - request_start_time
         tokens_per_second = tokens_count / generation_time if generation_time > 0 else 0
 
