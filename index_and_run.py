@@ -1215,24 +1215,18 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
 
     # Filter by minimum score threshold, but guarantee min_passages
     min_passages = config.RERANKER_MIN_PASSAGES
-    min_absolute_score = 0.01  # Nguong tuyet doi - duoi muc nay la rac
     filtered_passages = [p for p in passages if p.get("rerank_score", 0) >= min_score]
 
     # Sort all passages by score (descending) for fallback
     sorted_all = sorted(passages, key=lambda p: p.get("rerank_score", 0), reverse=True)
 
     if len(filtered_passages) < min_passages:
-        # Only force passages with score >= min_absolute_score (skip garbage)
-        candidates = [p for p in sorted_all if p.get("rerank_score", 0) >= min_absolute_score]
-        if len(candidates) >= min_passages:
-            filtered_passages = candidates[:min_passages]
-        elif candidates:
-            filtered_passages = candidates  # Co it hon min_passages nhung deu co y nghia
-        else:
-            filtered_passages = sorted_all[:1]  # Fallback: chi lay top-1
+        # Always guarantee min_passages from top-scored passages
+        # Even low-score passages may contain relevant info the LLM can use
+        filtered_passages = sorted_all[:max(min_passages, len(filtered_passages))]
         rag_logger.info(
             "RERANK",
-            f"Expanded to {len(filtered_passages)} passages (min_passages={min_passages}, min_absolute={min_absolute_score})",
+            f"Expanded to {len(filtered_passages)} passages (min_passages={min_passages}, top_score={sorted_all[0].get('rerank_score', 0):.3f})",
         )
 
     # Sort filtered passages

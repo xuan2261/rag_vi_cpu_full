@@ -346,6 +346,7 @@ def create_streaming_response_generator(
             llm_model=req.llm_model or current_llm_path,
             temperature=get_config().TEMPERATURE,
             max_tokens=get_config().MAX_TOKENS,
+            time_to_first_token=time_to_first_token or 0,
             answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
         )
 
