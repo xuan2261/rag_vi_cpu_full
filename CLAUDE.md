@@ -24,7 +24,10 @@ pytest tests/test_ask_validation.py::TestAskValidation::test_valid_question -v
 ## Architecture Overview
 
 ### Entry Point
-- `index_and_run.py` - Main FastAPI application (~3000+ lines). Initializes models, configures routes, handles the RAG pipeline (hybrid search, reranking, LLM generation).
+- `index_and_run.py` - CLI parsing, startup orchestration (~491 LOC). Delegates to extracted modules:
+  - `core/app_factory.py` - FastAPI app creation, static files, router mounting
+  - `core/model_initializer.py` - LLM, Embedding, Reranker loading with thread-safe caching
+  - `core/pipeline_executor.py` - Hybrid search, rerank, context formatting wrappers
 
 ### State Management Pattern
 The codebase uses a singleton pattern for sharing state between modules:
@@ -40,17 +43,29 @@ kb_manager = state.kb_manager
 
 **Key singletons:**
 - `routes/state.py` - `AppState` singleton for dependency injection to routers
-- `core/config_values.py` - `RAGConfig` singleton for all configuration
+- `core/config_values.py` - `RAGConfig` singleton for env-based configuration (source of truth)
+- `core/app_config.py` - `AppConfigManager` for runtime config persistence (app_config.json)
 - `core/rag_context.py` - `RAGContext` for core dependencies
+
+### Core Modules (in `core/`)
+- `core/rag_logger.py` - Advanced logging system with hot-reload
+- `core/rag_debugger.py` - Step-by-step debugging for RAG pipeline
+- `core/kb_manager.py` - Knowledge Base CRUD & metadata management
+- `core/model_performance_tracker.py` - Model performance metrics tracking
 
 ### Route Organization
 All FastAPI routers are in `routes/`:
 - `ask.py` - Main Q&A endpoints (`/ask`, `/ask/stream`)
+- `ask_streaming_handler.py` - SSE streaming response generator (extracted from ask.py)
 - `api_v1.py` - Versioned API (`/api/v1/*`) with health checks, metrics
 - `knowledge_base.py` - KB management (`/kbs`)
 - `models.py` - Model management
 - `analytics.py` - Usage analytics (`/api/analytics/*`)
 - `debug.py` - Debug tracing (`/debug/*`)
+- `system.py` - System status & dependency init
+- `system_config.py` - Config management (`/config/*`)
+- `embedding_migration_routes.py` - Embedding consistency & migration (`/embedding/*`, `/migration/*`)
+- `logging_metrics_routes.py` - Logging config & metrics (`/logging/*`)
 - `state.py` - Shared state (not a router)
 
 ### RAG Pipeline Flow
@@ -70,7 +85,7 @@ All FastAPI routers are in `routes/`:
 ### Adding New Routes
 1. Create router in `routes/new_router.py`
 2. Import and use `get_app_state()` for shared dependencies
-3. Include router in `index_and_run.py`:
+3. Include router in `core/app_factory.py` `register_routers()`:
 ```python
 from routes.new_router import router as new_router
 app.include_router(new_router)
@@ -79,6 +94,8 @@ app.include_router(new_router)
 ### Debug Tracing
 Use `rag_debugger.breakpoint()` to add trace points:
 ```python
+from core.rag_debugger import rag_debugger
+
 rag_debugger.breakpoint(
     "step_name",
     session_id=session_id,
@@ -94,6 +111,6 @@ from core.responses import success_response, error_response, paginated_response
 ```
 
 ## Testing
-- 156 tests in `tests/` directory
+- 310+ tests in `tests/` directory
 - Tests use pytest fixtures
 - No external services required - all tests are self-contained

@@ -5,7 +5,7 @@ Update config with new context_length setting
 NOTE: Run this script from project root directory:
     python scripts/update_config.py
 """
-from app_config import AppConfigManager
+from core.app_config import AppConfigManager
 
 def update_config():
     """Update config with new context_length"""

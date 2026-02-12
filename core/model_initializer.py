@@ -1,0 +1,291 @@
+"""
+Model initialization: LLM, Embedding, Reranker loading with caching and performance tracking.
+"""
+
+import threading
+import time
+from pathlib import Path
+
+from core.config_values import get_config
+from core.model_loader import normalize_embedding_model_path as core_normalize_emb_path
+from core.model_performance_tracker import ModelInfo, model_tracker
+from core.rag_logger import rag_logger
+
+try:
+    from FlagEmbedding import FlagReranker
+except Exception:
+    FlagReranker = None
+
+# Global model cache
+_llm_cache = None
+_emb_cache = None
+_reranker_cache = None
+_cache_lock = threading.Lock()
+
+# Current model paths
+_current_llm_path = ""
+_current_emb_path = ""
+
+
+def init_model_paths(llm_path: str, emb_path: str):
+    """Set initial model paths from config."""
+    global _current_llm_path, _current_emb_path
+    _current_llm_path = llm_path
+    _current_emb_path = emb_path
+
+
+def get_current_llm_path() -> str:
+    return _current_llm_path
+
+
+def get_current_emb_path() -> str:
+    return _current_emb_path
+
+
+def normalize_llm_model_path(model_path: str) -> str:
+    """Normalize LLM model path to ensure consistent comparison."""
+    cfg = get_config()
+    LLM_MODELS_DIR = cfg.LLM_MODELS_DIR
+
+    if not model_path:
+        return str(LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf")
+
+    model_path_obj = Path(model_path)
+    if model_path_obj.is_absolute():
+        return str(model_path_obj.resolve())
+
+    full_path = LLM_MODELS_DIR / model_path
+    if full_path.exists():
+        return str(full_path.resolve())
+
+    return str(model_path_obj.resolve())
+
+
+def normalize_embedding_model_path(model_path: str) -> str:
+    """Wrapper for core normalize function with local EMBEDDING_MODELS_DIR."""
+    cfg = get_config()
+    return core_normalize_emb_path(model_path, cfg.EMBEDDING_MODELS_DIR)
+
+
+def load_llm(model_path=None):
+    """Load LLM model with caching and performance tracking.
+
+    Optimizations: configurable n_batch, use_mmap, use_mlock, offload_kqv, warmup.
+    """
+    global _llm_cache, _current_llm_path
+    from llama_cpp import Llama
+
+    if model_path is None:
+        model_path = _current_llm_path
+
+    model_path = normalize_llm_model_path(model_path)
+    cached_path = normalize_llm_model_path(_current_llm_path) if _current_llm_path else None
+
+    if _llm_cache is None or model_path != cached_path:
+        with _cache_lock:
+            cached_path_inner = normalize_llm_model_path(_current_llm_path) if _current_llm_path else None
+            if _llm_cache is None or model_path != cached_path_inner:
+                model_file = Path(model_path)
+                cfg = get_config()
+                LLM_MODELS_DIR = cfg.LLM_MODELS_DIR
+
+                if not model_file.exists():
+                    if not model_file.is_absolute():
+                        model_file = LLM_MODELS_DIR / model_path
+                        model_path = str(model_file)
+                    if not model_file.exists():
+                        raise RuntimeError(f"Không tìm thấy GGUF model: {model_path}")
+
+                config = get_config()
+                n_batch = config.LLM_N_BATCH
+                use_mmap = config.LLM_USE_MMAP
+                use_mlock = config.LLM_USE_MLOCK
+                offload_kqv = config.LLM_OFFLOAD_KVCACHE and config.N_GPU_LAYERS > 0
+
+                model_info = ModelInfo(
+                    name=model_file.stem,
+                    path=str(model_path),
+                    type="llm",
+                    size_bytes=model_file.stat().st_size if model_file.exists() else 0,
+                    quantization="Q4_K_M" if "Q4_K_M" in model_file.name else "unknown",
+                )
+                model_id = model_tracker.register_model(model_info)
+                session_id = model_tracker.start_session(
+                    model_id, "model_loading",
+                    {
+                        "model_path": model_path,
+                        "context_length": config.CTX_LEN,
+                        "gpu_layers": config.N_GPU_LAYERS,
+                        "n_batch": n_batch,
+                        "use_mmap": use_mmap,
+                        "use_mlock": use_mlock,
+                        "offload_kqv": offload_kqv,
+                    },
+                )
+
+                rag_logger.model_loading(f"Đang tải LLM model: {model_path}")
+                rag_logger.model_loading(
+                    f"LLM params: n_batch={n_batch}, use_mmap={use_mmap}, "
+                    f"use_mlock={use_mlock}, offload_kqv={offload_kqv}"
+                )
+
+                if _llm_cache is not None:
+                    del _llm_cache
+
+                # Get context length from app config or use default
+                from core.app_config import get_app_config
+                context_length = config.CTX_LEN
+                try:
+                    app_config = get_app_config()
+                    context_length = app_config.get_setting("context_length") or config.CTX_LEN
+                    rag_logger.model_loading(f"Using context_length from config: {context_length}")
+                except Exception as e:
+                    rag_logger.warning("MODEL", f"Failed to get context_length from config: {e}")
+
+                llama_kwargs = {
+                    "model_path": model_path,
+                    "n_ctx": context_length,
+                    "n_gpu_layers": config.N_GPU_LAYERS,
+                    "n_threads": config.N_THREADS,
+                    "n_batch": n_batch,
+                    "use_mmap": use_mmap,
+                    "use_mlock": use_mlock,
+                    "verbose": False,
+                }
+                if config.N_GPU_LAYERS > 0 and offload_kqv:
+                    llama_kwargs["offload_kqv"] = True
+
+                _llm_cache = Llama(**llama_kwargs)
+                _current_llm_path = model_path
+
+                load_metrics = model_tracker.end_session(session_id)
+                rag_logger.model_loading(
+                    f"LLM model đã tải thành công - thời gian={load_metrics.get('response_time', 0):.3f}s"
+                )
+
+                # Warmup
+                try:
+                    rag_logger.model_loading("Running LLM warmup...")
+                    warmup_context = ("Điều 1. Tiêu chuẩn chức danh nghề nghiệp giảng viên. " * 80).strip()
+                    warmup_sys = (
+                        "Ban la chuyen gia tra cuu tai lieu. "
+                        "Chi tra loi dua tren thong tin duoc cung cap. "
+                        "Neu khong tim thay, noi ro."
+                    )
+                    warmup_user = (
+                        f"Thong tin:\n{warmup_context}\n\n"
+                        f"Hoi: Giang vien chinh can nhung dieu kien gi?\n\n"
+                        f"Tra loi:"
+                    )
+                    _llm_cache.create_chat_completion(
+                        messages=[
+                            {"role": "system", "content": warmup_sys},
+                            {"role": "user", "content": warmup_user},
+                        ],
+                        max_tokens=16, temperature=0.0,
+                    )
+                    rag_logger.model_loading("LLM warmup completed")
+                except Exception as e:
+                    rag_logger.warning("MODEL", f"LLM warmup failed (non-critical): {e}")
+
+    return _llm_cache
+
+
+def load_emb(model_path=None):
+    """Load Embedding model with caching and performance tracking."""
+    global _emb_cache, _current_emb_path
+    from sentence_transformers import SentenceTransformer
+
+    if model_path is None:
+        model_path = _current_emb_path
+
+    model_path = normalize_embedding_model_path(model_path)
+
+    if _emb_cache is None or model_path != _current_emb_path:
+        with _cache_lock:
+            if _emb_cache is None or model_path != _current_emb_path:
+                model_path_obj = Path(model_path)
+                if not model_path_obj.exists():
+                    raise RuntimeError(f"Không tìm thấy embedding model: {model_path}")
+
+                model_size = 0
+                if model_path_obj.exists() and model_path_obj.is_dir():
+                    model_size = sum(
+                        f.stat().st_size for f in model_path_obj.rglob("*") if f.is_file()
+                    )
+
+                model_info = ModelInfo(
+                    name=model_path_obj.name, path=str(model_path),
+                    type="embedding", size_bytes=model_size,
+                )
+                model_id = model_tracker.register_model(model_info)
+                session_id = model_tracker.start_session(
+                    model_id, "model_loading", {"model_path": model_path}
+                )
+
+                rag_logger.model_loading(f"Đang tải embedding model: {model_path}")
+                if _emb_cache is not None:
+                    del _emb_cache
+
+                _emb_cache = SentenceTransformer(model_path)
+                _current_emb_path = model_path
+
+                load_metrics = model_tracker.end_session(session_id)
+                rag_logger.model_loading(
+                    f"Embedding model đã tải thành công - thời gian={load_metrics.get('response_time', 0):.3f}s"
+                )
+
+    return _emb_cache
+
+
+def load_reranker():
+    """Load reranker with singleton caching, GPU support, and FP16 optimization."""
+    global _reranker_cache
+    if _reranker_cache is not None:
+        return _reranker_cache
+    if FlagReranker is None:
+        rag_logger.warning("RERANK", "FlagEmbedding not installed; reranker OFF")
+        return None
+
+    cfg = get_config()
+    use_gpu = cfg.RERANKER_USE_GPU
+    use_fp16 = cfg.RERANKER_USE_FP16
+    RERANKER_PATH = cfg.RERANKER_PATH
+
+    device = "cpu"
+    if use_gpu:
+        try:
+            import torch
+            if torch.cuda.is_available():
+                device = "cuda"
+                rag_logger.info("RERANK", "GPU detected, using CUDA for reranker")
+            else:
+                rag_logger.info("RERANK", "GPU requested but not available, falling back to CPU")
+                use_fp16 = False
+        except ImportError:
+            rag_logger.info("RERANK", "PyTorch not available, using CPU")
+            use_fp16 = False
+
+    if device == "cpu":
+        use_fp16 = False
+
+    try:
+        try:
+            _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=use_fp16, device=device)
+            rag_logger.model_loading(f"Reranker loaded: {RERANKER_PATH} (device={device}, fp16={use_fp16})")
+        except TypeError:
+            _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=use_fp16)
+            rag_logger.model_loading(f"Reranker loaded: {RERANKER_PATH} (fp16={use_fp16}, device param not supported)")
+        return _reranker_cache
+    except Exception as e:
+        if use_gpu or use_fp16:
+            rag_logger.warning("RERANK", f"GPU/FP16 loading failed: {e}, trying CPU fallback")
+            try:
+                _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=False)
+                rag_logger.model_loading(f"Reranker loaded (CPU fallback): {RERANKER_PATH}")
+                return _reranker_cache
+            except Exception as e2:
+                rag_logger.error("RERANK", f"CPU fallback also failed: {e2}; reranker OFF")
+                return None
+        rag_logger.error("RERANK", f"Failed to load: {e}; reranker OFF")
+        return None
