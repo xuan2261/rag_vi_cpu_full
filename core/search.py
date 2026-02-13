@@ -5,6 +5,7 @@ Search và retrieval utilities cho hệ thống RAG tiếng Việt
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .config_values import get_config
+from .context import compress_passage
 from .text_processing import estimate_tokens, nice_title
 
 
@@ -12,7 +13,9 @@ def format_context_with_token_limit(
     items: List[Dict], max_tokens: int = None, logger=None
 ) -> str:
     """
-    Format context with token limit to prevent context window overflow
+    Format context with token limit to prevent context window overflow.
+    Compresses individual passages to MAX_PASSAGE_CHARS before formatting
+    to remove boilerplate and keep context concise for LLM.
 
     Args:
         items: List of context items with 'meta' and 'text' fields
@@ -22,9 +25,11 @@ def format_context_with_token_limit(
     Returns:
         Formatted context string
     """
+    config = get_config()
     if max_tokens is None:
-        config = get_config()
-        max_tokens = getattr(config, "MAX_CONTEXT_TOKENS", 6144)
+        max_tokens = getattr(config, "MAX_CONTEXT_TOKENS", 2048)
+    max_passage_chars = getattr(config, "MAX_PASSAGE_CHARS", 800)
+
     lines = []
     total_tokens = 0
 
@@ -33,8 +38,11 @@ def format_context_with_token_limit(
         src = it["meta"]["source"]
         title = nice_title(src)
 
+        # Compress passage to remove boilerplate before formatting
+        passage_text = compress_passage(it["text"], max_passage_chars)
+
         # Format this item
-        item_text = f"[{i}] {art} {title}\n{it['text']}\n"
+        item_text = f"[{i}] {art} {title}\n{passage_text}\n"
         item_tokens = estimate_tokens(item_text)
 
         # Check if adding this item would exceed token limit
