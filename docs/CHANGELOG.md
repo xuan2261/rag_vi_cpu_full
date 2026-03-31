@@ -7,7 +7,68 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 ## [Unreleased]
 
 ### Đang phát triển
-- RAG v2.5 Phase 5: Advanced Features
+- Performance monitoring và optimization
+- Advanced caching strategies
+
+---
+
+## [2.5.0-patch1] - 2025-02-09
+
+### Config Unification Refactor & Response Validator
+
+#### Changed (Thay đổi)
+
+##### `core/config_values.py` - Config Unification
+- **Refactor**: Hợp nhất 5 nguồn config (core/config.py, index_and_run.py, config_manager.py, utils, routes) thành RAGConfig singleton duy nhất
+- Helper functions tách riêng sang `core/config_helpers.py` (DRY)
+- Cập nhật config defaults cho production (80GB RAM server):
+  - `LLM_N_BATCH`: 512 → 4096
+  - `CACHE_EMBEDDING_SIZE`: 5000 → 20000
+  - `CACHE_RERANK_SIZE`: 10000 → 50000
+  - `RERANKER_BATCH_SIZE`: 8 → 16
+  - `PARALLEL_SEARCH_WORKERS`: 2 → 4
+
+##### `core/config_helpers.py` (New)
+- Extracted DRY helper functions: `safe_int`, `safe_float`, `safe_float_range`, `safe_bool`, `safe_str`, `load_text_file`
+- Supports inline comment stripping (`value.split("#")[0]`)
+
+#### Added (Thêm mới)
+
+##### `core/response_validator.py` (New - 175 LOC)
+- **`ValidationResult` dataclass** - Kết quả validation (is_valid, citations, format, hallucination_risk)
+- **`ResponseValidator` class** - Validate LLM responses for quality
+  - Citation checking (regex `[N]` pattern)
+  - Structured format checking (Vietnamese headers)
+  - Hallucination risk assessment (low/medium/high)
+  - "Not found" response detection
+- **`get_response_validator()`** - Thread-safe singleton accessor
+- **`reset_response_validator()`** - Reset for testing
+
+##### `tests/test_response_validator.py` (New)
+- Unit tests for ResponseValidator
+
+#### Commits
+- `ca055ba` - docs: update config architecture after unification refactor
+- `78d0a2b` - refactor(config): unify 5 config sources into RAGConfig singleton
+
+**Test Results:** 311 tests collected
+
+---
+
+## [2.5.0] - 2025-01-14
+
+### RAG v2.5 Release - Major Feature Update
+
+**Version 2.5.0** la ban phat hanh chinh thuc voi 4 tinh nang moi:
+
+| Phase | Feature | Status |
+|-------|---------|--------|
+| Phase 1 | Prompt Templates | ✅ Done |
+| Phase 2 | Conversation Memory | ✅ Done |
+| Phase 3 | LangChain Adapter | ✅ Done |
+| Phase 4 | Semantic Router | ✅ Done |
+
+**Test Results:** 292 passed, 2 skipped
 
 ---
 

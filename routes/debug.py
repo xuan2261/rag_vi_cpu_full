@@ -7,13 +7,17 @@ Cung cấp các endpoints để:
 - Phân tích performance và errors
 """
 
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter
 
+from core.responses import error_response, ErrorCode
 from .state import get_app_state
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/debug", tags=["Debug"])
 
@@ -55,7 +59,8 @@ def api_list_debug_files():
             "debug_dir": str(debug_dir),
         }
     except Exception as e:
-        return {"files": [], "error": str(e)}
+        logger.exception("Unexpected error listing debug files")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/sessions")
@@ -103,7 +108,7 @@ def api_get_debug_session(session_id: str):
     summary = rag_debugger.get_session_summary(session_id)
 
     if not traces and not summary:
-        return {"error": f"Debug session {session_id} not found"}
+        return error_response(ErrorCode.NOT_FOUND, f"Debug session {session_id} not found", status_code=404)
 
     # Organize traces by step for better visualization
     traces_by_step = {}
@@ -142,7 +147,7 @@ def api_export_debug_session(session_id: str):
     summary = rag_debugger.get_session_summary(session_id)
 
     if not traces and not summary:
-        return {"error": f"Debug session {session_id} not found"}
+        return error_response(ErrorCode.NOT_FOUND, f"Debug session {session_id} not found", status_code=404)
 
     # Find session in history for complete data
     session_data = None
@@ -191,7 +196,8 @@ def api_clear_debug_sessions():
                 "error": result.get("error", "Unknown error occurred"),
             }
     except Exception as e:
-        return {"success": False, "error": f"Error clearing debug sessions: {str(e)}"}
+        logger.exception("Unexpected error clearing debug sessions")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/traces/search")
@@ -253,7 +259,7 @@ def api_update_breakpoint(
     rag_debugger = get_debugger()
 
     if name not in rag_debugger.breakpoints:
-        return {"error": f"Breakpoint {name} not found"}
+        return error_response(ErrorCode.NOT_FOUND, f"Breakpoint {name} not found", status_code=404)
 
     bp = rag_debugger.breakpoints[name]
 
@@ -289,8 +295,12 @@ def api_update_debug_config(config_updates: dict):
         rag_debugger.config.update(config_updates)
         rag_debugger.save_config()
         return {"ok": True, "config": rag_debugger.config}
+    except (ValueError, KeyError) as e:
+        logger.warning("Debug config update error: %s", e)
+        return error_response(ErrorCode.VALIDATION_ERROR, str(e), status_code=400)
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /debug/config POST")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/performance")
@@ -360,7 +370,8 @@ def api_get_performance_metrics():
             },
         }
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("Unexpected error in /debug/performance")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/errors")
@@ -434,7 +445,8 @@ def api_get_error_analysis():
             },
         }
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("Unexpected error in /debug/errors")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/health")
@@ -452,4 +464,5 @@ def api_debug_health_check():
             "status": "healthy",
         }
     except Exception as e:
-        return {"status": "error", "error": str(e)}
+        logger.exception("Unexpected error in /debug/health")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)

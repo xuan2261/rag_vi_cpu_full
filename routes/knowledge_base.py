@@ -2,6 +2,7 @@
 Knowledge Base management endpoints
 """
 
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -9,7 +10,10 @@ from typing import Callable
 from fastapi import APIRouter, File, Query, UploadFile
 from pydantic import BaseModel
 
+from core.responses import error_response, ErrorCode
 from .state import get_app_state
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Knowledge Base"])
 
@@ -108,11 +112,11 @@ def api_get_kb_info(kb_name: str):
     kb_manager = get_app_state().kb_manager
 
     if kb_manager is None:
-        return {"error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     kb_info = kb_manager.get_kb_info(kb_name)
     if kb_info is None:
-        return {"error": f"Knowledge Base '{kb_name}' not found"}
+        return error_response(ErrorCode.NOT_FOUND, f"Knowledge Base '{kb_name}' not found", status_code=404)
 
     return {"ok": True, "kb_info": kb_info}
 
@@ -123,17 +127,18 @@ def api_create_kb(req: CreateKBRequest):
     kb_manager = get_app_state().kb_manager
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     # Validate KB name
     if not req.name or not req.name.replace("_", "").replace("-", "").isalnum():
-        return {
-            "ok": False,
-            "error": "Invalid KB name. Use only alphanumeric characters, hyphens, and underscores.",
-        }
+        return error_response(
+            ErrorCode.VALIDATION_ERROR,
+            "Invalid KB name. Use only alphanumeric characters, hyphens, and underscores.",
+            status_code=400,
+        )
 
     if req.name in ["default", "admin", "system"]:
-        return {"ok": False, "error": "Reserved KB name"}
+        return error_response(ErrorCode.VALIDATION_ERROR, "Reserved KB name", status_code=400)
 
     success = kb_manager.create_kb(
         kb_name=req.name,
@@ -147,7 +152,7 @@ def api_create_kb(req: CreateKBRequest):
             "message": f"Knowledge Base '{req.name}' created successfully",
         }
     else:
-        return {"ok": False, "error": f"Failed to create Knowledge Base '{req.name}'"}
+        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to create Knowledge Base '{req.name}'", status_code=500)
 
 
 @router.delete("/kbs/{kb_name}")
@@ -156,7 +161,7 @@ def api_delete_kb(kb_name: str, force: bool = Query(False)):
     kb_manager = get_app_state().kb_manager
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     success = kb_manager.delete_kb(kb_name, force=force)
 
@@ -166,7 +171,7 @@ def api_delete_kb(kb_name: str, force: bool = Query(False)):
             "message": f"Knowledge Base '{kb_name}' deleted successfully",
         }
     else:
-        return {"ok": False, "error": f"Failed to delete Knowledge Base '{kb_name}'"}
+        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to delete Knowledge Base '{kb_name}'", status_code=500)
 
 
 @router.post("/build-index")
@@ -187,7 +192,8 @@ def api_build_index(kb: str = Query("default")):
         return {"ok": True, "kb": kb, "chunks": n, "kb_info": kb_info}
     except Exception as e:
         rag_logger.error("API", f"Failed to build index for KB {kb}: {e}")
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /build-index")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/kbs/{kb_name}/consistency")
@@ -198,7 +204,7 @@ def api_check_kb_consistency(kb_name: str):
     current_emb_path = state.current_emb_path
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     consistency_check = kb_manager.check_embedding_consistency(
         kb_name, current_emb_path
@@ -212,13 +218,14 @@ def api_migrate_kb(kb_name: str):
     kb_manager = get_app_state().kb_manager
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     if not kb_manager.is_legacy_structure(kb_name):
-        return {
-            "ok": False,
-            "error": f"KB '{kb_name}' is already using new structure or doesn't exist",
-        }
+        return error_response(
+            ErrorCode.VALIDATION_ERROR,
+            f"KB '{kb_name}' is already using new structure or doesn't exist",
+            status_code=400,
+        )
 
     success = kb_manager.migrate_legacy_kb(kb_name)
 
@@ -228,7 +235,7 @@ def api_migrate_kb(kb_name: str):
             "message": f"Successfully migrated KB '{kb_name}' to new structure",
         }
     else:
-        return {"ok": False, "error": f"Failed to migrate KB '{kb_name}'"}
+        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to migrate KB '{kb_name}'", status_code=500)
 
 
 @router.post("/kbs/migrate-all")
@@ -237,7 +244,7 @@ def api_migrate_all_kbs():
     kb_manager = get_app_state().kb_manager
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     results = kb_manager.auto_migrate_all_legacy()
 
@@ -257,7 +264,7 @@ def api_get_kb_statistics():
     kb_manager = get_app_state().kb_manager
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     stats = kb_manager.get_statistics()
     return {"ok": True, "statistics": stats}
@@ -304,8 +311,12 @@ def api_get_kb_documents(kb_name: str):
             "total_documents": len(documents),
             "total_size_bytes": sum(doc["size_bytes"] for doc in documents),
         }
+    except FileNotFoundError as e:
+        logger.warning("Document listing error: %s", e)
+        return error_response(ErrorCode.NOT_FOUND, str(e), status_code=404)
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /kbs/%s/documents", kb_name)
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.delete("/kbs/{kb_name}/documents")
@@ -315,15 +326,16 @@ def api_delete_kb_document(kb_name: str, file_path: str = Query(...)):
         # Validate file path
         full_path = Path(file_path)
         if not full_path.exists():
-            return {"ok": False, "error": f"File not found: {file_path}"}
+            return error_response(ErrorCode.NOT_FOUND, f"File not found: {file_path}", status_code=404)
 
         # Check if file is in the correct KB directory
         kb_data_dir = DATA_DIR / (kb_name if kb_name != "default" else "")
         if not str(full_path).startswith(str(kb_data_dir)):
-            return {
-                "ok": False,
-                "error": "File is not in the specified Knowledge Base directory",
-            }
+            return error_response(
+                ErrorCode.VALIDATION_ERROR,
+                "File is not in the specified Knowledge Base directory",
+                status_code=400,
+            )
 
         # Delete the file
         full_path.unlink()
@@ -334,7 +346,8 @@ def api_delete_kb_document(kb_name: str, file_path: str = Query(...)):
             "kb_name": kb_name,
         }
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error deleting document")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.post("/kbs/{kb_name}/upload")
@@ -345,7 +358,7 @@ def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
     try:
         # Validate KB exists
         if kb_manager is not None and not kb_manager.kb_exists(kb_name):
-            return {"ok": False, "error": f"Knowledge Base '{kb_name}' does not exist"}
+            return error_response(ErrorCode.NOT_FOUND, f"Knowledge Base '{kb_name}' does not exist", status_code=404)
 
         # Determine upload directory
         if kb_name == "default":
@@ -361,10 +374,11 @@ def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
 
         # Check if file already exists
         if file_path.exists():
-            return {
-                "ok": False,
-                "error": f"File '{file.filename}' already exists in KB '{kb_name}'",
-            }
+            return error_response(
+                ErrorCode.CONFLICT,
+                f"File '{file.filename}' already exists in KB '{kb_name}'",
+                status_code=409,
+            )
 
         with open(file_path, "wb") as f:
             content = file.file.read()
@@ -378,8 +392,12 @@ def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
             "size_bytes": len(content),
             "kb_name": kb_name,
         }
+    except IOError as e:
+        logger.warning("Upload IO error: %s", e)
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to save uploaded file", status_code=500)
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error uploading document")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/kbs/{kb_name}/documents/analyze")
@@ -389,7 +407,7 @@ def api_analyze_kb_documents(kb_name: str):
         docs = load_docs_for_kb(kb_name)
 
         if not docs:
-            return {"ok": False, "error": f"No documents found in KB '{kb_name}'"}
+            return error_response(ErrorCode.NOT_FOUND, f"No documents found in KB '{kb_name}'", status_code=404)
 
         analysis = {
             "total_documents": len(docs),
@@ -471,4 +489,5 @@ def api_analyze_kb_documents(kb_name: str):
         return {"ok": True, "analysis": analysis}
 
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error analyzing documents for KB '%s'", kb_name)
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)

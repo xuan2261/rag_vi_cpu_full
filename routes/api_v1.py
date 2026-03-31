@@ -5,6 +5,7 @@ Provides versioned API endpoints under /api/v1/ prefix.
 This allows for future API versioning while maintaining backward compatibility.
 """
 
+import logging
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +22,8 @@ from core.responses import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["API v1"])
+
+logger = logging.getLogger(__name__)
 
 # Health checker instance
 _health_checker = HealthChecker(version="2.0")
@@ -170,7 +173,7 @@ async def system_status():
         try:
             status_data["knowledge_bases"] = state.kb_manager.get_statistics()
         except Exception:
-            pass
+            logger.debug("Non-critical: failed to get KB statistics for status", exc_info=True)
 
     return success_response(status_data)
 
@@ -420,15 +423,16 @@ async def dashboard_summary():
             summary["knowledge_bases"]["total_documents"] = total_docs
             summary["knowledge_bases"]["total_chunks"] = total_chunks
         except Exception:
-            pass
+            logger.debug("Non-critical: failed to get KB statistics for dashboard", exc_info=True)
 
-    # Get activity statistics from analytics if available
+    # Get activity statistics from analytics store
     try:
-        from routes.analytics import query_history
+        from routes.analytics import get_analytics_store
 
+        analytics_store = get_analytics_store()
         today = datetime.now().strftime("%Y-%m-%d")
         queries_today = [
-            q for q in query_history if q.get("timestamp", "").startswith(today)
+            q for q in analytics_store if q.get("timestamp", "").startswith(today)
         ]
         summary["activity"]["queries_today"] = len(queries_today)
 
@@ -438,7 +442,7 @@ async def dashboard_summary():
                 total_time / len(queries_today), 2
             )
     except Exception:
-        pass
+        logger.debug("Non-critical: failed to get analytics for dashboard", exc_info=True)
 
     # Determine overall system status
     if not summary["models"]["llm_loaded"] or not summary["models"]["embedding_loaded"]:

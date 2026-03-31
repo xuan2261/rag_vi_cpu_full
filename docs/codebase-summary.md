@@ -1,6 +1,6 @@
 # Tổng Quan Codebase - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-07
+**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-12
 
 ---
 
@@ -8,9 +8,9 @@
 
 | Metric | Giá trị |
 |--------|---------|
-| Tổng LOC | ~31,000 |
-| Modules Python | 50+ |
-| Unit Tests | ~260 |
+| Tổng LOC | ~28,000 |
+| Modules Python | 47 |
+| Unit Tests | ~311+ |
 | API Endpoints | 66 |
 
 ---
@@ -19,19 +19,21 @@
 
 ```
 rag_vi_cpu_full/
-├── index_and_run.py      # Entry point (~1692 LOC)
+├── index_and_run.py      # Entry point (~491 LOC) - CLI, startup orchestration
 ├── app_config.py         # UI settings + model paths persistence
 ├── kb_manager.py         # Knowledge base manager
-├── analytics.py          # Analytics tracking
-├── conversation_memory.py # Session memory
-├── core/                 # Core engine (28 modules, ~6500 LOC)
-├── routes/               # API routes (11 modules, ~4500 LOC)
+├── model_performance_tracker.py # Model performance tracking
+├── rag_debugger.py       # Debug tracing
+├── rag_logger.py         # Logging
+├── core/                 # Core engine (30 modules, ~7569 LOC)
+├── routes/               # API routes (11 modules, ~4293 LOC)
 ├── adapters/             # LangChain integration (2 modules, ~395 LOC)
 ├── pipelines/            # RAG pipelines (7 modules, ~325 LOC)
 ├── prompts/              # Prompt templates YAML
 ├── config/               # Intent configuration YAML
 ├── static/               # Frontend (~10,300 LOC)
-├── tests/                # Unit tests (15 files, ~260 tests)
+├── tests/                # Unit tests (18 files, ~311+ tests)
+├── _archive/             # Archived dead code (9 files)
 └── docs/                 # Documentation
 ```
 
@@ -43,8 +45,8 @@ rag_vi_cpu_full/
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `config_values.py` | 166 | RAGConfig singleton - nguồn sự thật duy nhất cho toàn bộ config |
-| `config_helpers.py` | 60 | DRY safe_* functions (safe_int, safe_float, safe_bool, ...) |
+| `config_values.py` | 167 | RAGConfig singleton - nguồn sự thật duy nhất cho toàn bộ config |
+| `config_helpers.py` | 65 | DRY safe_* functions (safe_int, safe_float, safe_bool, safe_str, load_text_file) |
 | `rag_context.py` | 350 | RAGContext DI container |
 | `constants.py` | 50 | Constants (regex, keywords) |
 
@@ -52,43 +54,51 @@ rag_vi_cpu_full/
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `search.py` | 600 | Hybrid search, multi-hop, reranking |
-| `async_search.py` | 150 | Parallel FAISS+BM25 search (v2.3) |
-| `rrf_fusion.py` | 200 | RRF Fusion multi-query (v2.3) |
-| `crag_evaluation.py` | 180 | CRAG-lite evaluation (v2.3) |
-| `legal_graph.py` | 250 | Graph RAG cho legal docs (v2.3) |
-| `cache.py` | 300 | Multi-tier caching (Exact, Semantic, Embedding, Rerank) |
+| `search.py` | 267 | Hybrid search, multi-hop, reranking |
+| `async_search.py` | 154 | Parallel FAISS+BM25 search (v2.3) |
+| `rrf_fusion.py` | 221 | RRF Fusion multi-query (v2.3) |
+| `crag_evaluation.py` | 291 | CRAG-lite evaluation (v2.3) |
+| `legal_graph.py` | 473 | Graph RAG cho legal docs (v2.3) |
+| `cache.py` | 541 | Multi-tier caching (Exact, Semantic, Embedding, Rerank) |
 
 ### RAG v2.5 Modules
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `prompt_manager.py` | 250 | Hot-reloadable prompt templates |
-| `conversation_memory.py` | 300 | Multi-turn chat, sliding window |
-| `semantic_router.py` | 200 | Intent-based query routing |
-| `intent_classifier.py` | 150 | Intent classification logic |
-| `response_validator.py` | ~100 | Response quality validation |
+| `prompt_manager.py` | 238 | Hot-reloadable prompt templates |
+| `conversation_memory.py` | 351 | Multi-turn chat, sliding window |
+| `semantic_router.py` | 239 | Intent-based query routing |
+| `intent_classifier.py` | 274 | Intent classification logic |
+| `response_validator.py` | 210 | Response quality validation (citations, format, hallucination) |
 
 ### Text Processing
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `text_processing.py` | 400 | Unicode normalize, tokenize, clean |
-| `chunking.py` | 250 | Legal document chunking |
-| `query.py` | 200 | Query expansion, role detection |
-| `context.py` | 150 | Context filtering by intent |
-| `qa.py` | 100 | Canonical Q&A matching |
-| `detection.py` | 80 | Intent detection |
+| `text_processing.py` | 208 | Unicode normalize, tokenize, clean |
+| `chunking.py` | 265 | Legal document chunking |
+| `query.py` | 323 | Query expansion, role detection |
+| `context.py` | 362 | Context filtering by intent |
+| `qa.py` | 40 | Canonical Q&A matching |
+| `detection.py` | 137 | Intent detection |
+
+### Application Bootstrap
+
+| Module | LOC | Mô tả |
+|--------|-----|-------|
+| `app_factory.py` | 85 | FastAPI app creation, static files, router mounting |
+| `model_initializer.py` | 291 | LLM, Embedding, Reranker loading with caching |
+| `pipeline_executor.py` | 416 | Hybrid search, rerank, context formatting wrappers |
 
 ### Infrastructure
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `responses.py` | 200 | Standard API responses, pagination |
-| `health.py` | 250 | Health checks, Prometheus metrics |
-| `async_utils.py` | 180 | Async utilities, retry, batch |
-| `model_loader.py` | 120 | Model path normalization |
-| `kb_utils.py` | 150 | KB metadata, quality metrics |
+| `responses.py` | 225 | Standard API responses, pagination |
+| `health.py` | 328 | Health checks, Prometheus metrics |
+| `async_utils.py` | 190 | Async utilities, retry, batch |
+| `model_loader.py` | 183 | Model path normalization |
+| `kb_utils.py` | 193 | KB metadata, quality metrics |
 
 ---
 
@@ -96,15 +106,16 @@ rag_vi_cpu_full/
 
 | Module | Endpoints | LOC | Mô tả |
 |--------|-----------|-----|-------|
-| `ask.py` | `/ask`, `/ask/stream` | 860 | Main RAG Q&A |
-| `api_v1.py` | `/api/v1/*` | 500 | Versioned API, health, metrics |
-| `analytics.py` | `/api/analytics/*` | 300 | Usage analytics |
-| `knowledge_base.py` | `/kbs/*` | 400 | KB management |
-| `models.py` | `/models/*` | 200 | Model management |
-| `debug.py` | `/debug/*` | 350 | Debug sessions, tracing |
-| `system.py` | `/system/*` | 150 | System info |
-| `state.py` | - | 120 | AppState singleton (không phải router) |
-| `prompts.py` | `/prompts/*` | 150 | Prompt template management (v2.5) |
+| `ask.py` | `/ask`, `/ask/stream` | 625 | Main RAG Q&A |
+| `ask_streaming_handler.py` | - | 322 | SSE streaming response generator |
+| `api_v1.py` | `/api/v1/*` | 526 | Versioned API, health, metrics |
+| `analytics.py` | `/api/analytics/*` | 315 | Usage analytics |
+| `knowledge_base.py` | `/kbs/*` | 474 | KB management |
+| `models.py` | `/models/*` | 319 | Model management |
+| `debug.py` | `/debug/*` | 455 | Debug sessions, tracing |
+| `system.py` | `/system/*` | 724 | System info |
+| `state.py` | - | 414 | AppState singleton (không phải router) |
+| `prompts.py` | `/prompts/*` | 93 | Prompt template management (v2.5) |
 
 ---
 
@@ -149,7 +160,9 @@ rag_vi_cpu_full/
 | `test_conversation_memory.py` | 18 | Conversation memory (v2.5) |
 | `test_langchain_adapter.py` | 15 | LangChain adapter (v2.5) |
 | `test_semantic_router.py` | 20 | Semantic router (v2.5) |
-| **Total** | **~260** | |
+| `test_intent_classifier.py` | - | Intent classifier (v2.5) |
+| `test_response_validator.py` | - | Response validator (v2.5) |
+| **Total** | **~311+** | |
 
 ---
 
@@ -184,6 +197,7 @@ rag_vi_cpu_full/
 | `ConversationManager` | `core/conversation_memory.py` | Session memory (v2.5) |
 | `SemanticRouter` | `core/semantic_router.py` | Intent routing (v2.5) |
 | `IntentClassifier` | `core/intent_classifier.py` | Intent classification (v2.5) |
+| `ResponseValidator` | `core/response_validator.py` | Response quality validation (v2.5) |
 
 ---
 
@@ -200,18 +214,18 @@ rag_vi_cpu_full/
 
 | Key | Default | Mô tả |
 |-----|---------|-------|
-| `CTX_LEN` | 8192 | Context window |
-| `MAX_TOKENS` | 600 | Max output tokens |
+| `CTX_LEN` | 16384 | Context window |
+| `MAX_TOKENS` | 1500 | Max output tokens |
 | `N_THREADS` | CPU count | CPU threads |
-| `LLM_N_BATCH` | 512 | Batch size |
+| `LLM_N_BATCH` | 4096 | Batch size |
 
 ### Hybrid Search
 
 | Key | Default | Mô tả |
 |-----|---------|-------|
-| `HYBRID_ALPHA` | 0.75 | Semantic vs keyword (0-1) |
-| `BM25_BOOST` | 1.0 | Keyword boost |
-| `HYBRID_POOL` | 40 | Candidate pool size |
+| `HYBRID_ALPHA` | 0.85 | Semantic vs keyword (0-1) |
+| `BM25_BOOST` | 0.5 | Keyword boost |
+| `HYBRID_POOL` | 50 | Candidate pool size |
 
 ### Advanced RAG
 
@@ -229,15 +243,15 @@ rag_vi_cpu_full/
 | `CACHE_ENABLED` | true | Enable caching |
 | `CACHE_SEMANTIC_THRESHOLD` | 0.88 | Similarity threshold |
 | `CACHE_TTL_SECONDS` | 86400 | TTL 24h |
-| `CACHE_EMBEDDING_SIZE` | 5000 | Embedding cache size |
-| `CACHE_RERANK_SIZE` | 10000 | Rerank cache size |
+| `CACHE_EMBEDDING_SIZE` | 20000 | Embedding cache size |
+| `CACHE_RERANK_SIZE` | 50000 | Rerank cache size |
 
 ### Reranker
 
 | Key | Default | Mô tả |
 |-----|---------|-------|
-| `RERANKER_BATCH_SIZE` | 8 | Batch size |
-| `RERANKER_MAX_CANDIDATES` | 4 | Max candidates |
+| `RERANKER_BATCH_SIZE` | 16 | Batch size |
+| `RERANKER_MAX_CANDIDATES` | 10 | Max candidates |
 | `RERANKER_MIN_SCORE` | 0.15 | Min score threshold |
 | `RERANKER_USE_FP16` | true | FP16 precision |
 
@@ -264,7 +278,18 @@ rag_vi_cpu_full/
 
 ## Recent Changes (v2.5.0)
 
-### RAG v2.5 Features (Jan 2025)
+### Refactoring (Feb 12, 2025)
+- **Split `index_and_run.py`** (1612 -> 491 LOC) into 3 core modules:
+  - `core/model_initializer.py` (291 LOC) - Model loading with caching
+  - `core/pipeline_executor.py` (416 LOC) - Search/rerank/context wrappers
+  - `core/app_factory.py` (85 LOC) - FastAPI app creation, router mounting
+- **Split `routes/ask.py`** (1247 -> 625 LOC):
+  - `routes/ask_streaming_handler.py` (322 LOC) - SSE streaming generator
+- **Archived 9 dead root files** to `_archive/`: analytics.py, batch_processor.py, conversation_memory.py, deduplication.py, enhanced_features.py, metadata_enhancer.py, server_integration.py, streaming_handler.py, streaming_llama.py
+- **Deleted junk files**: nul, " - Copy.env", tools/, prompts/templates.yaml.backup
+- Root directory: 15 -> 6 .py files
+
+### RAG v2.5 Features (Feb 2025)
 - **Prompt Templates** (`core/prompt_manager.py`) - Hot-reloadable YAML templates
 - **Conversation Memory** (`core/conversation_memory.py`) - Multi-turn chat, sliding window
 - **LangChain Adapter** (`adapters/langchain_adapter.py`) - External RAG integration
@@ -274,21 +299,21 @@ rag_vi_cpu_full/
 ### v2.3.0 Config Tuning (Dec 2024)
 
 ### Phase 1: Config Tuning
-- `HYBRID_ALPHA`: 0.9 -> 0.75
-- `BM25_BOOST`: 0.7 -> 1.0
-- `HYBRID_POOL`: 60 -> 40
+- `HYBRID_ALPHA`: 0.9 -> 0.85
+- `BM25_BOOST`: 0.7 -> 0.5
+- `HYBRID_POOL`: 60 -> 50
 - `CACHE_SEMANTIC_THRESHOLD`: 0.92 -> 0.88
 - `MAX_CONTEXT_TOKENS`: 12000 -> 6144
 
 ### Phase 2: Enhanced Caching
-- `CACHE_EMBEDDING_SIZE`: 5000
-- `CACHE_RERANK_SIZE`: 10000
+- `CACHE_EMBEDDING_SIZE`: 20000
+- `CACHE_RERANK_SIZE`: 50000
 - `CACHE_RETRIEVAL_TTL`: 1800
 
 ### Phase 3: Reranker Optimization
 - `RERANKER_USE_FP16`: true
-- `RERANKER_BATCH_SIZE`: 8
-- `RERANKER_MAX_CANDIDATES`: 6 -> 4
+- `RERANKER_BATCH_SIZE`: 16
+- `RERANKER_MAX_CANDIDATES`: 6 -> 4 -> 10
 
 ### Phase 4: LLM Optimization
 - `LLM_N_BATCH`: 512

@@ -90,7 +90,4 @@ def reload_prompts(request: Request) -> Dict:
 
     manager = get_prompt_manager()
     result = manager.reload()
-    return success_response(
-        data=result,
-        message="Templates reloaded successfully"
-    )
+    return success_response(data=result)

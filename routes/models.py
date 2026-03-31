@@ -2,13 +2,17 @@
 Model management endpoints - LLM and Embedding model operations
 """
 
+import logging
 from pathlib import Path
 from typing import Any, Dict, List
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from core.responses import error_response, ErrorCode
 from .state import get_app_state
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Models"])
 
@@ -154,7 +158,7 @@ def api_change_model(req: ModelChangeReq):
         if req.model_type == "llm":
             if not Path(req.model_path).exists():
                 rag_logger.error("API", f"LLM model file not found: {req.model_path}")
-                return {"ok": False, "error": f"Model file not found: {req.model_path}"}
+                return error_response(ErrorCode.NOT_FOUND, f"Model file not found: {req.model_path}", status_code=404)
 
             rag_logger.info("API", f"Loading LLM model: {req.model_path}")
             # Test load the model
@@ -185,14 +189,16 @@ def api_change_model(req: ModelChangeReq):
             }
 
         else:
-            return {
-                "ok": False,
-                "error": "Invalid model_type. Use 'llm' or 'embedding'",
-            }
+            return error_response(
+                ErrorCode.VALIDATION_ERROR,
+                "Invalid model_type. Use 'llm' or 'embedding'",
+                status_code=400,
+            )
 
     except Exception as e:
         rag_logger.error("API", f"Model change failed: {str(e)}")
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /models/change")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/config/models")
@@ -201,7 +207,7 @@ def api_get_model_config():
     app_config = get_app_state().app_config
 
     if app_config is None:
-        return {"ok": False, "error": "App Config Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
     model_settings = app_config.get_model_settings()
     return {"ok": True, "model_settings": model_settings.__dict__}
@@ -213,7 +219,7 @@ def api_update_model_config(model_updates: Dict[str, Any]):
     app_config = get_app_state().app_config
 
     if app_config is None:
-        return {"ok": False, "error": "App Config Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
     try:
         success = app_config.update_model_settings(**model_updates)
@@ -224,9 +230,13 @@ def api_update_model_config(model_updates: Dict[str, Any]):
                 "model_settings": app_config.get_model_settings().__dict__,
             }
         else:
-            return {"ok": False, "error": "Failed to update model settings"}
+            return error_response(ErrorCode.INTERNAL_ERROR, "Failed to update model settings", status_code=500)
+    except (ValueError, TypeError) as e:
+        logger.warning("Model config update error: %s", e)
+        return error_response(ErrorCode.VALIDATION_ERROR, str(e), status_code=400)
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /config/models POST")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 # =============================================================================
@@ -256,7 +266,7 @@ def api_get_specific_model_performance(model_id: str):
     if performance:
         return performance
     else:
-        return {"error": f"Model {model_id} not found"}
+        return error_response(ErrorCode.NOT_FOUND, f"Model {model_id} not found", status_code=404)
 
 
 @router.post("/performance/compare")
@@ -268,7 +278,8 @@ def api_compare_models(model_ids: List[str], metric_type: str = "response_time")
         comparison = model_tracker.compare_models(model_ids, metric_type)
         return comparison
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("Unexpected error in /performance/compare")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/performance/trends/{model_id}")
@@ -280,7 +291,7 @@ def api_get_performance_trends(model_id: str, hours: int = 24):
     if trends:
         return trends
     else:
-        return {"error": f"No trend data available for model {model_id}"}
+        return error_response(ErrorCode.NOT_FOUND, f"No trend data available for model {model_id}", status_code=404)
 
 
 @router.get("/performance/benchmark")

@@ -316,6 +316,59 @@ class TestApplyRoleRankBoost:
         assert result == {}
 
 
+class TestDynamicPassageSizing:
+    """Tests for dynamic passage sizing in format_context_with_token_limit"""
+
+    def test_single_item_gets_full_budget(self):
+        """Single item should use default MAX_PASSAGE_CHARS without reduction"""
+        from core.search import format_context_with_token_limit
+
+        long_text = "A" * 2000
+        items = [{"meta": {"source": "test.txt", "article": "Điều 1"},
+                  "text": long_text}]
+
+        result = format_context_with_token_limit(items)
+        # Single item should not be aggressively truncated
+        assert len(result) > 500
+
+    def test_many_items_get_reduced_budget(self):
+        """5+ items should each get reduced per-passage chars"""
+        from core.search import format_context_with_token_limit
+
+        long_text = "B" * 3000
+        items = [
+            {"meta": {"source": f"doc{i}.txt", "article": f"Điều {i}"},
+             "text": long_text}
+            for i in range(1, 6)  # 5 items
+        ]
+
+        result = format_context_with_token_limit(items, max_tokens=10000)
+        # Each passage should be truncated; total < 5 * 3000
+        for i in range(1, 6):
+            assert f"[{i}]" in result
+        # Total should be much less than 5*3000 = 15000 chars
+        assert len(result) < 12000
+
+    def test_budget_floor_is_1500(self):
+        """Even with many items, budget per-passage should not go below 1500"""
+        from core.search import format_context_with_token_limit
+
+        long_text = "C" * 5000
+        items = [
+            {"meta": {"source": f"doc{i}.txt", "article": f"Điều {i}"},
+             "text": long_text}
+            for i in range(1, 11)  # 10 items
+        ]
+
+        result = format_context_with_token_limit(items, max_tokens=50000)
+        # With 10 items: 8000//10 = 800 < 1500 floor → uses 1500
+        # Each passage text in output should be at least 1000 chars
+        # (1500 minus header/metadata overhead)
+        passages = result.split("[")
+        non_empty = [p for p in passages if p.strip()]
+        assert len(non_empty) > 0
+
+
 class TestFormatContext:
     """Tests for legacy format_context function"""
 

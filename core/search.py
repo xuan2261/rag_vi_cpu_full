@@ -9,6 +9,39 @@ from .context import compress_passage
 from .text_processing import estimate_tokens, nice_title
 
 
+# Institution type detection patterns for context labeling
+_INSTITUTION_PATTERNS = [
+    ("Học viện Quốc phòng", "HVQP"),
+    ("học viện quốc phòng", "HVQP"),
+    ("trường sĩ quan, trường đại học", "Trường SQ/ĐH"),
+    ("trường sĩ quan", "Trường SQ/ĐH"),
+    ("trường đại học", "Trường SQ/ĐH"),
+    ("học viện chuyên ngành", "HV chuyên ngành"),
+    ("trường cao đẳng", "Trường CĐ"),
+    ("trường trung cấp", "Trường TC"),
+    ("trường quân sự quân khu", "Trường QS QK"),
+]
+
+
+def _extract_institution_label(item: Dict) -> str:
+    """Extract institution type label from context item metadata.
+
+    Checks article_title and text first line for institution patterns.
+    Returns short label like 'HVQP', 'Trường SQ/ĐH', 'Trường CĐ', etc.
+    """
+    meta = item.get("meta", {})
+    article_title = meta.get("article_title", "").lower()
+    text = item.get("text", "")
+    first_line = text.split("\n")[0].lower() if text else ""
+
+    # Check both article_title and first line of text
+    for source in (article_title, first_line):
+        for pattern, label in _INSTITUTION_PATTERNS:
+            if pattern in source:
+                return label
+    return ""
+
+
 def format_context_with_token_limit(
     items: List[Dict], max_tokens: int = None, logger=None
 ) -> str:
@@ -30,6 +63,13 @@ def format_context_with_token_limit(
         max_tokens = getattr(config, "MAX_CONTEXT_TOKENS", 2048)
     max_passage_chars = getattr(config, "MAX_PASSAGE_CHARS", 800)
 
+    # Dynamic sizing: reduce per-passage chars when many passages to keep
+    # total context concise. 1 passage=full budget, 5 passages=60% each.
+    n_items = len(items) if items else 1
+    if n_items > 1:
+        dynamic_budget = max(1500, 8000 // n_items)
+        max_passage_chars = min(max_passage_chars, dynamic_budget)
+
     lines = []
     total_tokens = 0
 
@@ -41,8 +81,12 @@ def format_context_with_token_limit(
         # Compress passage to remove boilerplate before formatting
         passage_text = compress_passage(it["text"], max_passage_chars)
 
+        # Add institution label for disambiguation between school types
+        institution = _extract_institution_label(it)
+        label = f" ({institution})" if institution else ""
+
         # Format this item
-        item_text = f"[{i}] {art} {title}\n{passage_text}\n"
+        item_text = f"[{i}] {art}{label} {title}\n{passage_text}\n"
         item_tokens = estimate_tokens(item_text)
 
         # Check if adding this item would exceed token limit

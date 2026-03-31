@@ -208,6 +208,7 @@ class SemanticRouter:
             conv_manager = get_conversation_manager()
             stats["conversation_stats"] = conv_manager.get_stats()
         except Exception:
+            logger.debug("Non-critical: failed to get conversation stats", exc_info=True)
             stats["conversation_stats"] = {}
         return stats
 

@@ -3,8 +3,10 @@ Advanced Step-by-Step Debugging System for RAG Pipeline
 Provides breakpoint logging, detailed tracing, and intermediate results capture
 """
 
+import ast
 import inspect
 import json
+import operator
 import threading
 import time
 import traceback
@@ -13,6 +15,65 @@ from datetime import datetime
 from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+# Safe operators whitelist for breakpoint condition evaluation
+_SAFE_OPS = {
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Is: operator.is_,
+    ast.IsNot: operator.is_not,
+    ast.In: lambda a, b: a in b,
+    ast.NotIn: lambda a, b: a not in b,
+}
+
+
+def _safe_resolve(node: ast.AST, variables: dict):
+    """Resolve AST node to a Python value (names, constants only)."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        return variables.get(node.id)
+    raise ValueError(f"Unsupported AST node: {type(node).__name__}")
+
+
+def _safe_eval_condition(condition: str, variables: dict) -> bool:
+    """Safely evaluate a simple comparison expression.
+
+    Supports: ==, !=, <, <=, >, >=, is, is not, in, not in
+    Variables from kwargs dict only. No function calls allowed.
+
+    Examples:
+        "top_k > 5"
+        "kb_name == 'default'"
+        "score >= 0.5"
+    """
+    try:
+        tree = ast.parse(condition, mode="eval")
+        node = tree.body
+
+        if isinstance(node, ast.Compare):
+            left = _safe_resolve(node.left, variables)
+            for op_node, comparator in zip(node.ops, node.comparators):
+                right = _safe_resolve(comparator, variables)
+                op_func = _SAFE_OPS.get(type(op_node))
+                if op_func is None:
+                    return True  # Unknown op → don't filter
+                if not op_func(left, right):
+                    return False
+            return True
+
+        # Allow simple Name (truthy check: "enabled")
+        if isinstance(node, ast.Name):
+            return bool(variables.get(node.id, True))
+
+        # Reject everything else (function calls, subscripts, etc.)
+        return True
+    except Exception:
+        return True  # On error, don't filter
 
 
 @dataclass
@@ -241,13 +302,10 @@ class RAGDebugger:
         if not bp.enabled:
             return kwargs.get("return_value")
 
-        # Check condition if specified
+        # Check condition if specified (safe evaluator, no arbitrary code execution)
         if bp.condition:
-            try:
-                if not eval(bp.condition, {}, kwargs):
-                    return kwargs.get("return_value")
-            except Exception:
-                pass  # Ignore condition evaluation errors
+            if not _safe_eval_condition(bp.condition, kwargs):
+                return kwargs.get("return_value")
 
         # Get caller information
         frame = inspect.currentframe().f_back

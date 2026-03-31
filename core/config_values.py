@@ -86,11 +86,27 @@ class RAGConfig:
         self.LLM_USE_MLOCK = safe_bool("LLM_USE_MLOCK", True) # Khoa model trong RAM, tranh swap
         self.LLM_OFFLOAD_KVCACHE = safe_bool("LLM_OFFLOAD_KVCACHE", True)  # Offload KV cache len GPU
 
-        # --- LLM generation params (truoc day hardcode trong routes/ask.py) ---
+        # --- LLM generation params (defaults, co the override theo model) ---
         self.MAX_TOKENS = safe_int("MAX_TOKENS", 1500)           # So token toi da cho cau tra loi
         self.TEMPERATURE = safe_float("TEMPERATURE", 0.1)        # Nhiet do sinh van ban (thap = chac chan hon)
         self.TOP_P = safe_float("TOP_P", 0.9)                   # Top-p sampling (nucleus sampling)
         self.REPEAT_PENALTY = safe_float("REPEAT_PENALTY", 1.15) # Phat lap tu (tang tu 1.05 de chong lap noi dung khi LLM liet ke roi tom tat lai)
+
+        # --- Model-specific generation profiles ---
+        # Override defaults theo model dang dung (detect tu llm_path)
+        # Format: substring_in_path -> {param overrides}
+        self.MODEL_PROFILES = {
+            "arcee-vylinh": {
+                "temperature": 0.25,    # Khuyen nghi tu Arcee (cao hon default 0.1)
+                "max_tokens": 1024,     # Khuyen nghi tu Arcee (thap hon default 1500)
+                "repeat_penalty": 1.1,  # Model 3B DPO da chong lap tot, khong can phat manh
+            },
+            "vi-qwen2": {
+                "temperature": 0.1,     # Khuyen nghi tu AITeamVN
+                "max_tokens": 1024,     # Tang tu 800 → tranh cat output truoc muc d) Thanh tich
+                "repeat_penalty": 1.15, # Giu nguyen
+            },
+        }
 
         # --- Server ---
         self.HOST = safe_str("HOST", "0.0.0.0")            # Dia chi server listen
@@ -134,13 +150,13 @@ class RAGConfig:
         self.RERANKER_USE_GPU = safe_bool("RERANKER_USE_GPU", False)     # Chay reranker tren GPU
         self.RERANKER_USE_FP16 = safe_bool("RERANKER_USE_FP16", True)    # Dung FP16 cho reranker (nhanh hon)
         self.RERANKER_BATCH_SIZE = safe_int("RERANKER_BATCH_SIZE", 16)   # Batch size reranker
-        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 8)  # So ung vien toi da qua reranker (giam tu 10 de giam rerank time tren CPU)
+        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 15)  # So ung vien toi da qua reranker (tang tu 8 de tang recall cho KB co nhieu chunk tuong tu)
         self.RERANKER_MIN_SCORE = safe_float("RERANKER_MIN_SCORE", 0.2)       # Diem toi thieu de giu lai (tang tu 0.15 de loc som hon)
         self.RERANKER_MIN_PASSAGES = safe_int("RERANKER_MIN_PASSAGES", 2)      # So passage toi thieu phai giu lai
 
         # --- Context ---
-        self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 2048)  # So token toi da trong context gui LLM (giam tu 3072, ket hop compress passage)
-        self.MAX_PASSAGE_CHARS = safe_int("MAX_PASSAGE_CHARS", 800)     # So ky tu toi da moi passage truoc khi gui LLM (compress boilerplate)
+        self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 4096)  # So token toi da trong context gui LLM (tang tu 2560 de chua du passage lon hon)
+        self.MAX_PASSAGE_CHARS = safe_int("MAX_PASSAGE_CHARS", 3000)    # So ky tu toi da moi passage truoc khi gui LLM (tang tu 1200 de giu du a/b/c/d structured content)
 
         # --- Parallel search (Phase 5) ---
         self.USE_PARALLEL_SEARCH = safe_bool("USE_PARALLEL_SEARCH", True)    # Chay FAISS+BM25 song song
@@ -163,6 +179,23 @@ class RAGConfig:
         Vi la singleton, moi module dang giu reference se thay doi ngay."""
         load_dotenv(self.ROOT / ".env", override=True)
         self._load_all()
+
+    def get_generation_params(self, llm_path: str = "") -> dict:
+        """Tra ve generation params toi uu theo model dang dung.
+        Match model profile dua tren substring trong llm_path.
+        Neu khong match -> tra ve defaults."""
+        params = {
+            "temperature": self.TEMPERATURE,
+            "max_tokens": self.MAX_TOKENS,
+            "top_p": self.TOP_P,
+            "repeat_penalty": self.REPEAT_PENALTY,
+        }
+        path_lower = llm_path.lower()
+        for key, overrides in self.MODEL_PROFILES.items():
+            if key in path_lower:
+                params.update(overrides)
+                break
+        return params
 
 
 # --- Singleton accessor ---

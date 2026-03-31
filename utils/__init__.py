@@ -1,15 +1,5 @@
 """Utils package for RAG system"""
 
-# Error messages
-from .error_messages import (
-    format_file_size,
-    format_kb_list,
-    get_error_message,
-    get_info_message,
-    get_success_message,
-    get_warning_message,
-)
-
 # Legal utilities
 from .legal_utils import (
     EXACT_ROLE_RANK_PATTERNS,
@@ -25,13 +15,6 @@ from .legal_utils import (
 )
 
 __all__ = [
-    # Error messages
-    "get_error_message",
-    "get_success_message",
-    "get_warning_message",
-    "get_info_message",
-    "format_kb_list",
-    "format_file_size",
     # Legal utilities
     "ROLE_KEYWORDS",
     "ROLE_HINTS",

@@ -1,4 +1,0 @@
-/cook [hãy sử dụng skill docx để tạo file báo cáo chuẩn in ấn từ @plans\reports\brainstorm-260113-1356-project-overview-report.md]
-
-
-/cook [hãy sử dụng skill pptx để tạo file slides báo cáo đẹp mắt, có hình minh hoạ cụ thể, chi tiết,... từ file @plans\reports\brainstorm-260113-1356-project-overview-report.md]

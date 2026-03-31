@@ -150,6 +150,142 @@ def filter_context_by_query_intent(
     return filtered_items, warnings
 
 
+def deduplicate_by_article_topic(ctx_items: List[Dict]) -> List[Dict]:
+    """Deduplicate context items by article number AND by role+rank topic.
+
+    Two-phase dedup:
+    1. Article-level: same article number → keep best rerank_score
+    2. Topic-level: same (role, rank) across different articles → keep best.
+       E.g., Điều 23/26/29/32 all about 'giảng viên chính' → keep 1.
+
+    Chunks without detectable article/topic are always kept.
+
+    Args:
+        ctx_items: List of context items with 'text', 'meta', and
+                   optional 'rerank_score' fields.
+
+    Returns:
+        Deduplicated list preserving original order of kept items.
+    """
+    if len(ctx_items) <= 1:
+        return ctx_items
+
+    # Phase 1: Group by article number (original logic)
+    article_groups: Dict[str, List[int]] = {}
+    no_article_indices: List[int] = []
+
+    for idx, item in enumerate(ctx_items):
+        article_num = _extract_article_number(item)
+        if article_num:
+            article_groups.setdefault(article_num, []).append(idx)
+        else:
+            no_article_indices.append(idx)
+
+    # Pick best chunk per article group
+    keep_indices = set(no_article_indices)
+    for _art_num, indices in article_groups.items():
+        if len(indices) == 1:
+            keep_indices.add(indices[0])
+        else:
+            best_idx = max(
+                indices,
+                key=lambda i: ctx_items[i].get("rerank_score", 0.0),
+            )
+            keep_indices.add(best_idx)
+
+    after_article_dedup = [ctx_items[i] for i in sorted(keep_indices)]
+
+    # Phase 2: Topic-level dedup by (role, rank) metadata
+    # When Điều 23, 26, 29, 32 all define "giảng viên chính" for different
+    # institution types → keep only the ONE with highest rerank_score
+    after_article_dedup = _deduplicate_by_role_rank(after_article_dedup)
+
+    return after_article_dedup
+
+
+def _deduplicate_by_role_rank(ctx_items: List[Dict]) -> List[Dict]:
+    """Collapse items sharing the same (role, rank) topic key.
+
+    Keeps the best-scoring item per topic group. Items without a
+    clear role+rank topic key (rank='khac' or missing) are always kept.
+    """
+    if len(ctx_items) <= 1:
+        return ctx_items
+
+    topic_groups: Dict[str, List[int]] = {}
+    no_topic_indices: List[int] = []
+
+    for idx, item in enumerate(ctx_items):
+        tkey = _get_topic_key(item)
+        if tkey:
+            topic_groups.setdefault(tkey, []).append(idx)
+        else:
+            no_topic_indices.append(idx)
+
+    keep_indices = set(no_topic_indices)
+    for _tkey, indices in topic_groups.items():
+        if len(indices) == 1:
+            keep_indices.add(indices[0])
+        else:
+            # Keep only the best-scoring passage for this topic
+            best_idx = max(
+                indices,
+                key=lambda i: ctx_items[i].get("rerank_score", 0.0),
+            )
+            keep_indices.add(best_idx)
+
+    return [ctx_items[i] for i in sorted(keep_indices)]
+
+
+def _get_topic_key(item: Dict) -> Optional[str]:
+    """Extract (role, rank) topic key from chunk metadata or text.
+
+    Returns key like 'giang_vien_chinh' for topic-level dedup,
+    or None if role/rank not clearly identified (skip dedup).
+    """
+    meta = item.get("meta", {})
+    role = meta.get("role", "")
+    rank = meta.get("rank", "")
+
+    # Only dedup when both role and rank are clearly identified
+    if role and rank and rank != "khac" and role != "khac":
+        return f"{role}_{rank}"
+
+    # Fallback: detect from text if metadata missing
+    text = item.get("text", "")
+    if text:
+        chunk_role, chunk_rank = detect_role_rank_from_chunk(text)
+        if chunk_role != "khac" and chunk_rank != "khac":
+            return f"{chunk_role}_{chunk_rank}"
+
+    return None
+
+
+def _extract_article_number(item: Dict) -> Optional[str]:
+    """Extract article number (e.g., '26') from a context item.
+
+    Checks meta['article'] first, then the first line of the text.
+    Returns None if no article number detected.
+    """
+    meta = item.get("meta", {})
+    article = meta.get("article", "")
+
+    # Try meta.article first: "Điều 26. ..." → "26"
+    match = re.search(r"Điều\s+(\d+)", article)
+    if match:
+        return match.group(1)
+
+    # Fallback: first line of text
+    text = item.get("text", "")
+    if text:
+        first_line = text.split("\n")[0]
+        match = re.search(r"Điều\s+(\d+)", first_line)
+        if match:
+            return match.group(1)
+
+    return None
+
+
 def validate_citations_against_query(
     answer: str, citations: List[str], query: str, ctx_items: List[Dict]
 ) -> Tuple[str, List[str]]:
@@ -243,27 +379,95 @@ def reorder_context_by_relevance(ctx_items: List[Dict], query: str) -> List[Dict
 # =============================================================================
 
 
-def compress_passage(text: str, max_chars: int = 800) -> str:
+def _find_structured_section(text: str) -> int:
+    """Find start position of structured/enumerated section in text.
+
+    Detects common enumeration patterns across all document types:
+    - Legal: a) b) c) d), khoản 1, Điều X
+    - Technical: Bước 1, Bước 2
+    - General: 1. 2. 3., bullet points (•, -, *)
+    - Vietnamese headers: "Điều kiện", "Yêu cầu", "Quy trình", "Nội dung"
+
+    Returns position of structured section start, or -1 if not found.
     """
-    Compress a single passage by keeping start (60%) and end (30%) portions.
-    Middle content is truncated with ellipsis to reduce context size while
-    preserving key information (usually at beginning and conclusion).
+    import re
+
+    # Patterns that mark start of structured/enumerated content (generic)
+    structure_markers = [
+        # Vietnamese section headers followed by content
+        r'\n\d+\.\s+Điều kiện',       # "2. Điều kiện cần có"
+        r'\nĐiều kiện\b',             # "Điều kiện cần có" standalone
+        # Lettered enumeration: a) b) c) or a. b. c.
+        r'\na\)\s',
+        r'\na\.\s',
+        # Numbered sub-items after narrative intro
+        r'\n[b-d]\)\s',               # b) c) d) = already in structured section
+    ]
+
+    best_pos = -1
+    for pattern in structure_markers:
+        match = re.search(pattern, text)
+        if match:
+            pos = match.start()
+            # Only valid if structured section is in the latter half
+            # (narrative intro is in the first half)
+            if pos > len(text) * 0.15:
+                if best_pos == -1 or pos < best_pos:
+                    best_pos = pos
+
+    return best_pos
+
+
+def compress_passage(text: str, max_chars: int = 3000) -> str:
+    """Compress a passage while preserving structured/enumerated content.
+
+    Uses smart compression: if passage contains structured sections
+    (a/b/c/d items, numbered lists, bullet points), prioritizes keeping
+    that structured content over narrative introductions.
+
+    Fallback: classic 60% start + 30% end compression for pure narrative.
 
     Args:
         text: Original passage text
-        max_chars: Maximum characters to keep (default 800)
+        max_chars: Maximum characters to keep (default 1200)
 
     Returns:
-        Compressed text with middle portion truncated
+        Compressed text preserving structured content
     """
     if not text or len(text) <= max_chars:
         return text
 
-    # Calculate portions: 60% start, 30% end, 10% for ellipsis
+    # Try smart compression: detect structured section
+    struct_pos = _find_structured_section(text)
+
+    if struct_pos > 0:
+        # Smart mode: keep title/header + structured section
+        # Header = first line (Điều X. Title)
+        first_newline = text.find("\n")
+        header = text[:first_newline + 1] if first_newline > 0 else ""
+        header_len = len(header)
+
+        # Budget for structured content
+        struct_budget = max_chars - header_len - 10  # 10 for "[...]\n"
+
+        structured_content = text[struct_pos:].strip()
+
+        if len(structured_content) <= struct_budget:
+            # Structured section fits entirely
+            return f"{header.strip()}\n[...]\n{structured_content}"
+        else:
+            # Structured section too long - keep from start of it
+            truncated = structured_content[:struct_budget]
+            # Break at last newline for clean cut
+            last_nl = truncated.rfind("\n")
+            if last_nl > struct_budget * 0.6:
+                truncated = truncated[:last_nl]
+            return f"{header.strip()}\n[...]\n{truncated.strip()}"
+
+    # Fallback: classic 60/30 compression for narrative passages
     start_chars = int(max_chars * 0.6)
     end_chars = int(max_chars * 0.3)
 
-    # Find clean break points (sentence or newline boundaries)
     start_portion = text[:start_chars]
     end_portion = text[-end_chars:]
 

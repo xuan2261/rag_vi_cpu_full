@@ -1,6 +1,6 @@
 # Kiến Trúc Hệ Thống - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-07
+**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-12
 
 ---
 
@@ -17,10 +17,12 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
                                 ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                     FastAPI Application                          │
-│                     (index_and_run.py)                          │
+│              (index_and_run.py → core/app_factory.py)           │
 ├─────────────────────────────────────────────────────────────────┤
 │  routes/           │  Các API endpoints (66 total)              │
 │  ├── ask.py        │  /ask, /ask/stream - Hỏi đáp RAG          │
+│  ├── ask_streaming │  SSE streaming response handler            │
+│  │   _handler.py   │                                            │
 │  ├── api_v1.py     │  /api/v1/* - Versioned API                │
 │  ├── analytics.py  │  /api/analytics/* - Thống kê              │
 │  ├── debug.py      │  /debug/* - Debug và tracing              │
@@ -34,15 +36,18 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
                     ▼           ▼           ▼
 ┌──────────────────────┐ ┌──────────────┐ ┌──────────────────────┐
 │  Core Engine (core/) │ │ Pipelines    │ │ Adapters             │
-│  28 modules          │ │ (pipelines/) │ │ (adapters/)          │
+│  30 modules          │ │ (pipelines/) │ │ (adapters/)          │
 ├──────────────────────┤ ├──────────────┤ ├──────────────────────┤
 │  config_values.py    │ │ base_pipeline│ │ langchain_adapter.py │
 │  rag_context.py      │ │ general      │ │ HVHQRetriever        │
 │  search.py           │ │ legal        │ │ HVHQRetrieverSimple  │
-│  semantic_router.py  │ │ technical    │ └──────────────────────┘
-│  prompt_manager.py   │ │ comparison   │
-│  conversation_memory │ │ definition   │
-│  cache.py            │ └──────────────┘
+│  model_initializer   │ │ technical    │ └──────────────────────┘
+│  pipeline_executor   │ │ comparison   │
+│  app_factory.py      │ │ definition   │
+│  semantic_router.py  │ └──────────────┘
+│  prompt_manager.py   │
+│  conversation_memory │
+│  cache.py            │
 │  text_processing.py  │
 │  responses.py        │
 │  health.py           │
@@ -106,6 +111,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 | 11 | Prompt Render | Apply prompt template (v2.5) |
 | 12 | LLM Generation | Generate answer with context |
 | 13 | Response Clean | Clean, validate response |
+| 13b | Response Validation | Validate citations, format, hallucination risk (v2.5) |
 | 14 | Save Session | Store to conversation memory (v2.5) |
 
 ---
@@ -272,11 +278,15 @@ Query ──▶ Exact Match? ──┬── Yes ──▶ Return cached
 **Responsibilities:**
 - Load environment (.env)
 - Initialize RAGConfig singleton
-- Initialize logging (rag_logger, rag_debugger)
-- Load models (LLM, Embedding, Reranker)
-- Initialize AppState with dependencies
-- Mount static files and routers
-- Start FastAPI server
+- CLI parsing (--build-index, --kb)
+- Delegate to `core/app_factory.py` for app creation
+- Delegate to `core/model_initializer.py` for model loading
+- Start FastAPI server via uvicorn
+
+**Extracted Modules:**
+- `core/app_factory.py` - FastAPI app creation, static files, router mounting
+- `core/model_initializer.py` - LLM, Embedding, Reranker loading with thread-safe caching
+- `core/pipeline_executor.py` - Hybrid search, rerank, context formatting wrappers
 
 **CLI Options:**
 ```bash
@@ -303,7 +313,7 @@ Singleton class — **nguồn sự thật duy nhất** cho toàn bộ config. He
 | Group | Examples |
 |-------|----------|
 | Server | `PORT=8000`, `HOST=0.0.0.0` |
-| LLM Runtime | `CTX_LEN=64000`, `N_THREADS=20`, `N_BATCH=12228` |
+| LLM Runtime | `CTX_LEN=16384`, `N_THREADS=CPU_COUNT`, `LLM_N_BATCH=4096` |
 | LLM Generation | `TEMPERATURE=0.1`, `TOP_P=0.9`, `MAX_TOKENS=1500` |
 | Hybrid Search | `HYBRID_ALPHA=0.85`, `BM25_BOOST=0.5`, `HYBRID_POOL=50` |
 | Cache | `CACHE_ENABLED=true`, `CACHE_SEMANTIC_THRESHOLD=0.88` |
@@ -532,28 +542,28 @@ services:
 ## Performance Optimizations (v2.3)
 
 ### Phase 1: Config Tuning
-- `HYBRID_ALPHA`: 0.9 → 0.75
-- `BM25_BOOST`: 0.7 → 1.0
-- `MAX_CONTEXT_TOKENS`: 12000 → 6144
+- `HYBRID_ALPHA`: 0.9 → 0.85
+- `BM25_BOOST`: 0.7 → 0.5
+- `MAX_CONTEXT_TOKENS`: 12000 → 8192
 
 ### Phase 2: Enhanced Caching
-- Embedding cache (5000 entries)
-- Rerank cache (10000 entries)
+- Embedding cache (20000 entries)
+- Rerank cache (50000 entries)
 - Retrieval TTL (30 min)
 
 ### Phase 3: Reranker Optimization
 - FP16 precision
-- Batch size 8
-- Max candidates 4
+- Batch size 16
+- Max candidates 10
 
 ### Phase 4: LLM Optimization
-- Batch size 512
+- Batch size 4096
 - Memory-mapped model
-- Context 8192
+- Context 16384
 
 ### Phase 5: Parallel Search
 - FAISS + BM25 parallel
-- ThreadPoolExecutor (2 workers)
+- ThreadPoolExecutor (4 workers)
 
 ---
 

@@ -178,9 +178,10 @@ def error_response(
     field: Optional[str] = None,
     details: Optional[dict] = None,
     request_id: Optional[str] = None,
-) -> dict:
-    """Create an error response"""
-    return {
+    status_code: Optional[int] = None,
+) -> Any:
+    """Create an error response. If status_code is provided, returns JSONResponse."""
+    content = {
         "success": False,
         "data": None,
         "error": {
@@ -192,6 +193,10 @@ def error_response(
         "timestamp": datetime.now().isoformat(),
         "request_id": request_id,
     }
+    if status_code is not None:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=status_code, content=content)
+    return content
 
 
 def paginate(

@@ -2,13 +2,17 @@
 System status and dependency initialization endpoints.
 """
 
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
 from fastapi import APIRouter
 
+from core.responses import error_response, ErrorCode
 from .state import get_app_state
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["System"])
 
@@ -102,4 +106,5 @@ def api_system_status():
 
         return {"ok": True, "status": status}
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /system/status")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)

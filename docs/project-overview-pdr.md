@@ -1,6 +1,6 @@
 # Product Development Requirements (PDR) - RAG Vietnamese CPU
 
-**Phiên bản:** 2.3.0 | **Cập nhật:** 2025-01-13
+**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-10
 
 ---
 
@@ -73,7 +73,17 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | F020 | Debug Dashboard | P3 | Done |
 | F021 | Citation Display | P1 | Done |
 
-### 2.5 Security
+### 2.5 RAG v2.5 Features (New)
+
+| ID | Feature | Priority | Status |
+|----|---------|----------|--------|
+| F030 | Prompt Templates | P1 | Done |
+| F031 | Conversation Memory | P1 | Done |
+| F032 | LangChain Adapter | P2 | Done |
+| F033 | Semantic Router | P1 | Done |
+| F034 | Response Validator | P1 | Done |
+
+### 2.6 Security
 
 | ID | Feature | Priority | Status |
 |----|---------|----------|--------|
@@ -151,21 +161,25 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 
 | Layer | Components | LOC |
 |-------|------------|-----|
-| Entry Point | index_and_run.py | ~1,700 |
-| Core Engine | core/ (22 modules) | ~5,400 |
-| Routes | routes/ (9 modules) | ~4,200 |
+| Entry Point | index_and_run.py | ~1,612 |
+| Core Engine | core/ (27 modules) | ~6,715 |
+| Routes | routes/ (10 modules) | ~4,593 |
+| Adapters | adapters/ (2 modules) | ~395 |
+| Pipelines | pipelines/ (7 modules) | ~325 |
 | Frontend | static/ | ~10,300 |
-| Tests | tests/ (11 files) | ~2,000 |
-| **Total** | | **~27,600** |
+| Tests | tests/ (18 files) | ~3,100 |
+| **Total** | | **~31,000** |
 
 ### 4.3 Key Design Patterns
 
 | Pattern | Usage |
 |---------|-------|
-| Singleton | RAGConfig, RAGContext, AppState, RAGCache |
+| Singleton | RAGConfig, RAGContext, AppState, RAGCache, PromptManager, ConversationManager, SemanticRouter, ResponseValidator |
 | Dependency Injection | Core functions via RAGContext |
 | Factory | Lazy model loading |
 | Standard Response | Consistent API responses |
+| Pipeline Strategy | Intent-based routing to specialized pipelines (v2.5) |
+| Graceful Degradation | Optional dependencies like LangChain (v2.5) |
 
 ---
 
@@ -175,14 +189,15 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 
 | Category | Count | Prefix |
 |----------|-------|--------|
-| Ask/Query | 2 | `/ask` |
+| Ask/Query | 8 | `/ask` |
+| Prompts | 3 | `/prompts` |
 | API v1 | 15 | `/api/v1/` |
 | Analytics | 6 | `/api/analytics/` |
 | Knowledge Base | 8 | `/kbs/` |
 | Models | 5 | `/models/` |
 | Debug | 10 | `/debug/` |
 | System | 6 | `/system/` |
-| **Total** | **57** | |
+| **Total** | **66** | |
 
 ### 5.2 Core Endpoints
 
@@ -228,9 +243,9 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PORT` | 8000 | Server port |
-| `CTX_LEN` | 8192 | Context window |
-| `HYBRID_ALPHA` | 0.75 | Semantic vs keyword (0-1) |
-| `BM25_BOOST` | 1.0 | Keyword boost |
+| `CTX_LEN` | 16384 | Context window |
+| `HYBRID_ALPHA` | 0.85 | Semantic vs keyword (0-1) |
+| `BM25_BOOST` | 0.5 | Keyword boost |
 | `CACHE_ENABLED` | true | Enable caching |
 | `USE_RAG_FUSION` | false | Enable RRF fusion |
 | `USE_CRAG_EVALUATION` | false | Enable CRAG-lite |
@@ -262,7 +277,13 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | rrf_fusion | 18 | 85% |
 | crag_evaluation | 16 | 80% |
 | legal_graph | 14 | 80% |
-| **Total** | **201** | **~88%** |
+| prompt_manager | 12 | 90% |
+| conversation_memory | 18 | 85% |
+| langchain_adapter | 15 | 85% |
+| semantic_router | 20 | 90% |
+| intent_classifier | - | - |
+| response_validator | - | - |
+| **Total** | **~311+** | **~88%** |
 
 ### 7.2 Test Commands
 
@@ -323,7 +344,7 @@ docker-compose --profile monitoring up -d      # With monitoring
 | AC011 | System runs on CPU only | Pass |
 | AC012 | No external network required | Pass |
 | AC013 | Docker deployment works | Pass |
-| AC014 | All 201 tests pass | Pass |
+| AC014 | All ~311 tests pass | Pass |
 
 ---
 
@@ -344,4 +365,4 @@ docker-compose --profile monitoring up -d      # With monitoring
 - [codebase-summary.md](./codebase-summary.md) - Chi tiết codebase
 - [system-architecture.md](./system-architecture.md) - Kiến trúc hệ thống
 - [project-roadmap.md](./project-roadmap.md) - Roadmap phát triển
-- [API_REFERENCE.md](./API_REFERENCE.md) - API documentation
+- [code-standards.md](./code-standards.md) - Coding conventions

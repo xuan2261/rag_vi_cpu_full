@@ -5,6 +5,7 @@ Module này cung cấp một cách để truy cập global state từ các route
 mà không cần circular imports.
 """
 
+import threading
 from typing import Any, Callable, Optional
 
 
@@ -15,12 +16,21 @@ class AppState:
     """
 
     _instance = None
+    _lock = threading.Lock()
 
     def __new__(cls):
         if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._instance._initialized = False
+            with cls._lock:
+                if cls._instance is None:  # Double-check locking
+                    cls._instance = super().__new__(cls)
+                    cls._instance._initialized = False
         return cls._instance
+
+    @classmethod
+    def reset(cls):
+        """Reset singleton for testing"""
+        with cls._lock:
+            cls._instance = None
 
     def __init__(self):
         if self._initialized:

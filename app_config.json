@@ -1,20 +1,12 @@
 {
   "version": "2.0",
   "created_at": "2025-09-19T13:49:06.358213",
-  "updated_at": "2026-01-11T20:54:41.918300",
+  "updated_at": "2026-02-13T09:32:57.489640",
   "model_settings": {
-    "llm_model_path": "D:\\NCKH_2025\\rag_vi_cpu_full\\models\\model\\Arcee-VyLinh.Q4_K_M.gguf",
+    "llm_model_path": "D:\\NCKH_2025\\rag_vi_cpu_full\\models\\model\\vi-qwen2-1.5b-rag-q4_k_m.gguf",
     "embedding_model_path": "D:\\NCKH_2025\\rag_vi_cpu_full\\models\\embedding\\vietnamese-bi-encoder",
     "reranker_model_path": "d:\\NCKH_2025\\rag_vi_cpu_full\\models\\bge-reranker-v2-m3",
-    "context_length": 16384,
-    "gpu_layers": 0,
-    "threads": 12,
-    "batch_size": 4096,
-    "normalize_embeddings": true,
-    "hybrid_alpha": 0.85,
-    "bm25_boost": 0.5,
-    "hybrid_pool": 50,
-    "top_k_default": 5
+    "normalize_embeddings": true
   },
   "ui_settings": {
     "theme": "dark",

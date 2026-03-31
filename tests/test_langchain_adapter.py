@@ -207,7 +207,7 @@ class TestLangChainIntegration:
 
         from adapters.langchain_adapter import HVHQRetriever
 
-        with patch('adapters.langchain_adapter.get_app_state') as mock_get_state:
+        with patch('routes.state.get_app_state') as mock_get_state:
             mock_get_state.return_value = MagicMock()
 
             retriever = HVHQRetriever(
@@ -228,7 +228,7 @@ class TestLangChainIntegration:
 
         from adapters.langchain_adapter import HVHQRetriever
 
-        with patch('adapters.langchain_adapter.get_app_state') as mock_get_state:
+        with patch('routes.state.get_app_state') as mock_get_state:
             mock_state = MagicMock()
             mock_state.get_index.return_value = (MagicMock(), [], MagicMock())
             mock_state.get_emb.return_value = MagicMock()

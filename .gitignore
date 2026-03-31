@@ -46,5 +46,21 @@ conversation_history/
 !app_config.json
 !package.json
 
+# Test artifacts
+.coverage
+
+# Backup files
+*.backup
+
+# Node
+node_modules/
+
+# Runtime data
+model_performance.json
+performance_test_results.json
+
+# Windows artifacts
+nul
+
 # Archived files
 _archive/

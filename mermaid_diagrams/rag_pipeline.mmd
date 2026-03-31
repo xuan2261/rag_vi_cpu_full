@@ -1,0 +1,25 @@
+flowchart LR
+    Q[/"Cau hoi nguoi dung"/] --> V["1. Validate Request"]
+    V --> SM["2. Session Memory"]
+    SM --> IC["3. Intent Classify"]
+    IC --> SR["4. Semantic Router"]
+    SR --> PS["5. Pipeline Select"]
+    PS --> CC{"6. Cache Check"}
+    CC -->|Hit| RET["Return Cached"]
+    CC -->|Miss| QP["7. Query Process"]
+    QP --> HS["8. Hybrid Search"]
+    HS --> F["FAISS Semantic"]
+    HS --> B["BM25 Keyword"]
+    F --> RB["9. Role/Rank Boost"]
+    B --> RB
+    RB --> RR["10. BGE Rerank"]
+    RR --> CF["11. Context Format"]
+    CF --> PT["12. Prompt Template"]
+    PT --> LLM["13. LLM Generate"]
+    LLM --> RC["14. Response Clean"]
+    RC --> RVL["15. Response Validate"]
+    RVL --> SS["16. Save Session"]
+    SS --> OUT[/"Cau tra loi"/]
+    style Q fill:#4CAF50,color:#fff
+    style OUT fill:#2196F3,color:#fff
+    style LLM fill:#FF9800,color:#fff

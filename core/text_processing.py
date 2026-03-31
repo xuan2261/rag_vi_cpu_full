@@ -60,12 +60,11 @@ def clean_response_text(text: str) -> str:
 
     # 1. Remove meta-text patterns (LLM thường thêm những câu này)
     meta_patterns = [
-        # Opening meta-text
+        # Opening meta-text - catch all "Dựa trên..." variants
         r"^(Để trả lời|Tôi sẽ|Tôi có thể|Dưới đây là|Câu trả lời là|Theo tài liệu|Dựa vào|Căn cứ vào).*?\n",
-        r"^Dựa trên.*?tham khảo.*?\n",
+        r"^Dựa trên.*?\n",  # Catch all: "Dựa trên ngữ cảnh...", "Dựa trên tham khảo...", etc.
         r"^Theo.*?được cung cấp.*?\n",
         r"^Để trả lời.*?như sau:?\s*\n",
-        r"^Dựa trên (các )?nguồn.*?\n",
         r"^Theo thông tin.*?\n",
         # Closing meta-text / trailing filler
         r"(Hy vọng.*?giúp ích|Nếu bạn cần.*?thêm|Vui lòng.*?thêm|Chúc.*?may mắn).*?$",
@@ -168,7 +167,7 @@ def format_context_with_token_limit(
     Returns:
         Formatted context string
     """
-    MAX_PASSAGE_CHARS = 1500  # Truncate each passage for faster processing
+    MAX_PASSAGE_CHARS = 3000  # Truncate each passage (aligned with config MAX_PASSAGE_CHARS)
     result = []
     total_tokens = 0
 

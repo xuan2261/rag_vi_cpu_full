@@ -1,6 +1,6 @@
 # Code Standards - RAG Vietnamese CPU
 
-**Phiên bản:** 2.3.0 | **Cập nhật:** 2025-01-13
+**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-10
 
 ---
 
@@ -40,18 +40,29 @@ from pydantic import BaseModel
 from core.config_values import get_config
 from core.rag_context import get_rag_context
 from core.search import hybrid_search
+from core.prompt_manager import get_prompt_manager
+from core.conversation_memory import get_conversation_manager
+from core.semantic_router import get_semantic_router
+from core.intent_classifier import get_intent_classifier
+from core.response_validator import get_response_validator
 
-# 4. Local - routes/utils
+# 4. Local - adapters (v2.5)
+from adapters.langchain_adapter import HVHQRetriever, HVHQRetrieverSimple
+
+# 5. Local - routes/utils
 from routes.state import get_app_state
 ```
 
 ### Import Aliases
 
 ```python
-from core.config import (
-    safe_bool_from_env as _safe_bool,
-    safe_float_from_env as _safe_float,
-    safe_int_from_env as _safe_int,
+from core.config_helpers import (
+    safe_bool,
+    safe_float,
+    safe_float_range,
+    safe_int,
+    safe_str,
+    load_text_file,
 )
 ```
 
@@ -90,6 +101,11 @@ class RAGConfig:
 - `RAGContext` - Dependency injection
 - `AppState` - Route state bridge
 - `RAGCache` - Caching layer
+- `PromptManager` - Prompt templates (v2.5)
+- `ConversationManager` - Session memory (v2.5)
+- `SemanticRouter` - Intent routing (v2.5)
+- `IntentClassifier` - Intent classification (v2.5)
+- `ResponseValidator` - Response quality validation (v2.5)
 
 ### 2. Dependency Injection
 
@@ -156,6 +172,100 @@ def get_items(page: int = 1, page_size: int = 20):
     "error": null,
     "timestamp": "2025-01-13T00:00:00"
 }
+```
+
+### 5. Template Pattern (v2.5)
+
+Dùng cho prompt templates với hot-reload.
+
+```python
+from core.prompt_manager import get_prompt_manager
+
+# Get singleton
+pm = get_prompt_manager()
+
+# Render template with variables
+prompt = pm.render("qa_default", question=query, context=context)
+
+# Hot-reload templates
+pm.reload()
+```
+
+**Template format (YAML):**
+```yaml
+qa_default:
+  system: "Bạn là trợ lý AI..."
+  user: |
+    Câu hỏi: {question}
+    Ngữ cảnh: {context}
+```
+
+### 6. Pipeline Strategy Pattern (v2.5)
+
+Dùng cho intent-based routing với specialized pipelines.
+
+```python
+from pipelines.base_pipeline import BasePipeline
+from pipelines.legal_pipeline import LegalPipeline
+from pipelines.technical_pipeline import TechnicalPipeline
+
+# Each pipeline defines its own parameters
+class LegalPipeline(BasePipeline):
+    alpha = 0.70      # More keyword weight for citations
+    top_k = 8         # More results for legal context
+    template = "qa_legal"
+
+# Router selects pipeline based on intent
+router = get_semantic_router()
+pipeline = router.route(query)  # Returns appropriate pipeline
+result = pipeline.execute(query, context)
+```
+
+**Pipelines (`pipelines/`):**
+| Pipeline | Alpha | Top-K | Use Case |
+|----------|-------|-------|----------|
+| general | 0.75 | 5 | Default fallback |
+| legal | 0.70 | 8 | Legal documents |
+| technical | 0.80 | 6 | Technical queries |
+| comparison | 0.75 | 10 | Compare items |
+| definition | 0.85 | 4 | Define terms |
+
+### 7. Graceful Degradation Pattern (v2.5)
+
+Dùng cho optional dependencies như LangChain.
+
+```python
+# In adapters/langchain_adapter.py
+try:
+    from langchain_core.retrievers import BaseRetriever
+    from langchain_core.documents import Document
+    LANGCHAIN_AVAILABLE = True
+except ImportError:
+    LANGCHAIN_AVAILABLE = False
+    BaseRetriever = object  # Fallback to base object
+
+class HVHQRetriever(BaseRetriever if LANGCHAIN_AVAILABLE else object):
+    """Retriever that works with or without LangChain installed."""
+
+    def __init__(self, base_url: str, kb: str = "default"):
+        if not LANGCHAIN_AVAILABLE:
+            raise ImportError("LangChain not installed. Run: pip install langchain-core")
+        super().__init__()
+        self.base_url = base_url
+        self.kb = kb
+```
+
+**Usage pattern:**
+```python
+# Check availability before use
+from adapters.langchain_adapter import LANGCHAIN_AVAILABLE
+
+if LANGCHAIN_AVAILABLE:
+    from adapters.langchain_adapter import HVHQRetriever
+    retriever = HVHQRetriever(base_url="http://localhost:8000")
+else:
+    # Use native API instead
+    pass
 ```
 
 ---
@@ -322,7 +432,7 @@ class TestRAGConfig:
     def test_default_values(self):
         config = RAGConfig()
         assert config.PORT == 8000
-        assert config.HYBRID_ALPHA == 0.75
+        assert config.HYBRID_ALPHA == 0.85
 
     @pytest.mark.parametrize("env_value,expected", [
         ("true", True),
@@ -377,18 +487,20 @@ def some_function():
 ### Environment Variables
 
 ```python
-# In config_values.py
-self.HYBRID_ALPHA = self._safe_float_range("HYBRID_ALPHA", 0.75, 0.0, 1.0)
+# In config_values.py - uses helpers from config_helpers.py
+self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.85, 0.0, 1.0)
 
-# Helper methods
-def _safe_int(self, env_var: str, default: int) -> int:
+# Helper functions (core/config_helpers.py)
+def safe_int(env_var: str, default: int, logger=None) -> int:
     try:
-        return int(os.environ.get(env_var, default))
+        value = os.environ.get(env_var, str(default))
+        value = value.split("#")[0].strip()  # Strip inline comments
+        return int(value)
     except (ValueError, TypeError):
         return default
 
-def _safe_float_range(self, env_var: str, default: float, min_val: float, max_val: float) -> float:
-    value = self._safe_float(env_var, default)
+def safe_float_range(env_var: str, default: float, min_val: float, max_val: float, logger=None) -> float:
+    value = safe_float(env_var, default, logger)
     if value < min_val or value > max_val:
         return default
     return value
@@ -482,7 +594,7 @@ element.innerHTML = clean;
 ```python
 # Never commit secrets
 # Use .env (gitignored) for sensitive values
-# Check .env.example for required variables
+# Configure environment variables per docs/INSTALLATION.md
 ```
 
 ---
@@ -491,4 +603,4 @@ element.innerHTML = clean;
 
 - [codebase-summary.md](./codebase-summary.md) - Tổng quan codebase
 - [system-architecture.md](./system-architecture.md) - Kiến trúc hệ thống
-- [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) - Hướng dẫn phát triển
+- [project-overview-pdr.md](./project-overview-pdr.md) - Product Development Requirements

@@ -2,12 +2,16 @@
 Embedding consistency check, fix, compare, validate and migration status endpoints.
 """
 
+import logging
 from pathlib import Path
 from typing import Callable
 
 from fastapi import APIRouter, Query
 
+from core.responses import error_response, ErrorCode
 from .state import get_app_state
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Embedding & Migration"])
 
@@ -39,7 +43,7 @@ def api_check_all_embedding_consistency():
     current_model = state.current_emb_path
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     try:
         kbs = kb_manager.list_kbs()
@@ -79,7 +83,8 @@ def api_check_all_embedding_consistency():
             else "All KBs are consistent",
         }
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /embedding/consistency/check-all")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.post("/embedding/consistency/fix-all")
@@ -90,7 +95,7 @@ def api_fix_all_embedding_consistency():
     current_model = state.current_emb_path
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     try:
         kbs = kb_manager.list_kbs()
@@ -121,11 +126,12 @@ def api_fix_all_embedding_consistency():
                     "chunks": chunks_count,
                     "message": f"Successfully rebuilt with {chunks_count} chunks",
                 }
-            except Exception as e:
+            except Exception as rebuild_err:
+                logger.warning("Failed to rebuild KB '%s': %s", kb_name, rebuild_err)
                 rebuild_results[kb_name] = {
                     "success": False,
-                    "error": str(e),
-                    "message": f"Failed to rebuild: {str(e)}",
+                    "error": str(rebuild_err),
+                    "message": f"Failed to rebuild: {str(rebuild_err)}",
                 }
 
         success_count = sum(
@@ -140,7 +146,8 @@ def api_fix_all_embedding_consistency():
             "rebuild_results": rebuild_results,
         }
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /embedding/consistency/fix-all")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/embedding/models/compare")
@@ -151,7 +158,7 @@ def api_compare_embedding_models():
     current_emb_path = state.current_emb_path
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     try:
         kbs = kb_manager.list_kbs()
@@ -204,7 +211,8 @@ def api_compare_embedding_models():
             "unique_models": len(model_usage),
         }
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /embedding/models/compare")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.post("/embedding/models/validate")
@@ -212,11 +220,11 @@ def api_validate_embedding_model(model_path: str = Query(...)):
     """Validate an embedding model before switching"""
     try:
         if not Path(model_path).exists():
-            return {
-                "ok": False,
-                "valid": False,
-                "error": f"Model file not found: {model_path}",
-            }
+            return error_response(
+                ErrorCode.NOT_FOUND,
+                f"Model file not found: {model_path}",
+                status_code=404,
+            )
 
         try:
             test_model = load_emb(model_path)
@@ -275,13 +283,15 @@ def api_validate_embedding_model(model_path: str = Query(...)):
             }
 
         except Exception as e:
-            return {
-                "ok": False,
-                "valid": False,
-                "error": f"Failed to load or test model: {str(e)}",
-            }
+            logger.warning("Model validation failed: %s", e)
+            return error_response(
+                ErrorCode.VALIDATION_ERROR,
+                f"Failed to load or test model: {str(e)}",
+                status_code=400,
+            )
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /embedding/models/validate")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 # =============================================================================
@@ -295,7 +305,7 @@ def api_migration_status():
     kb_manager = get_app_state().kb_manager
 
     if kb_manager is None:
-        return {"ok": False, "error": "KB Manager not available"}
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
 
     try:
         kbs = kb_manager.list_kbs()
@@ -339,4 +349,5 @@ def api_migration_status():
 
         return {"ok": True, "migration_status": migration_status}
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("Unexpected error in /migration/status")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)

@@ -1,0 +1,254 @@
+"""
+SSE streaming response handler for /ask/stream endpoint.
+"""
+
+import json
+import time
+from typing import Dict, Iterator, List
+
+from core.config_values import get_config
+from core.response_validator import validate_and_retry_response
+from .state import get_app_state
+
+
+def create_streaming_response_generator(
+    req,
+    debug_session_id: str,
+    emb_model,
+    llm,
+    index,
+    chunks,
+    bm25,
+    ctx_items: List[Dict],
+    context: str,
+    sys: str,
+    user_prompt: str,
+    q: str,
+    retrieval_time: float,
+    emb_session_id: str,
+    llm_session_id: str,
+    request_start_time: float,
+    conversation_session=None,
+) -> Iterator[str]:
+    """Generator for streaming LLM response, yields JSON-encoded SSE chunks.
+
+    Yields initial metadata immediately before LLM starts for reduced perceived latency.
+    Tracks time to first token (TTFT) for performance monitoring.
+    """
+    _ = emb_model, index, chunks, bm25, q
+
+    state = get_app_state()
+    rag_logger = state.rag_logger
+    rag_debugger = state.rag_debugger
+    model_tracker = state.model_tracker
+    clean_response_text = state.clean_response_text
+    nice_title = state.nice_title
+    current_llm_path = state.current_llm_path
+    current_emb_path = state.current_emb_path
+
+    try:
+        rag_logger.info("STREAMING", "Starting streaming response generator")
+
+        # Yield initial metadata immediately
+        metadata_start = time.perf_counter()
+        initial_data = {
+            "type": "metadata",
+            "data": {
+                "session_id": debug_session_id,
+                "kb": req.kb,
+                "question": req.question,
+                "context_length": len(context),
+                "citations_count": len(ctx_items),
+                "retrieval_time": retrieval_time,
+                "time_to_metadata": time.perf_counter() - request_start_time,
+                "models": {
+                    "llm": req.llm_model or current_llm_path,
+                    "embedding": req.emb_model or current_emb_path,
+                },
+            },
+        }
+        yield f"data: {json.dumps(initial_data, ensure_ascii=False)}\n\n"
+        rag_logger.info("STREAMING", f"Yielded initial metadata in {(time.perf_counter() - metadata_start)*1000:.1f}ms")
+
+        # Start LLM generation
+        rag_logger.start_timer("llm_generation")
+        rag_logger.info("STREAMING", "Starting LLM generation")
+
+        llm_start_time = time.perf_counter()
+        time_to_first_token = None
+
+        # Get model-specific generation params
+        gen_params = get_config().get_generation_params(
+            req.llm_model or current_llm_path or ""
+        )
+
+        stream = llm.create_chat_completion(
+            messages=[
+                {"role": "system", "content": sys},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=gen_params["temperature"],
+            max_tokens=gen_params["max_tokens"],
+            top_p=gen_params.get("top_p", get_config().TOP_P),
+            repeat_penalty=gen_params.get("repeat_penalty", get_config().REPEAT_PENALTY),
+            stream=True,
+        )
+
+        full_answer = ""
+        tokens_count = 0
+
+        for chunk in stream:
+            if chunk and "choices" in chunk and len(chunk["choices"]) > 0:
+                delta = chunk["choices"][0].get("delta", {})
+                content = delta.get("content", "")
+
+                if content:
+                    if time_to_first_token is None:
+                        time_to_first_token = time.perf_counter() - llm_start_time
+                        rag_logger.info("STREAMING", f"Time to first token: {time_to_first_token*1000:.1f}ms")
+
+                    full_answer += content
+                    tokens_count += 1
+
+                    chunk_data = {
+                        "type": "content",
+                        "data": {"content": content, "tokens_so_far": tokens_count},
+                    }
+                    if tokens_count == 1:
+                        chunk_data["data"]["time_to_first_token"] = time_to_first_token
+                    yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+
+        try:
+            generation_time = rag_logger.end_timer("llm_generation", log_result=False)
+        except Exception:
+            rag_logger.debug("STREAMING", "Non-critical: failed to end llm_generation timer")
+            generation_time = 0.0
+
+        ans = clean_response_text(full_answer)
+
+        # Validate response quality — retry/fallback if echo or false not-found
+        ans = validate_and_retry_response(
+            ans=ans, context=context, question=req.question,
+            ctx_items=ctx_items, llm=llm, config=get_config(),
+            clean_response_text=clean_response_text, nice_title=nice_title,
+        )
+
+        total_time = time.perf_counter() - request_start_time
+        tokens_per_second = tokens_count / generation_time if generation_time > 0 else 0
+
+        if time_to_first_token is not None:
+            rag_logger.track_metric("time_to_first_token", time_to_first_token, "performance")
+
+        # End performance tracking sessions
+        model_tracker.end_session(
+            emb_session_id,
+            {
+                "retrieval_time": retrieval_time,
+                "context_length": len(context),
+                "chunks_retrieved": len(ctx_items),
+            },
+        )
+        model_tracker.end_session(
+            llm_session_id,
+            {
+                "tokens_generated": tokens_count,
+                "tokens_per_second": tokens_per_second,
+                "answer_length": len(ans),
+                "context_utilization": len(context) / 8000,
+                "time_to_first_token": time_to_first_token or 0,
+            },
+        )
+
+        # Create citations
+        cites = []
+        for i, s in enumerate(ctx_items):
+            source_path = s["meta"]["source"]
+            title = nice_title(source_path)
+            article = s["meta"].get("article", "")
+            citation = {
+                "source": source_path,
+                "title": title,
+                "article": article,
+                "citation_number": i + 1,
+            }
+            cites.append(citation)
+
+        # Debug breakpoints
+        rag_debugger.breakpoint(
+            "llm_generation", session_id=debug_session_id,
+            prompt_length=len(user_prompt), context_length=len(context),
+            generation_time=generation_time, tokens_used=tokens_count,
+            tokens_per_second=tokens_per_second, answer_length=len(ans),
+            llm_model=req.llm_model or current_llm_path,
+            temperature=gen_params["temperature"],
+            max_tokens=gen_params["max_tokens"],
+            time_to_first_token=time_to_first_token or 0,
+            answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
+        )
+        rag_debugger.breakpoint(
+            "response_complete", session_id=debug_session_id,
+            answer=ans, answer_length=len(ans), citations_count=len(cites),
+            total_time=total_time, generation_time=generation_time,
+            retrieval_time=retrieval_time, tokens_used=tokens_count,
+            tokens_per_second=tokens_per_second, context_length=len(context),
+            context_passages_count=len(ctx_items),
+            llm_model_used=req.llm_model or current_llm_path,
+            emb_model_used=req.emb_model or current_emb_path,
+            reranker_used=req.use_reranker, hybrid_search_used=req.use_hybrid,
+            multi_hop_used=req.multi_hop, kb_used=req.kb,
+            response_mode="rag_streaming",
+        )
+
+        # Log and track metrics
+        rag_logger.llm_generation(
+            f"Streaming generation completed - tokens={tokens_count}, gen_time={generation_time:.3f}s, total_time={total_time:.3f}s, tps={tokens_per_second:.1f}"
+        )
+        rag_logger.track_metric("generation_time", generation_time, "performance")
+        rag_logger.track_metric("total_request_time", total_time, "performance")
+        rag_logger.track_metric("tokens_used", tokens_count, "usage")
+        rag_logger.track_metric("context_length", len(context), "usage")
+        rag_logger.track_metric("citations_count", len(cites), "usage")
+        rag_logger.track_metric("tokens_per_second", tokens_per_second, "performance")
+
+        # Yield final response
+        final_data = {
+            "type": "complete",
+            "data": {
+                "answer": ans,
+                "citations": cites,
+                "mode": "rag_streaming",
+                "kb": req.kb,
+                "metrics": {
+                    "total_time": total_time,
+                    "generation_time": generation_time,
+                    "retrieval_time": retrieval_time,
+                    "tokens_used": tokens_count,
+                    "tokens_per_second": tokens_per_second,
+                    "context_length": len(context),
+                    "citations_count": len(cites),
+                },
+            },
+        }
+
+        if conversation_session:
+            conversation_session.add_exchange(req.question, ans)
+            final_data["data"]["session_id"] = conversation_session.session_id
+
+        if hasattr(req, "include_debug") and req.include_debug:
+            debug_summary = rag_debugger.end_session(debug_session_id)
+            final_data["data"]["debug"] = {
+                "session_id": debug_session_id,
+                "summary": debug_summary.summary if debug_summary else None,
+            }
+        else:
+            rag_debugger.end_session(debug_session_id)
+
+        yield f"data: {json.dumps(final_data, ensure_ascii=False)}\n\n"
+
+    except Exception as e:
+        rag_logger.error("STREAMING", f"Error in streaming response: {e}")
+        error_data = {
+            "type": "error",
+            "data": {"error": str(e), "session_id": debug_session_id},
+        }
+        yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"

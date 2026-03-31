@@ -1,0 +1,13 @@
+flowchart TD
+    D[/"Tai lieu PDF, DOCX, TXT"/] --> TE["Text Extraction"]
+    TE --> NM["Normalize Text - Vietnamese"]
+    NM --> CH["Chunking - Article-based"]
+    CH --> EMB["Embedding - vietnamese-bi-encoder"]
+    EMB --> FI["FAISS Vector Index"]
+    CH --> BM["BM25 Keyword Index"]
+    CH --> META["Metadata JSON - source, chunk_id, page"]
+    FI --> IDX[/"index/kb_name/"/]
+    BM --> IDX
+    META --> IDX
+    style D fill:#4CAF50,color:#fff
+    style IDX fill:#2196F3,color:#fff

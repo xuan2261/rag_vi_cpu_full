@@ -5,13 +5,14 @@ Endpoint definitions only. Pipeline and streaming logic in separate modules.
 """
 
 import json
+import logging
 import re
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -21,9 +22,13 @@ from core.config_values import get_config
 from core.prompt_manager import get_prompt_manager
 from core.conversation_memory import get_conversation_manager
 from core.intent_classifier import get_intent_classifier
+from core.responses import error_response, ErrorCode
+from core.response_validator import validate_and_retry_response
 
 from .state import get_app_state
 from .ask_streaming_handler import create_streaming_response_generator
+
+logger = logging.getLogger(__name__)
 
 
 # Request model with validation
@@ -96,7 +101,7 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
         rag_logger.retrieval_performance(f"Multi-hop retrieval completed - items={len(ctx_items)}")
     else:
         config = get_config()
-        fetch_top_k = min(req.top_k * 2, config.RERANKER_MAX_CANDIDATES)
+        fetch_top_k = min(req.top_k * 3, config.RERANKER_MAX_CANDIDATES)
         ctx_items = state.hybrid_search(
             q_norm, index, bm25, chunks, emb_model,
             top_k=fetch_top_k, pool=hybrid_pool, session_id=debug_session_id,
@@ -117,9 +122,19 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     if filter_warnings:
         for warning in filter_warnings:
             rag_logger.info("CONTEXT_FILTER", warning)
-        ctx_items = filtered_ctx_items[:req.top_k]
-    else:
-        ctx_items = ctx_items[:req.top_k]
+        ctx_items = filtered_ctx_items
+
+    # Deduplicate chunks by article number + role/rank topic
+    from core.context import deduplicate_by_article_topic
+    before_dedup = len(ctx_items)
+    ctx_items = deduplicate_by_article_topic(ctx_items)
+    if len(ctx_items) < before_dedup:
+        rag_logger.info(
+            "CONTEXT_DEDUP",
+            f"Deduplicated {before_dedup} → {len(ctx_items)} items (removed {before_dedup - len(ctx_items)} article/topic dupes)",
+        )
+
+    ctx_items = ctx_items[:req.top_k]
 
     # Context formatting
     rag_logger.start_timer("context_formatting")
@@ -129,44 +144,91 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     return q_norm, index, chunks, bm25, ctx_items, context, retrieval_time, format_time
 
 
+def _is_vi_qwen_rag_model(state, req) -> bool:
+    """Check if current LLM is a Vi-Qwen2-RAG model (needs special prompt template)."""
+    llm_path = (req.llm_model or state.current_llm_path or "").lower()
+    return "vi-qwen2" in llm_path and "rag" in llm_path
+
+
 def _build_prompts(req, state, context, q):
-    """Build system and user prompts from templates."""
+    """Build system and user prompts from templates.
+
+    Template selection priority:
+    1. Vi-Qwen2-RAG model (no history) → qa_vi_qwen_rag
+    2. Conversation history → qa_with_history
+    3. force_vietnamese → qa_force_vietnamese
+    4. strict_mode → qa_strict
+    5. Intent-based (legal/technical/comparison) → specialized template
+    6. Default → qa_default
+    """
     prompt_manager = get_prompt_manager()
     conv_manager = get_conversation_manager()
     session = conv_manager.get_or_create_session(req.session_id) if req.session_id else None
     history = session.get_context(max_turns=5) if session else ""
 
+    use_vi_qwen = _is_vi_qwen_rag_model(state, req)
+
     strict_mode = getattr(req, "strict_mode", False) or state.strict_mode
-    if history:
+    if use_vi_qwen and not history:
+        template_name = "qa_vi_qwen_rag"
+    elif history:
         template_name = "qa_with_history"
     elif getattr(req, "force_vietnamese", False):
         template_name = "qa_force_vietnamese"
     elif strict_mode:
         template_name = "qa_strict"
     else:
-        template_name = "qa_default"
+        # Use intent classifier to select specialized template
+        template_name = _select_template_by_intent(q, prompt_manager)
 
     template = prompt_manager.get_template(template_name)
 
-    tail = (
-        "- Nếu không tìm thấy thông tin: trả lời \"Không tìm thấy trong tài liệu hiện có.\"\n- KHÔNG thêm câu kết thừa như \"cần kiểm chứng thêm\", \"tùy thuộc vào...\", \"nếu thông tin còn thiếu...\"."
-        if not strict_mode
-        else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
-    )
     render_kwargs = {"context": context, "question": q}
     if history:
         render_kwargs["history"] = history
-    else:
+    elif not use_vi_qwen:
+        tail = (
+            "- Nếu không tìm thấy thông tin: trả lời \"Không tìm thấy trong tài liệu hiện có.\"\n- KHÔNG thêm câu kết thừa như \"cần kiểm chứng thêm\", \"tùy thuộc vào...\", \"nếu thông tin còn thiếu...\"."
+            if not strict_mode
+            else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
+        )
         render_kwargs["tail"] = tail
 
     rendered = template.render(**render_kwargs)
 
-    base_sys = state.system_prompt if hasattr(state, "system_prompt") and state.system_prompt else ""
-    template_sys = rendered["system"]
-    sys_prompt = f"{base_sys}\n\n{template_sys}" if base_sys and template_sys else (base_sys or template_sys)
+    if use_vi_qwen:
+        # Vi-Qwen2-RAG: use ONLY the template's short system prompt (no base_sys)
+        sys_prompt = rendered["system"]
+    else:
+        base_sys = state.system_prompt if hasattr(state, "system_prompt") and state.system_prompt else ""
+        template_sys = rendered["system"]
+        sys_prompt = f"{base_sys}\n\n{template_sys}" if base_sys and template_sys else (base_sys or template_sys)
     user_prompt = rendered["user"]
 
     return sys_prompt, user_prompt, session
+
+
+def _select_template_by_intent(question: str, prompt_manager) -> str:
+    """Select prompt template based on intent classification.
+
+    Falls back to qa_default if intent confidence is too low
+    or the mapped template doesn't exist.
+    """
+    try:
+        classifier = get_intent_classifier()
+        result = classifier.classify(question)
+        # Only use specialized template if confidence is above threshold
+        if result.confidence >= classifier.confidence_threshold and result.prompt_template:
+            template = prompt_manager.get_template(result.prompt_template)
+            if template:
+                logger.debug(
+                    "Intent '%s' (%.2f) → template '%s'",
+                    result.intent, result.confidence, result.prompt_template,
+                )
+                return result.prompt_template
+    except Exception as e:
+        logger.debug("Intent classification skipped: %s", e)
+    return "qa_default"
 
 
 @router.post("/ask/stream")
@@ -400,23 +462,34 @@ def api_ask(req: AskReq):
         {"question_length": len(q), "context_length": len(context), "max_tokens": 1500, "temperature": 0.1},
     )
 
-    # LLM generation
+    # LLM generation - use model-specific params
     rag_logger.start_timer("llm_generation")
+    gen_params = get_config().get_generation_params(
+        req.llm_model or current_llm_path or ""
+    )
     out = llm.create_chat_completion(
         messages=[
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        temperature=get_config().TEMPERATURE,
-        max_tokens=get_config().MAX_TOKENS,
-        top_p=get_config().TOP_P,
-        repeat_penalty=get_config().REPEAT_PENALTY,
+        temperature=gen_params["temperature"],
+        max_tokens=gen_params["max_tokens"],
+        top_p=gen_params.get("top_p", get_config().TOP_P),
+        repeat_penalty=gen_params.get("repeat_penalty", get_config().REPEAT_PENALTY),
         stream=False,
     )
     generation_time = rag_logger.end_timer("llm_generation", log_result=False)
 
     raw_ans = out["choices"][0]["message"]["content"] or ""
     ans = clean_response_text(raw_ans)
+
+    # Validate response quality — retry/fallback if echo or false not-found
+    ans = validate_and_retry_response(
+        ans=ans, context=context, question=req.question,
+        ctx_items=ctx_items, llm=llm, config=get_config(),
+        clean_response_text=clean_response_text, nice_title=nice_title,
+    )
+
     total_time = rag_logger.end_timer("total_request", log_result=False)
 
     tokens_used = out.get("usage", {}).get("total_tokens", 0)
@@ -440,7 +513,7 @@ def api_ask(req: AskReq):
         generation_time=generation_time, tokens_used=tokens_used,
         tokens_per_second=tokens_per_second, answer_length=len(ans) if ans else 0,
         llm_model=req.llm_model or current_llm_path,
-        temperature=get_config().TEMPERATURE, max_tokens=get_config().MAX_TOKENS,
+        temperature=gen_params["temperature"], max_tokens=gen_params["max_tokens"],
         answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
     )
 
@@ -548,7 +621,7 @@ def get_session_info(session_id: str):
     conv_manager = get_conversation_manager()
     session = conv_manager.get_session(session_id)
     if not session:
-        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+        return error_response(ErrorCode.NOT_FOUND, f"Session '{session_id}' not found", status_code=404)
     return {
         "session_id": session.session_id,
         "created_at": session.created_at,
@@ -564,7 +637,7 @@ def delete_session(session_id: str):
     conv_manager = get_conversation_manager()
     success = conv_manager.delete_session(session_id)
     if not success:
-        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
+        return error_response(ErrorCode.NOT_FOUND, f"Session '{session_id}' not found", status_code=404)
     return {"success": True, "session_id": session_id, "message": "Session deleted"}
 
 
@@ -597,7 +670,8 @@ def classify_intent(req: ClassifyRequest):
             },
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Classification failed: {str(e)}")
+        logger.exception("Classification failed")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.get("/ask/intents")
@@ -611,7 +685,8 @@ def list_intents():
             "confidence_threshold": classifier.confidence_threshold,
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to list intents: {str(e)}")
+        logger.exception("Failed to list intents")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
 @router.post("/ask/intents/reload")
@@ -622,4 +697,5 @@ def reload_intents():
         classifier.reload()
         return {"success": True, "message": "Intents reloaded", "intents": classifier.list_intents()}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to reload intents: {str(e)}")
+        logger.exception("Failed to reload intents")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)

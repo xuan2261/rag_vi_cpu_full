@@ -357,6 +357,23 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
         )
 
     out = sorted(filtered_passages, key=lambda p: p.get("rerank_score", 0), reverse=True)[:top_k]
+
+    # Score-gap reduction: when top scores are tightly clustered (gap < 0.05)
+    # and all very high (>0.85), articles are near-identical — reduce to avoid
+    # redundant context that makes LLM verbose.
+    if len(out) >= 3:
+        top_score = out[0].get("rerank_score", 0)
+        second_score = out[1].get("rerank_score", 0)
+        gap = top_score - second_score
+        if gap < 0.05 and top_score > 0.85:
+            # Clustered high-confidence: keep top 2 max to reduce redundancy
+            effective_k = min(2, len(out))
+            rag_logger.info(
+                "RERANK",
+                f"Score clustering detected (gap={gap:.3f}, top={top_score:.3f}) → reducing {len(out)} → {effective_k} passages",
+            )
+            out = out[:effective_k]
+
     rerank_time = rag_logger.end_timer("reranking", log_result=False)
 
     preview = [
