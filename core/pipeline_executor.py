@@ -30,14 +30,91 @@ from core.rag_debugger import rag_debugger
 from core.rag_logger import rag_logger
 
 
-def format_context_with_token_limit(items, max_tokens=6000):
+def format_context_with_token_limit(items, max_tokens=6000, max_passages=None):
     """Wrapper for core format_context_with_token_limit with rag_logger."""
-    return core_format_context_with_token_limit(items, max_tokens, logger=rag_logger)
+    return core_format_context_with_token_limit(
+        items, max_tokens, logger=rag_logger, max_passages=max_passages
+    )
 
 
 def reorder_context(items: List[Dict]) -> List[Dict]:
     """Wrapper for core reorder_context with rag_logger."""
     return core_reorder_context(items, logger=rag_logger)
+
+
+def adaptive_passage_selection(
+    passages: List[Dict],
+    max_k: int = 5,
+    min_passages: int = 2,
+    score_ratio: float = 0.3,
+    gap_threshold: float = 0.3,
+) -> List[Dict]:
+    """AdaGReS-style adaptive passage selection.
+
+    Cuts passages where:
+    - Score drops below top_score * score_ratio
+    - Gap between consecutive scores exceeds gap_threshold
+
+    Always returns at least min_passages (or all if fewer exist).
+
+    Args:
+        passages: List sorted by rerank_score descending
+        max_k: Maximum passages to return
+        min_passages: Minimum passages to return
+        score_ratio: Min ratio of top score to keep
+        gap_threshold: Max gap between consecutive scores
+
+    Returns:
+        Filtered list of passages
+    """
+    if not passages:
+        return []
+
+    passages = passages[:max_k]
+
+    if len(passages) <= min_passages:
+        return passages
+
+    top_score = passages[0].get("rerank_score", passages[0].get("score", 0))
+    if top_score <= 0:
+        return passages[:min_passages]
+
+    min_acceptable = top_score * score_ratio
+    cut_index = len(passages)
+
+    for i in range(1, len(passages)):
+        current_score = passages[i].get("rerank_score", passages[i].get("score", 0))
+        prev_score = passages[i - 1].get("rerank_score", passages[i - 1].get("score", 0))
+
+        # Skip cuts before min_passages
+        if i < min_passages:
+            continue
+
+        # Gap-based cut
+        gap = prev_score - current_score
+        if gap > gap_threshold:
+            cut_index = i
+            rag_logger.debug(
+                "ADAPTIVE", f"Gap cut at position {i}: gap={gap:.3f} > {gap_threshold}"
+            )
+            break
+
+        # Ratio-based cut
+        if current_score < min_acceptable:
+            cut_index = i
+            rag_logger.debug(
+                "ADAPTIVE", f"Ratio cut at position {i}: score={current_score:.3f} < {min_acceptable:.3f}"
+            )
+            break
+
+    result = passages[:max(cut_index, min_passages)]
+    if len(result) < len(passages):
+        rag_logger.info(
+            "ADAPTIVE",
+            f"Passage selection: {len(passages)} → {len(result)} "
+            f"(top={top_score:.3f}, cut_at={cut_index})",
+        )
+    return result
 
 
 @rag_debugger.trace_function()
@@ -356,23 +433,60 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
             f"Expanded to {len(filtered_passages)} passages (min_passages={min_passages}, top_score={sorted_all[0].get('rerank_score', 0):.3f})",
         )
 
+    # Low-confidence guard: when best passage scores below threshold,
+    # mark all passages so LLM prompt can warn about weak context
+    LOW_CONFIDENCE_THRESHOLD = 0.35
+    if sorted_all and sorted_all[0].get("rerank_score", 0) < LOW_CONFIDENCE_THRESHOLD:
+        rag_logger.warning(
+            "RERANK",
+            f"Low-confidence retrieval: best_score={sorted_all[0].get('rerank_score', 0):.3f} < {LOW_CONFIDENCE_THRESHOLD}",
+        )
+        for p in filtered_passages:
+            p["low_confidence"] = True
+
+    # Title-match boost: when query contains school-type keywords,
+    # boost passages whose article title matches to improve relevance ordering
+    _SCHOOL_KEYWORDS = [
+        "học viện", "đại học", "cao đẳng", "trung cấp", "sĩ quan",
+        "quân khu", "quân đoàn", "quốc phòng",
+    ]
+    query_lower = query.lower()
+    for p in filtered_passages:
+        title = p.get("meta", {}).get("article_title", "").lower()
+        for kw in _SCHOOL_KEYWORDS:
+            if kw in query_lower and kw in title:
+                old_score = p.get("rerank_score", 0)
+                p["rerank_score"] = min(1.0, old_score * 1.12)
+                rag_logger.step_debugging(
+                    f"Title boost: '{kw}' matched in Art.{p.get('meta', {}).get('article_number', '?')} "
+                    f"({old_score:.3f} → {p['rerank_score']:.3f})"
+                )
+                break
+
     out = sorted(filtered_passages, key=lambda p: p.get("rerank_score", 0), reverse=True)[:top_k]
 
-    # Score-gap reduction: when top scores are tightly clustered (gap < 0.05)
-    # and all very high (>0.85), articles are near-identical — reduce to avoid
-    # redundant context that makes LLM verbose.
-    if len(out) >= 3:
-        top_score = out[0].get("rerank_score", 0)
-        second_score = out[1].get("rerank_score", 0)
-        gap = top_score - second_score
-        if gap < 0.05 and top_score > 0.85:
-            # Clustered high-confidence: keep top 2 max to reduce redundancy
-            effective_k = min(2, len(out))
+    # Content-aware dedup: remove passages with same article_number (true duplicates)
+    # but keep different articles even if scores are clustered (e.g. same role at
+    # different school types are NOT duplicates — they contain distinct conditions).
+    seen_articles = set()
+    deduped = []
+    for p in out:
+        art_num = p.get("meta", {}).get("article_number", "")
+        if art_num and art_num in seen_articles:
             rag_logger.info(
                 "RERANK",
-                f"Score clustering detected (gap={gap:.3f}, top={top_score:.3f}) → reducing {len(out)} → {effective_k} passages",
+                f"Dedup: skipping duplicate article {art_num} (score={p.get('rerank_score', 0):.3f})",
             )
-            out = out[:effective_k]
+            continue
+        if art_num:
+            seen_articles.add(art_num)
+        deduped.append(p)
+    if len(deduped) < len(out):
+        rag_logger.info(
+            "RERANK",
+            f"Content dedup: {len(out)} → {len(deduped)} passages (removed {len(out) - len(deduped)} article dupes)",
+        )
+    out = deduped
 
     rerank_time = rag_logger.end_timer("reranking", log_result=False)
 

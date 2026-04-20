@@ -3,7 +3,7 @@
 ## Base URL
 
 ```
-http://localhost:8008
+http://localhost:8686
 ```
 
 ---
@@ -283,12 +283,12 @@ Production nên restrict specific origins.
 
 ```bash
 # Non-streaming
-curl -X POST http://localhost:8008/ask \
+curl -X POST http://localhost:8686/ask \
   -H "Content-Type: application/json" \
   -d '{"question": "Giảng viên chính cần điều kiện gì?", "kb": "chucdanh"}'
 
 # Streaming
-curl -X POST http://localhost:8008/ask/stream \
+curl -X POST http://localhost:8686/ask/stream \
   -H "Content-Type: application/json" \
   -d '{"question": "Điều kiện nâng ngạch?", "kb": "chucdanh"}' \
   --no-buffer
@@ -301,7 +301,7 @@ import requests
 
 # Non-streaming
 response = requests.post(
-    "http://localhost:8008/ask",
+    "http://localhost:8686/ask",
     json={
         "question": "Giảng viên chính cần điều kiện gì?",
         "kb": "chucdanh",
@@ -315,7 +315,7 @@ print(data["answer"])
 import sseclient
 
 response = requests.post(
-    "http://localhost:8008/ask/stream",
+    "http://localhost:8686/ask/stream",
     json={"question": "Điều kiện nâng ngạch?"},
     stream=True
 )

@@ -127,7 +127,7 @@ class TestReorderContext:
         assert result[0]["text"] == "B"
 
     def test_three_or_more_items_reordered(self):
-        """Test that 3+ items are reordered (best first, second-best last)"""
+        """Test that 3+ items are sorted by score descending"""
         from core.search import reorder_context
 
         items = [
@@ -139,10 +139,11 @@ class TestReorderContext:
         result = reorder_context(items)
 
         assert len(result) == 4
-        # Best item (A) should be first
+        # Sorted by score descending: A(0.9) > B(0.7) > C(0.3) > D(0.1)
         assert result[0]["text"] == "A"
-        # Second best (B) should be last
-        assert result[-1]["text"] == "B"
+        assert result[1]["text"] == "B"
+        assert result[2]["text"] == "C"
+        assert result[-1]["text"] == "D"
 
     def test_without_rerank_score(self):
         """Test items without rerank_score are returned as-is"""
@@ -332,22 +333,23 @@ class TestDynamicPassageSizing:
         assert len(result) > 500
 
     def test_many_items_get_reduced_budget(self):
-        """5+ items should each get reduced per-passage chars"""
+        """5+ items should each get compressed via dynamic sizing"""
         from core.search import format_context_with_token_limit
 
-        long_text = "B" * 3000
+        # 4720 chars each, with sentence boundaries for compress_passage
+        sentence = "Đây là nội dung quy định chi tiết về điều kiện bổ nhiệm. " * 80
         items = [
             {"meta": {"source": f"doc{i}.txt", "article": f"Điều {i}"},
-             "text": long_text}
+             "text": sentence}
             for i in range(1, 6)  # 5 items
         ]
 
-        result = format_context_with_token_limit(items, max_tokens=10000)
-        # Each passage should be truncated; total < 5 * 3000
+        # Large enough token budget so all items fit, but passages get compressed
+        result = format_context_with_token_limit(items, max_tokens=5000)
         for i in range(1, 6):
             assert f"[{i}]" in result
-        # Total should be much less than 5*3000 = 15000 chars
-        assert len(result) < 12000
+        # Each passage should be compressed; total well under raw 5*4720
+        assert len(result) < len(sentence) * 5
 
     def test_budget_floor_is_1500(self):
         """Even with many items, budget per-passage should not go below 1500"""

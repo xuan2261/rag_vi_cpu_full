@@ -1,6 +1,6 @@
 # Project Roadmap - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-10
+**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
 
 ---
 
@@ -13,13 +13,20 @@
 | 2.1.0 | 2024-12-21 | Completed | API versioning, Docker |
 | 2.2.0 | 2024-12-21 | Completed | Analytics, XSS protection |
 | 2.3.0 | 2025-01-12 | Completed | Pipeline optimization |
-| 2.5.0 | 2025-01-14 | Completed | Prompt Templates, Conversation Memory, LangChain, Semantic Router |
+| 2.5.0 | 2025-02-14 | Completed | Prompt Templates, Conversation Memory, LangChain, Semantic Router |
+| 2.5.1 | 2025-02-13 | Completed | Gemma-4-E2B model integration |
 | 2.6.0 | TBD | Planned | Authentication, Rate limiting |
 | 3.0.0 | TBD | Planned | Multi-language, GPU support |
 
 ---
 
 ## Completed Features
+
+### v2.5.1 - Model Integration (Feb 2025)
+- [x] Gemma-4-E2B GGUF model (2.9GB) added to models/
+- [x] llama-cpp-python upgraded 0.3.16 → 0.3.20
+- [x] Model benchmarking script updated
+- [x] Documentation updated for model selection
 
 ### v2.5.0 - RAG Enhancement (Feb 2025)
 

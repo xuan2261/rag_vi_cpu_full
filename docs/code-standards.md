@@ -1,6 +1,6 @@
 # Code Standards - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-10
+**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
 
 ---
 

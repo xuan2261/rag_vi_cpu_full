@@ -129,8 +129,10 @@ def load_llm(model_path=None):
                     f"use_mlock={use_mlock}, offload_kqv={offload_kqv}"
                 )
 
-                if _llm_cache is not None:
-                    del _llm_cache
+                # Save previous cache to restore on failure
+                previous_llm = _llm_cache
+                previous_path = _current_llm_path
+                _llm_cache = None
 
                 # Get context length from app config or use default
                 from core.app_config import get_app_config
@@ -142,6 +144,15 @@ def load_llm(model_path=None):
                 except Exception as e:
                     rag_logger.warning("MODEL", f"Failed to get context_length from config: {e}")
 
+                # KV cache quantization — map string config to GGML integer type
+                # GGML type enum: f32=0, f16=1, q4_0=2, q5_0=6, q5_1=7, q8_0=8
+                _KV_TYPE_MAP = {
+                    "f32": 0, "f16": 1, "q4_0": 2, "q4_1": 3,
+                    "q5_0": 6, "q5_1": 7, "q8_0": 8,
+                }
+                kv_type_str = config.LLM_KV_CACHE_TYPE
+                kv_type_int = _KV_TYPE_MAP.get(kv_type_str)
+
                 llama_kwargs = {
                     "model_path": model_path,
                     "n_ctx": context_length,
@@ -152,11 +163,63 @@ def load_llm(model_path=None):
                     "use_mlock": use_mlock,
                     "verbose": False,
                 }
+                # Only add type_k/type_v if valid mapping exists (skip for unknown types)
+                if kv_type_int is not None:
+                    llama_kwargs["type_k"] = kv_type_int
+                    llama_kwargs["type_v"] = kv_type_int
+                else:
+                    rag_logger.warning(
+                        "MODEL",
+                        f"Unknown KV cache type '{kv_type_str}', using default f16",
+                    )
                 if config.N_GPU_LAYERS > 0 and offload_kqv:
                     llama_kwargs["offload_kqv"] = True
 
-                _llm_cache = Llama(**llama_kwargs)
-                _current_llm_path = model_path
+                try:
+                    _llm_cache = Llama(**llama_kwargs)
+                    _current_llm_path = model_path
+                except (TypeError, ValueError) as e:
+                    # TypeError: param not recognized by this llama-cpp-python version
+                    # ValueError: "Failed to create llama_context" — q8_0 not supported by backend
+                    if "type_k" in llama_kwargs or "type_v" in llama_kwargs:
+                        rag_logger.warning(
+                            "MODEL",
+                            f"KV cache quantization failed ({e}), falling back to f16",
+                        )
+                        llama_kwargs.pop("type_k", None)
+                        llama_kwargs.pop("type_v", None)
+                        try:
+                            _llm_cache = Llama(**llama_kwargs)
+                            _current_llm_path = model_path
+                        except Exception as retry_err:
+                            rag_logger.error(
+                                "MODEL",
+                                f"Failed to load model even without KV quant: {retry_err}",
+                            )
+                            _llm_cache = previous_llm
+                            _current_llm_path = previous_path
+                            if previous_llm is not None:
+                                rag_logger.info("MODEL", "Restored previous LLM model")
+                            model_tracker.end_session(session_id)
+                            raise
+                    else:
+                        raise
+                except Exception as load_err:
+                    # Restore previous model on failure
+                    rag_logger.error(
+                        "MODEL",
+                        f"Failed to load model: {model_path} - {load_err}",
+                    )
+                    _llm_cache = previous_llm
+                    _current_llm_path = previous_path
+                    if previous_llm is not None:
+                        rag_logger.info("MODEL", "Restored previous LLM model")
+                    model_tracker.end_session(session_id)
+                    raise
+
+                # Clean up previous model after successful load
+                if previous_llm is not None:
+                    del previous_llm
 
                 load_metrics = model_tracker.end_session(session_id)
                 rag_logger.model_loading(

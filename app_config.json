@@ -1,9 +1,9 @@
 {
   "version": "2.0",
   "created_at": "2025-09-19T13:49:06.358213",
-  "updated_at": "2026-02-13T09:32:57.489640",
+  "updated_at": "2026-04-19T10:42:14.956588",
   "model_settings": {
-    "llm_model_path": "D:\\NCKH_2025\\rag_vi_cpu_full\\models\\model\\vi-qwen2-1.5b-rag-q4_k_m.gguf",
+    "llm_model_path": "D:\\NCKH_2025\\rag_vi_cpu_full\\models\\model\\Qwen3-1.7B-Q4_K_M.gguf",
     "embedding_model_path": "D:\\NCKH_2025\\rag_vi_cpu_full\\models\\embedding\\vietnamese-bi-encoder",
     "reranker_model_path": "d:\\NCKH_2025\\rag_vi_cpu_full\\models\\bge-reranker-v2-m3",
     "normalize_embeddings": true

@@ -1,6 +1,6 @@
 # Product Development Requirements (PDR) - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.0 | **Cập nhật:** 2025-02-10
+**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
 
 ---
 
@@ -161,14 +161,13 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 
 | Layer | Components | LOC |
 |-------|------------|-----|
-| Entry Point | index_and_run.py | ~1,612 |
-| Core Engine | core/ (27 modules) | ~6,715 |
-| Routes | routes/ (10 modules) | ~4,593 |
-| Adapters | adapters/ (2 modules) | ~395 |
-| Pipelines | pipelines/ (7 modules) | ~325 |
-| Frontend | static/ | ~10,300 |
-| Tests | tests/ (18 files) | ~3,100 |
-| **Total** | | **~31,000** |
+| Entry Point | index_and_run.py | ~491 (refactored) |
+| Core Engine | core/ (30 modules) | ~10,455 |
+| Routes | routes/ (14 modules) | ~4,428 (~80 endpoints) |
+| Adapters | adapters/ (2 modules) | ~393 |
+| Pipelines | pipelines/ (7 modules) | ~309 |
+| Tests | tests/ (19 files) | ~5,019 |
+| **Total** | | **~20,000+** |
 
 ### 4.3 Key Design Patterns
 
@@ -242,10 +241,10 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PORT` | 8000 | Server port |
+| `PORT` | 8686 | Server port |
 | `CTX_LEN` | 16384 | Context window |
-| `HYBRID_ALPHA` | 0.85 | Semantic vs keyword (0-1) |
-| `BM25_BOOST` | 0.5 | Keyword boost |
+| `HYBRID_ALPHA` | 0.75 | Semantic vs keyword (0-1) |
+| `BM25_BOOST` | 1.0 | Keyword boost |
 | `CACHE_ENABLED` | true | Enable caching |
 | `USE_RAG_FUSION` | false | Enable RRF fusion |
 | `USE_CRAG_EVALUATION` | false | Enable CRAG-lite |
@@ -255,9 +254,10 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 
 | Model | Path | Format |
 |-------|------|--------|
-| LLM | models/model/qwen2.5-3b-instruct.Q4_K_M.gguf | GGUF |
-| Embedding | models/embedding/vietnamese-bi-encoder | SentenceTransformer |
-| Reranker | models/bge-reranker-v2-m3 | CrossEncoder |
+| LLM (default) | models/model/Qwen2.5-3B-Instruct-Q5_K_M.gguf | GGUF |
+| LLM (legal) | models/model/Gemma-4-E2B-it-Q4_K_M.gguf | GGUF |
+| Embedding | models/embedding/bge-m3 | SentenceTransformer |
+| Reranker | models/reranker/bge-reranker-v2-m3 | CrossEncoder |
 
 ---
 
@@ -284,6 +284,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | intent_classifier | - | - |
 | response_validator | - | - |
 | **Total** | **~311+** | **~88%** |
+| **Test Files** | **19** | **~5,019 LOC** |
 
 ### 7.2 Test Commands
 

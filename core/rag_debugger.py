@@ -148,6 +148,9 @@ class RAGDebugger:
         self.load_config()
         self._setup_default_breakpoints()
 
+        # Verbosity level — lazy-loaded from config to avoid import cycle
+        self._verbosity = None
+
     def _setup_default_breakpoints(self):
         """Setup default breakpoints for RAG pipeline"""
         default_breakpoints = [
@@ -579,21 +582,48 @@ class RAGDebugger:
 
         return summary
 
+    @property
+    def verbosity(self):
+        if self._verbosity is None:
+            try:
+                from core.config_values import get_config
+                cfg = get_config()
+                self._verbosity = getattr(cfg, "DEBUG_VERBOSITY", "standard")
+            except Exception:
+                self._verbosity = "standard"
+        return self._verbosity
+
     def _serialize_value(self, value: Any) -> Any:
-        """Serialize value for JSON storage"""
+        """Serialize value for JSON storage with verbosity-aware truncation."""
         try:
-            if isinstance(value, (str, int, float, bool, type(None))):
+            if isinstance(value, (int, float, bool, type(None))):
+                return value
+            elif isinstance(value, str):
+                # String cap varies by verbosity
+                max_len = 200 if self.verbosity != "verbose" else 1000
+                if len(value) > max_len:
+                    return value[:max_len] + f"... [{len(value)} chars total]"
                 return value
             elif isinstance(value, (list, tuple)):
-                return [
-                    self._serialize_value(item) for item in value[:10]
-                ]  # Limit list size
+                max_items = 5 if self.verbosity == "compact" else 10
+                serialized = [
+                    self._serialize_value(item) for item in value[:max_items]
+                ]
+                if len(value) > max_items:
+                    serialized.append(f"... [{len(value)} items total]")
+                return serialized
             elif isinstance(value, dict):
-                return {
-                    k: self._serialize_value(v) for k, v in list(value.items())[:10]
-                }  # Limit dict size
+                max_keys = 5 if self.verbosity == "compact" else 10
+                serialized = {}
+                for k, v in list(value.items())[:max_keys]:
+                    serialized[k] = self._serialize_value(v)
+                if len(value) > max_keys:
+                    serialized["_truncated"] = f"{len(value)} keys total"
+                return serialized
             else:
-                return str(value)[:1000]  # Limit string length
+                s = str(value)
+                max_len = 200 if self.verbosity != "verbose" else 1000
+                return s[:max_len] + "..." if len(s) > max_len else s
         except Exception:
             return "<serialization_error>"
 

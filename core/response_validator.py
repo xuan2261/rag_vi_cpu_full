@@ -187,6 +187,65 @@ class ResponseValidator:
         response_lower = response.lower()
         return any(phrase in response_lower for phrase in self.NOT_FOUND_PHRASES)
 
+    def validate_citation_range(self, response: str, num_passages: int) -> dict:
+        """Validate that citation numbers in response are within range.
+
+        Args:
+            response: LLM response text
+            num_passages: Number of passages provided as context
+
+        Returns:
+            dict: {valid: bool, citation_numbers: list, out_of_range: list}
+        """
+        matches = self.CITATION_PATTERN.findall(response)
+        citation_numbers = sorted(set(int(m) for m in matches))
+
+        if not citation_numbers:
+            return {"valid": True, "citation_numbers": [], "out_of_range": []}
+
+        out_of_range = [n for n in citation_numbers if n < 1 or n > num_passages]
+
+        return {
+            "valid": len(out_of_range) == 0,
+            "citation_numbers": citation_numbers,
+            "out_of_range": out_of_range,
+        }
+
+    _ARTICLE_RE = re.compile(r'Điều\s+(\d+)')
+
+    def validate_article_references(self, response: str, passages_articles: list) -> dict:
+        """Validate that article numbers in response exist in passages.
+
+        Catches hallucinated references like 'Điều 85' when passages only have 'Điều 7'.
+
+        Args:
+            response: LLM response text
+            passages_articles: List of article titles from passages (e.g., ["Điều 7. ..."])
+
+        Returns:
+            dict: {valid: bool, referenced: list, hallucinated: list}
+        """
+        # Extract article numbers from response
+        response_articles = set(int(m) for m in self._ARTICLE_RE.findall(response))
+        if not response_articles:
+            return {"valid": True, "referenced": [], "hallucinated": []}
+
+        # Extract article numbers from passages
+        passage_article_nums = set()
+        for art in passages_articles:
+            for m in self._ARTICLE_RE.findall(str(art)):
+                passage_article_nums.add(int(m))
+
+        hallucinated = sorted(
+            f"Điều {n}" for n in response_articles if n not in passage_article_nums
+        )
+
+        return {
+            "valid": len(hallucinated) == 0,
+            "referenced": sorted(f"Điều {n}" for n in response_articles),
+            "hallucinated": hallucinated,
+        }
+
 
 # Singleton with thread-safe initialization
 _validator: Optional[ResponseValidator] = None
@@ -258,11 +317,34 @@ def validate_and_retry_response(
         and len(ctx_items) > 0
     )
 
-    if not (is_echo or is_false_not_found):
+    # Fix C: Also retry when citations missing (but good context exists)
+    is_missing_citations = (
+        any("Missing citations" in i for i in validation.issues)
+        and top_rerank_score > 0.7
+        and len(ctx_items) > 0
+    )
+
+    # Fix C: Check for hallucinated article numbers
+    is_hallucinated_article = False
+    if ctx_items:
+        passages_articles = [
+            item.get("meta", {}).get("article", "") for item in ctx_items
+        ]
+        article_check = validator.validate_article_references(ans, passages_articles)
+        if not article_check["valid"]:
+            is_hallucinated_article = True
+            logger.warning("Hallucinated articles detected: %s", article_check["hallucinated"])
+
+    if not (is_echo or is_false_not_found or is_missing_citations or is_hallucinated_article):
         return ans  # Non-critical issues, return as-is
 
     # Retry with simplified prompt
-    retry_reason = "false not-found" if is_false_not_found else "echo response"
+    reasons = []
+    if is_false_not_found: reasons.append("false not-found")
+    if is_echo: reasons.append("echo response")
+    if is_missing_citations: reasons.append("missing citations")
+    if is_hallucinated_article: reasons.append("hallucinated articles")
+    retry_reason = ", ".join(reasons)
     logger.warning("Retrying due to %s", retry_reason)
     try:
         retry_sys = (

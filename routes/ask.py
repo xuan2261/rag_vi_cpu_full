@@ -82,6 +82,19 @@ class AskReq(BaseModel):
 router = APIRouter(tags=["ask"])
 
 
+# --- Think-block stripping for Qwen3 ---
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+def _strip_think_blocks(text: str) -> str:
+    """Remove <think>...</think> blocks from LLM output.
+
+    Qwen3 models emit internal reasoning in <think> tags.
+    This strips them from the final answer.
+    """
+    return _THINK_BLOCK_RE.sub("", text).strip()
+
+
 def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     """Shared retrieval logic for sync and stream endpoints."""
     rag_logger = state.rag_logger
@@ -136,10 +149,34 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
 
     ctx_items = ctx_items[:req.top_k]
 
-    # Context formatting
+    # Adaptive passage selection — drop low-quality passages to reduce context
+    config = get_config()
+    if config.ADAPTIVE_RETRIEVAL and len(ctx_items) > config.ADAPTIVE_MIN_PASSAGES:
+        from core.pipeline_executor import adaptive_passage_selection
+        ctx_items = adaptive_passage_selection(
+            ctx_items,
+            max_k=req.top_k,
+            min_passages=config.ADAPTIVE_MIN_PASSAGES,
+            score_ratio=config.ADAPTIVE_SCORE_RATIO,
+            gap_threshold=config.ADAPTIVE_GAP_THRESHOLD,
+        )
+
+    # Context formatting — apply model-specific budget
     rag_logger.start_timer("context_formatting")
-    context = format_context(ctx_items)
+    config = get_config()
+    llm_path = req.llm_model or state.current_llm_path or ""
+    budget = config.get_context_budget_for_model(llm_path)
+    context = format_context(
+        ctx_items,
+        max_tokens=budget["max_context_tokens"],
+        max_passages=budget["max_passages"],
+    )
     format_time = rag_logger.end_timer("context_formatting", log_result=False)
+
+    # Cap ctx_items to match actual passages in context (budget max_passages)
+    max_p = budget["max_passages"]
+    if max_p and len(ctx_items) > max_p:
+        ctx_items = ctx_items[:max_p]
 
     return q_norm, index, chunks, bm25, ctx_items, context, retrieval_time, format_time
 
@@ -186,13 +223,6 @@ def _build_prompts(req, state, context, q):
     render_kwargs = {"context": context, "question": q}
     if history:
         render_kwargs["history"] = history
-    elif not use_vi_qwen:
-        tail = (
-            "- Nếu không tìm thấy thông tin: trả lời \"Không tìm thấy trong tài liệu hiện có.\"\n- KHÔNG thêm câu kết thừa như \"cần kiểm chứng thêm\", \"tùy thuộc vào...\", \"nếu thông tin còn thiếu...\"."
-            if not strict_mode
-            else '- Nếu thiếu ngữ cảnh: nêu rõ "không đủ căn cứ".'
-        )
-        render_kwargs["tail"] = tail
 
     rendered = template.render(**render_kwargs)
 
@@ -200,7 +230,10 @@ def _build_prompts(req, state, context, q):
         # Vi-Qwen2-RAG: use ONLY the template's short system prompt (no base_sys)
         sys_prompt = rendered["system"]
     else:
-        base_sys = state.system_prompt if hasattr(state, "system_prompt") and state.system_prompt else ""
+        # Load system prompt theo model (Qwen3 dung prompt rieng, default dung v6)
+        config = get_config()
+        llm_path = req.llm_model or state.current_llm_path or ""
+        base_sys = config.get_system_prompt_for_model(llm_path)
         template_sys = rendered["system"]
         sys_prompt = f"{base_sys}\n\n{template_sys}" if base_sys and template_sys else (base_sys or template_sys)
     user_prompt = rendered["user"]
@@ -467,21 +500,27 @@ def api_ask(req: AskReq):
     gen_params = get_config().get_generation_params(
         req.llm_model or current_llm_path or ""
     )
-    out = llm.create_chat_completion(
-        messages=[
+    chat_kwargs = {
+        "messages": [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        temperature=gen_params["temperature"],
-        max_tokens=gen_params["max_tokens"],
-        top_p=gen_params.get("top_p", get_config().TOP_P),
-        repeat_penalty=gen_params.get("repeat_penalty", get_config().REPEAT_PENALTY),
-        stream=False,
-    )
+        "temperature": gen_params["temperature"],
+        "max_tokens": gen_params["max_tokens"],
+        "top_p": gen_params.get("top_p", get_config().TOP_P),
+        "repeat_penalty": gen_params.get("repeat_penalty", get_config().REPEAT_PENALTY),
+        "stream": False,
+    }
+    # top_k chi them khi co gia tri (llama-cpp-python ho tro top_k)
+    if "top_k" in gen_params:
+        chat_kwargs["top_k"] = gen_params["top_k"]
+
+    out = llm.create_chat_completion(**chat_kwargs)
     generation_time = rag_logger.end_timer("llm_generation", log_result=False)
 
     raw_ans = out["choices"][0]["message"]["content"] or ""
-    ans = clean_response_text(raw_ans)
+    ctx_articles = [item.get("meta", {}).get("article", "") for item in ctx_items]
+    ans = clean_response_text(raw_ans, question=req.question, ctx_articles=ctx_articles)
 
     # Validate response quality — retry/fallback if echo or false not-found
     ans = validate_and_retry_response(
@@ -538,7 +577,7 @@ def api_ask(req: AskReq):
     for i, s in enumerate(ctx_items):
         source_path = s["meta"]["source"]
         title = nice_title(source_path)
-        article = s["meta"].get("article", "")
+        article = s["meta"].get("article", "") or s["meta"].get("article_full", "")
         if not article:
             text = s.get("text", "")
             match = re.search(r"Điều\s+(\d+)(?:\.\s*([^\.]{0,50}))?", text)
@@ -554,7 +593,7 @@ def api_ask(req: AskReq):
         answer=ans, answer_length=len(ans) if ans else 0, citations_count=len(cites),
         total_time=total_time, generation_time=generation_time, retrieval_time=retrieval_time,
         tokens_used=tokens_used, tokens_per_second=tokens_per_second,
-        context_length=len(context), context_passages_count=len(ctx_items),
+        context_length=len(context), context_passages_count=len(re.findall(r'^\[\d+\]', context, re.MULTILINE)),
         llm_model_used=req.llm_model or current_llm_path,
         emb_model_used=req.emb_model or current_emb_path,
         reranker_used=req.use_reranker, hybrid_search_used=req.use_hybrid,

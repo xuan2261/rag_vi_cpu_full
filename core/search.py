@@ -43,7 +43,7 @@ def _extract_institution_label(item: Dict) -> str:
 
 
 def format_context_with_token_limit(
-    items: List[Dict], max_tokens: int = None, logger=None
+    items: List[Dict], max_tokens: int = None, logger=None, max_passages: int = None
 ) -> str:
     """
     Format context with token limit to prevent context window overflow.
@@ -54,6 +54,7 @@ def format_context_with_token_limit(
         items: List of context items with 'meta' and 'text' fields
         max_tokens: Maximum number of tokens allowed (uses config if None)
         logger: Optional logger for debugging
+        max_passages: Maximum passages to include (applied before formatting)
 
     Returns:
         Formatted context string
@@ -63,18 +64,28 @@ def format_context_with_token_limit(
         max_tokens = getattr(config, "MAX_CONTEXT_TOKENS", 2048)
     max_passage_chars = getattr(config, "MAX_PASSAGE_CHARS", 800)
 
-    # Dynamic sizing: reduce per-passage chars when many passages to keep
-    # total context concise. 1 passage=full budget, 5 passages=60% each.
+    # Apply passage cap BEFORE formatting
+    if max_passages is not None and len(items) > max_passages:
+        if logger:
+            logger.step_debugging(
+                f"Passage cap applied: {len(items)} → {max_passages} passages"
+            )
+        items = items[:max_passages]
+
+    # Dynamic sizing: derive per-passage budget from actual token limit.
+    # ~4 chars/token for Vietnamese → total_char_budget = max_tokens * 4.
+    # Floor at 2000 to preserve structured content (a/b/c/d conditions).
     n_items = len(items) if items else 1
     if n_items > 1:
-        dynamic_budget = max(1500, 8000 // n_items)
+        total_char_budget = max_tokens * 4  # approximate
+        dynamic_budget = max(2000, total_char_budget // n_items)
         max_passage_chars = min(max_passage_chars, dynamic_budget)
 
     lines = []
     total_tokens = 0
 
     for i, it in enumerate(items, 1):
-        art = it["meta"].get("article", "")
+        art = it["meta"].get("article", "") or it["meta"].get("article_full", "")
         src = it["meta"]["source"]
         title = nice_title(src)
 
@@ -115,36 +126,25 @@ def format_context(items: List[Dict], logger=None) -> str:
 
 def reorder_context(items: List[Dict], logger=None) -> List[Dict]:
     """
-    Sắp xếp lại danh sách context items để chống hiệu ứng "Lost in the Middle".
-    Đặt các chunk có điểm số cao nhất ở đầu và cuối, các chunk còn lại ở giữa.
+    Sort context items by rerank_score descending.
+    Simple descending order works better with small LLMs (1-3B) that have
+    limited attention span — most relevant passage first ensures it gets used.
 
     Args:
         items: List of context items with optional 'rerank_score' field
         logger: Optional logger for debugging
 
     Returns:
-        Reordered list of context items
+        Sorted list of context items (highest score first)
     """
     if not items or "rerank_score" not in items[0]:
         return items
 
-    # Sắp xếp các items theo rerank_score giảm dần
     sorted_items = sorted(items, key=lambda x: x.get("rerank_score", 0), reverse=True)
 
-    if len(sorted_items) < 3:
-        return sorted_items
-
-    # Lấy item tốt nhất, tốt thứ hai và các items còn lại
-    best_item = sorted_items[0]
-    second_best_item = sorted_items[1]
-    rest_items = sorted_items[2:]
-
-    # Tạo danh sách đã sắp xếp lại: item tốt nhất -> các item còn lại -> item tốt thứ hai
-    reordered_list = [best_item] + rest_items + [second_best_item]
-
     if logger:
-        logger.step_debugging("Context reordered to combat 'Lost in the Middle'")
-    return reordered_list
+        logger.step_debugging("Context sorted by rerank_score descending")
+    return sorted_items
 
 
 def calculate_hybrid_score(

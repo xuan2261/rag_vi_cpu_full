@@ -1,0 +1,164 @@
+┌─────────────────────────────────────────────────────────────────────────┐
+│             RAG LLM MODEL ARCHITECTURE - QUICK REFERENCE                │
+└─────────────────────────────────────────────────────────────────────────┘
+
+🎯 KEY FINDINGS
+
+1️⃣  MODEL FORMAT
+    • GGUF (quantized binary format)
+    • Quantization: Q4_K_M (4-bit) for CPU efficiency
+    • Size: 0.9 - 2.0 GB per model
+    • Location: models/model/*.gguf
+
+2️⃣  INFERENCE ENGINES
+    ┌─────────────────┬─────────────────────────────────────────────┐
+    │ Component       │ Library & Version                           │
+    ├─────────────────┼─────────────────────────────────────────────┤
+    │ LLM             │ llama-cpp-python v0.3.16 (Llama class)      │
+    │ Embedding       │ sentence-transformers via FlagEmbedding     │
+    │ Reranker        │ FlagEmbedding v1.2.10 (FlagReranker)       │
+    │ Vector Search   │ FAISS v1.8.0.post1 (CPU variant)          │
+    │ Keyword Search  │ rank-bm25 v0.2.2                          │
+    └─────────────────┴─────────────────────────────────────────────┘
+
+3️⃣  LOADING ARCHITECTURE
+    
+    File: core/model_initializer.py
+    
+    ┌────────────────────┐
+    │ load_llm()         │  Lines 70-191
+    │ - Llama instance   │  - Thread-safe singleton cache
+    │ - Warmup phase     │  - Config-based parameters
+    │ - Performance track│  - GGUF format
+    └────────────────────┘
+    
+    ┌────────────────────┐
+    │ load_emb()         │  Lines 194-238
+    │ - SentenceXformer  │  - HuggingFace model dir
+    │ - Singleton cache  │  - Thread-safe
+    └────────────────────┘
+    
+    ┌────────────────────┐
+    │ load_reranker()    │  Lines 241-292
+    │ - FlagReranker     │  - Optional (graceful fallback)
+    │ - GPU/CPU capable  │  - FP16 support
+    └────────────────────┘
+
+4️⃣  KEY CONFIGURATION (core/config_values.py)
+    
+    DEFAULTS:
+    ├─ n_ctx: 16384 tokens (context window)
+    ├─ n_gpu_layers: 0 (CPU-only ⭐)
+    ├─ n_threads: os.cpu_count() or 4
+    ├─ n_batch: 8192 (prompt processing)
+    ├─ use_mmap: True (memory-map)
+    ├─ use_mlock: True (RAM lock, prevent swap)
+    │
+    ├─ max_tokens: 1500 (response max)
+    ├─ temperature: 0.1 (low = deterministic)
+    ├─ top_p: 0.9 (nucleus sampling)
+    └─ repeat_penalty: 1.15 (prevent repetition)
+    
+    MODEL-SPECIFIC PROFILES (auto-detected):
+    • arcee-vylinh: temp=0.25, max_tokens=1024, penalty=1.1
+    • vi-qwen2: temp=0.1, max_tokens=1024, penalty=1.15
+
+5️⃣  STARTUP SEQUENCE
+    
+    1. get_config()
+       └─ Load .env + defaults
+    
+    2. init_model_paths(llm_path, emb_path)
+       └─ Set global paths
+    
+    3. load_llm()
+       ├─ Create Llama instance
+       ├─ Run warmup (Vietnamese sample)
+       └─ Track metrics
+    
+    4. load_emb()
+       └─ Load SentenceTransformer
+    
+    5. load_reranker()
+       └─ Load FlagReranker (optional)
+    
+    6. Ready for inference
+
+6️⃣  CACHING STRATEGY
+    
+    Pattern: Thread-safe singleton
+    
+    Global Variables:
+    ├─ _llm_cache → Llama instance
+    ├─ _emb_cache → SentenceTransformer
+    ├─ _reranker_cache → FlagReranker
+    ├─ _current_llm_path → Track current LLM
+    └─ _current_emb_path → Track current embedding
+    
+    Thread-safety: threading.Lock()
+    Invalidation: When path changes
+    
+7️⃣  MEMORY & CONSTRAINTS
+    
+    Size Breakdown:
+    ├─ LLM: 0.9 - 2.0 GB (Q4_K_M)
+    ├─ Embedding: ~500 MB
+    ├─ Reranker: ~500 MB
+    └─ Total: ~3.5 GB
+    
+    Context Limits:
+    ├─ Max context: 16384 tokens
+    ├─ Max context in prompt: 4096 tokens
+    ├─ Chunk size: 1200 chars
+    └─ Top-K default: 5 passages
+    
+    CPU-Only:
+    • N_GPU_LAYERS=0 (no CUDA required)
+    • mmap + mlock prevent disk swap
+    • Quantization balances speed/quality
+
+8️⃣  STRENGTHS ✅
+    
+    ✓ GGUF format: CPU-friendly, no conversion needed
+    ✓ llama-cpp-python: Direct C++ backend for speed
+    ✓ Config-driven: All params in config_values.py
+    ✓ Thread-safe: Prevents concurrent model loads
+    ✓ Model profiles: Auto-detect optimal params
+    ✓ Warmup phase: Model ready before serving
+    ✓ Graceful fallback: Reranker optional
+    ✓ Memory optimization: mmap + mlock + quantization
+
+9️⃣  CONSIDERATIONS ⚠️
+    
+    ⚠ CPU-only by default (N_GPU_LAYERS=0)
+    ⚠ No GPU acceleration in production default
+    ⚠ Path normalization: May have edge cases
+    ⚠ No dynamic model swapping: Requires reload
+    ⚠ Minimum 3-4 GB RAM required
+
+🔟 FILES & LOCATIONS
+    
+    Core Files:
+    ├─ core/model_initializer.py → Main model loading
+    ├─ core/config_values.py → Configuration singleton
+    ├─ core/model_loader.py → Path normalization
+    ├─ core/pipeline_executor.py → Inference pipeline
+    └─ index_and_run.py → Entry point
+    
+    Model Directories:
+    ├─ models/model/ → GGUF files
+    ├─ models/embedding/ → Embedding models
+    └─ models/bge-reranker-v2-m3/ → Reranker
+
+═══════════════════════════════════════════════════════════════════════════
+
+INFERENCE PATH:
+
+Query → Embedding (SentenceTransformer) → FAISS/BM25 Search → 
+  Reranking (FlagReranker) → Format Context → 
+  LLM Response (Llama-cpp) → Stream Output
+
+═══════════════════════════════════════════════════════════════════════════
+
+FULL REPORT: plans/reports/Explore-260404-0449-llm-model-architecture.md
+

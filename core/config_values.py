@@ -78,13 +78,26 @@ class RAGConfig:
         # --- LLM runtime ---
         self.CTX_LEN = safe_int("CTX_LEN", 16384)          # Do dai context window (tokens)
         self.N_GPU_LAYERS = safe_int("N_GPU_LAYERS", 0)     # So layer offload GPU (0 = CPU only)
-        self.N_THREADS = safe_int("N_THREADS", os.cpu_count() or 4)  # So luong CPU threads
+
+        # Physical cores only — hyperthreads gay contention cho LLM inference
+        try:
+            import psutil
+            _default_threads = psutil.cpu_count(logical=False) or os.cpu_count() or 4
+        except ImportError:
+            _default_threads = max(1, (os.cpu_count() or 4) // 2)  # Fallback: chia 2
+        self.N_THREADS = safe_int("N_THREADS", _default_threads)
 
         # --- LLM optimization (toi uu cho 80GB RAM) ---
-        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 8192)   # Batch size cho prompt processing (8192 giup cold-start nhanh hon)
+        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 4096)   # 4096 = sweet spot cho CPU don, tranh cache thrashing
         self.LLM_USE_MMAP = safe_bool("LLM_USE_MMAP", True)   # Memory-map model, load nhanh hon
         self.LLM_USE_MLOCK = safe_bool("LLM_USE_MLOCK", True) # Khoa model trong RAM, tranh swap
         self.LLM_OFFLOAD_KVCACHE = safe_bool("LLM_OFFLOAD_KVCACHE", True)  # Offload KV cache len GPU
+
+        # KV cache quantization — giam memory bandwidth, tang throughput
+        self.LLM_KV_CACHE_TYPE = safe_str("LLM_KV_CACHE_TYPE", "q8_0")
+        # q8_0 = sweet spot (50% less bandwidth, minimal quality loss)
+        # f16 = full precision (default truoc day)
+        # q4_0 = aggressive (dung khi memory tight)
 
         # --- LLM generation params (defaults, co the override theo model) ---
         self.MAX_TOKENS = safe_int("MAX_TOKENS", 1500)           # So token toi da cho cau tra loi
@@ -105,6 +118,18 @@ class RAGConfig:
                 "temperature": 0.1,     # Khuyen nghi tu AITeamVN
                 "max_tokens": 1024,     # Tang tu 800 → tranh cat output truoc muc d) Thanh tich
                 "repeat_penalty": 1.15, # Giu nguyen
+            },
+            "qwen3": {
+                "temperature": 0.7,       # Khuyen nghi chinh thuc non-thinking mode
+                "top_p": 0.8,             # Khuyen nghi chinh thuc non-thinking mode
+                "top_k": 20,              # Khuyen nghi chinh thuc
+                "repeat_penalty": 1.1,    # Nhe, tranh language mixing
+                "max_tokens": 1500,
+                "system_prompt_file": "system_prompt_qwen3.txt",
+                "strip_thinking": True,   # Strip <think>...</think> block
+                # Context budget — target TTFT < 6s tren CPU
+                "max_context_tokens": 1200,   # ~5K chars, TTFT < 6s
+                "max_passages": 3,            # Hard cap: 3 passages (debug shows >4 causes TTFT > 6s)
             },
         }
 
@@ -152,20 +177,32 @@ class RAGConfig:
         self.RERANKER_BATCH_SIZE = safe_int("RERANKER_BATCH_SIZE", 16)   # Batch size reranker
         self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 15)  # So ung vien toi da qua reranker (tang tu 8 de tang recall cho KB co nhieu chunk tuong tu)
         self.RERANKER_MIN_SCORE = safe_float("RERANKER_MIN_SCORE", 0.2)       # Diem toi thieu de giu lai (tang tu 0.15 de loc som hon)
-        self.RERANKER_MIN_PASSAGES = safe_int("RERANKER_MIN_PASSAGES", 2)      # So passage toi thieu phai giu lai
+        self.RERANKER_MIN_PASSAGES = safe_int("RERANKER_MIN_PASSAGES", 3)      # So passage toi thieu phai giu lai (tang tu 2 de dam bao du context cho LLM)
 
         # --- Context ---
         self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 4096)  # So token toi da trong context gui LLM (tang tu 2560 de chua du passage lon hon)
-        self.MAX_PASSAGE_CHARS = safe_int("MAX_PASSAGE_CHARS", 3000)    # So ky tu toi da moi passage truoc khi gui LLM (tang tu 1200 de giu du a/b/c/d structured content)
+        self.MAX_PASSAGE_CHARS = safe_int("MAX_PASSAGE_CHARS", 3000)    # So ky tu toi da moi passage (tang tu 2000 de giu du structured content nhu dieu kien a/b/c/d)
 
         # --- Parallel search (Phase 5) ---
         self.USE_PARALLEL_SEARCH = safe_bool("USE_PARALLEL_SEARCH", True)    # Chay FAISS+BM25 song song
         self.PARALLEL_SEARCH_WORKERS = safe_int("PARALLEL_SEARCH_WORKERS", 4)  # So worker song song
 
+        # --- Adaptive retrieval (AdaGReS strategy) ---
+        self.ADAPTIVE_RETRIEVAL = safe_bool("ADAPTIVE_RETRIEVAL", True)
+        self.ADAPTIVE_SCORE_RATIO = safe_float("ADAPTIVE_SCORE_RATIO", 0.3)    # passage < top_score * ratio => drop
+        self.ADAPTIVE_GAP_THRESHOLD = safe_float("ADAPTIVE_GAP_THRESHOLD", 0.3)  # gap > threshold => cut
+        self.ADAPTIVE_MIN_PASSAGES = safe_int("ADAPTIVE_MIN_PASSAGES", 2)  # luon giu it nhat n passages
+
         # --- Processing ---
         self.STRICT_MODE = safe_bool("STRICT_MODE", False)   # Che do nghiem ngat (chi tra loi khi du can cu)
         self.CHUNK_SIZE = safe_int("CHUNK_SIZE", 1200)       # Kich thuoc chunk (ky tu)
         self.TOP_K_DEFAULT = safe_int("TOP_K_DEFAULT", 5)    # So ket qua tra ve mac dinh
+
+        # --- Debug settings ---
+        self.DEBUG_VERBOSITY = safe_str("DEBUG_VERBOSITY", "compact")
+        # compact: chi scores/timing/metadata keys (production)
+        # standard: text truncated 200 chars (default)
+        # verbose: full dump 1000 chars (development debugging)
 
         # --- System prompt ---
         prompt_file = self.ROOT / "system_prompt_vi_v6.txt"
@@ -190,12 +227,69 @@ class RAGConfig:
             "top_p": self.TOP_P,
             "repeat_penalty": self.REPEAT_PENALTY,
         }
+        # Metadata keys — khong phai generation params
+        _META_KEYS = {"system_prompt_file", "strip_thinking"}
+        path_lower = llm_path.lower()
+        matched_profile = None
+        matched_overrides = None
+        for key, overrides in self.MODEL_PROFILES.items():
+            if key in path_lower:
+                matched_profile = key
+                matched_overrides = overrides
+                params.update(
+                    {k: v for k, v in overrides.items() if k not in _META_KEYS}
+                )
+                break
+        # Expose metadata cho caller
+        params["_profile_name"] = matched_profile
+        params["_strip_thinking"] = (
+            matched_overrides.get("strip_thinking", False)
+            if matched_overrides else False
+        )
+        return params
+
+    def get_system_prompt_for_model(self, llm_path: str = "") -> str:
+        """Tra ve system prompt toi uu theo model dang dung.
+        Neu model co system_prompt_file rieng -> load file do.
+        Neu khong -> tra ve SYSTEM_PROMPT mac dinh."""
         path_lower = llm_path.lower()
         for key, overrides in self.MODEL_PROFILES.items():
             if key in path_lower:
-                params.update(overrides)
+                prompt_file = overrides.get("system_prompt_file")
+                if prompt_file:
+                    full_path = self.ROOT / prompt_file
+                    if full_path.exists():
+                        return load_text_file(full_path, self.SYSTEM_PROMPT)
                 break
-        return params
+        return self.SYSTEM_PROMPT
+
+    def get_context_budget_for_model(self, llm_path: str = "") -> dict:
+        """Lay context budget dua tren model profile.
+
+        Returns:
+            dict: {max_context_tokens: int, max_passages: int}
+        """
+        defaults = {
+            "max_context_tokens": getattr(self, "MAX_CONTEXT_TOKENS", 4096),
+            "max_passages": 10,  # Khong gioi han mac dinh
+        }
+
+        if not llm_path:
+            return defaults
+
+        llm_lower = llm_path.lower()
+        for key, profile in self.MODEL_PROFILES.items():
+            if key in llm_lower:
+                return {
+                    "max_context_tokens": profile.get(
+                        "max_context_tokens", defaults["max_context_tokens"]
+                    ),
+                    "max_passages": profile.get(
+                        "max_passages", defaults["max_passages"]
+                    ),
+                }
+
+        return defaults
 
 
 # --- Singleton accessor ---

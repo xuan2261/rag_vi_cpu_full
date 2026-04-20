@@ -115,7 +115,7 @@ INTENT_KWS = {
     "ngoai_ngu": ["ngoại ngữ", "bậc", "khung 6 bậc", "trình độ ngoại ngữ"],
     "quy_trinh": ["quy trình", "thủ tục", "xét duyệt", "hồ sơ", "đăng ký"],
     "thoi_gian": ["thời gian", "năm", "tối thiểu", "kinh nghiệm"],
-    "bang_cap": ["bằng cấp", "thạc sĩ", "tiến sĩ", "chuyên khoa", "tốt nghiệp"],
+    "bang_cap": ["bằng cấp", "thạc sĩ", "tiến sĩ", "chuyên khoa"],
 }
 
 # =============================================================================
@@ -260,6 +260,7 @@ def detect_role_rank_from_chunk(text: str) -> tuple:
     role = detect_role_from_chunk(text)
 
     # Detect rank - IMPORTANT: Check "cao cấp" before "chính"
+    # Use specific patterns to avoid false positives from "chính trị", "chính sách"
     rank = "khac"
     if (
         "cao cấp" in text_lower
@@ -268,8 +269,14 @@ def detect_role_rank_from_chunk(text: str) -> tuple:
     ):
         rank = "cao_cap"
     elif (
-        "chính" in text_lower or "ngạch chính" in text_lower or "hạng ii" in text_lower
+        "ngạch chính" in text_lower
+        or "hạng ii" in text_lower
+        or re.search(r"(giảng viên|giáo viên|nghiên cứu viên|kỹ sư)\s+chính", text_lower)
     ):
         rank = "chinh"
+    elif role != "khac":
+        # Has a known role but NO explicit rank modifier → khởi đầu (entry-level)
+        # E.g. "Giảng viên trường cao đẳng" (Điều 25) = ngạch khởi đầu
+        rank = "khoi_dau"
 
     return (role, rank)

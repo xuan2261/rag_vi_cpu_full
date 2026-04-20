@@ -38,12 +38,7 @@ class PromptTemplate:
         Raises:
             ValueError: If required variable is missing.
         """
-        # Provide default values for optional variables
         render_kwargs = kwargs.copy()
-
-        # Handle optional 'tail' variable with empty default
-        if "tail" not in render_kwargs and "tail" in self.variables:
-            render_kwargs["tail"] = ""
 
         try:
             system = self.system_prompt.format(**render_kwargs) if self.system_prompt else ""
@@ -54,7 +49,7 @@ class PromptTemplate:
 
     def get_required_variables(self) -> List[str]:
         """Return list of required variables for this template."""
-        return [v for v in self.variables if v != "tail"]
+        return list(self.variables)
 
     def __repr__(self) -> str:
         return f"PromptTemplate(name='{self.name}', variables={self.variables})"

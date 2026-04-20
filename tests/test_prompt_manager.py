@@ -34,22 +34,18 @@ class TestPromptTemplate:
         assert "AI is artificial intelligence." in result["user"]
         assert result["system"] == "You are a helpful assistant."
 
-    def test_render_with_optional_tail(self):
-        """Test rendering with optional tail variable."""
+    def test_render_with_all_variables(self):
+        """Test rendering with all declared variables."""
         config = {
             "system": "System prompt",
-            "user": "Question: {question}\n{tail}",
-            "variables": ["question", "tail"]
+            "user": "Question: {question}\nHistory: {history}",
+            "variables": ["question", "history"]
         }
         template = PromptTemplate("test", config)
 
-        # Without tail - should use empty default
-        result = template.render(question="Test?")
+        result = template.render(question="Test?", history="Previous conversation")
         assert "Test?" in result["user"]
-
-        # With tail
-        result_with_tail = template.render(question="Test?", tail="Extra info")
-        assert "Extra info" in result_with_tail["user"]
+        assert "Previous conversation" in result["user"]
 
     def test_render_missing_required_variable(self):
         """Test that missing required variable raises ValueError."""
@@ -66,16 +62,16 @@ class TestPromptTemplate:
         assert "context" in str(exc_info.value)
 
     def test_get_required_variables(self):
-        """Test getting required variables (excluding tail)."""
+        """Test getting required variables."""
         config = {
-            "variables": ["question", "context", "tail"]
+            "variables": ["question", "context", "history"]
         }
         template = PromptTemplate("test", config)
 
         required = template.get_required_variables()
         assert "question" in required
         assert "context" in required
-        assert "tail" not in required
+        assert "history" in required
 
     def test_empty_system_prompt(self):
         """Test template with empty system prompt."""

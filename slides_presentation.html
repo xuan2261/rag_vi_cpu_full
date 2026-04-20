@@ -1,0 +1,1958 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot AI HVHQ - Trợ lý AI Hỏi đáp Thông minh</title>
+    <meta name="description" content="Bài thuyết trình Chatbot AI HVHQ cho Cuộc thi Sáng tạo KH&CN - Học viện Hải quân Việt Nam">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+    <style>
+        /* === DARK THEME (default) === */
+        :root, [data-theme="dark"] {
+            --navy: #0a1628;
+            --navy-light: #132040;
+            --navy-mid: #1a2d50;
+            --accent-blue: #3b82f6;
+            --accent-cyan: #06b6d4;
+            --accent-green: #10b981;
+            --accent-orange: #f59e0b;
+            --accent-red: #ef4444;
+            --accent-purple: #8b5cf6;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border: rgba(59,130,246,0.2);
+            --glass: rgba(255,255,255,0.05);
+            --glass-border: rgba(255,255,255,0.1);
+            --bg-glow: rgba(59,130,246,0.08);
+            --nav-bg: rgba(10,22,40,0.9);
+            --vs-bad-bg: rgba(239,68,68,0.1);
+            --vs-bad-border: rgba(239,68,68,0.3);
+            --vs-good-bg: rgba(16,185,129,0.1);
+            --vs-good-border: rgba(16,185,129,0.3);
+            --code-bg: rgba(59,130,246,0.15);
+            --table-header-bg: rgba(59,130,246,0.15);
+        }
+        /* === LIGHT THEME === */
+        [data-theme="light"] {
+            --navy: #f0f4f8;
+            --navy-light: #e2e8f0;
+            --navy-mid: #cbd5e1;
+            --accent-blue: #2563eb;
+            --accent-cyan: #0891b2;
+            --accent-green: #059669;
+            --accent-orange: #d97706;
+            --accent-red: #dc2626;
+            --accent-purple: #7c3aed;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #94a3b8;
+            --border: rgba(37,99,235,0.2);
+            --glass: rgba(0,0,0,0.03);
+            --glass-border: rgba(0,0,0,0.1);
+            --bg-glow: rgba(37,99,235,0.06);
+            --nav-bg: rgba(240,244,248,0.95);
+            --vs-bad-bg: rgba(239,68,68,0.08);
+            --vs-bad-border: rgba(220,38,38,0.25);
+            --vs-good-bg: rgba(5,150,105,0.08);
+            --vs-good-border: rgba(5,150,105,0.25);
+            --code-bg: rgba(37,99,235,0.1);
+            --table-header-bg: rgba(37,99,235,0.1);
+        }
+        [data-theme="light"] .stat-value {
+            background: linear-gradient(135deg, #2563eb, #0891b2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        [data-theme="light"] h1 .highlight {
+            background: linear-gradient(135deg, #2563eb, #0891b2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        [data-theme="light"] .glow-blue {
+            box-shadow: 0 0 20px rgba(37,99,235,0.1),
+                        inset 0 0 20px rgba(37,99,235,0.03);
+        }
+        [data-theme="light"] .progress-bar .fill {
+            background: linear-gradient(90deg, #2563eb, #0891b2);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: var(--navy);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100%;
+            width: 100%;
+        }
+        /* Slide container */
+        .slides-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        .slide {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 4vh 6vw 70px;
+            opacity: 0;
+            transform: translateX(60px);
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: none;
+            overflow-y: auto;
+        }
+        .slide.active {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: auto;
+        }
+        .slide.prev {
+            opacity: 0;
+            transform: translateX(-60px);
+        }
+        /* Background effects */
+        .slide::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -20%;
+            width: 600px;
+            height: 600px;
+            background: radial-gradient(circle, var(--bg-glow) 0%, transparent 70%);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        /* Typography */
+        .slide-number {
+            position: absolute;
+            top: 2vh;
+            right: 3vw;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            font-weight: 500;
+            letter-spacing: 0.05em;
+        }
+        h1 {
+            font-size: clamp(2rem, 4vw, 3.2rem);
+            font-weight: 800;
+            margin-bottom: 1.5rem;
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+        }
+        h1 .highlight {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        h2 {
+            font-size: clamp(1.4rem, 2.5vw, 2rem);
+            font-weight: 700;
+            margin-bottom: 1.2rem;
+            color: var(--accent-cyan);
+            letter-spacing: -0.01em;
+        }
+        h3 {
+            font-size: clamp(1rem, 1.6vw, 1.3rem);
+            font-weight: 600;
+            margin-bottom: 0.6rem;
+            color: var(--accent-blue);
+        }
+        p, li {
+            font-size: clamp(0.85rem, 1.3vw, 1.05rem);
+            line-height: 1.7;
+            color: var(--text-secondary);
+        }
+        .lead {
+            font-size: clamp(1rem, 1.5vw, 1.2rem);
+            color: var(--text-primary);
+            font-weight: 400;
+        }
+        strong { color: var(--text-primary); font-weight: 600; }
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--code-bg);
+            padding: 0.15em 0.4em;
+            border-radius: 4px;
+            font-size: 0.88em;
+            color: var(--accent-cyan);
+        }
+        /* Lists */
+        ul, ol {
+            list-style: none;
+            padding: 0;
+        }
+        li {
+            position: relative;
+            padding-left: 1.6em;
+            margin-bottom: 0.5em;
+        }
+        li::before {
+            content: '▸';
+            position: absolute;
+            left: 0;
+            color: var(--accent-blue);
+            font-weight: bold;
+        }
+        /* Cards & Panels */
+        .card {
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 1.2rem 1.5rem;
+            backdrop-filter: blur(10px);
+        }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: clamp(0.75rem, 1.1vw, 0.92rem);
+            margin: 0.8rem 0;
+        }
+        th {
+            background: var(--table-header-bg);
+            color: var(--accent-cyan);
+            font-weight: 600;
+            text-align: left;
+            padding: 0.6rem 0.8rem;
+            border-bottom: 2px solid var(--border);
+        }
+        td {
+            padding: 0.5rem 0.8rem;
+            border-bottom: 1px solid var(--glass-border);
+            color: var(--text-secondary);
+        }
+        tr:hover td { background: var(--glass); }
+        /* Badges & Tags */
+        .badge {
+            display: inline-block;
+            padding: 0.2em 0.7em;
+            border-radius: 20px;
+            font-size: 0.8em;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+        }
+        .badge-blue { background: rgba(59,130,246,0.2); color: var(--accent-blue); }
+        .badge-green { background: rgba(16,185,129,0.2); color: var(--accent-green); }
+        .badge-orange { background: rgba(245,158,11,0.2); color: var(--accent-orange); }
+        .badge-red { background: rgba(239,68,68,0.2); color: var(--accent-red); }
+        .badge-purple { background: rgba(139,92,246,0.2); color: var(--accent-purple); }
+        /* Stat cards */
+        .stat { text-align: center; }
+        .stat-value {
+            font-size: clamp(1.8rem, 3vw, 2.8rem);
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .stat-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 0.3rem;
+        }
+        /* Mermaid */
+        .mermaid {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 1rem 0;
+            overflow: visible;
+            min-height: 200px;
+        }
+        .mermaid svg {
+            max-width: 100%;
+            max-height: 65vh;
+            transform: scale(1.1);
+            transform-origin: center center;
+        }
+        /* Feature icon */
+        .feature-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+            display: block;
+        }
+        /* Progress bar */
+        .progress-bar {
+            height: 4px;
+            background: var(--glass-border);
+            border-radius: 2px;
+            margin-top: 0.4rem;
+            overflow: hidden;
+        }
+        .progress-bar .fill {
+            height: 100%;
+            border-radius: 2px;
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-cyan));
+            transition: width 0.5s ease;
+        }
+        /* Navigation */
+        .nav-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.8rem 2rem;
+            background: var(--nav-bg);
+            backdrop-filter: blur(10px);
+            border-top: 1px solid var(--glass-border);
+            z-index: 100;
+        }
+        .nav-btn {
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            color: var(--text-primary);
+            padding: 0.5rem 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .nav-btn:hover { background: rgba(59,130,246,0.2); border-color: var(--accent-blue); }
+        .nav-progress {
+            display: flex;
+            gap: 3px;
+            align-items: center;
+        }
+        .nav-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        .nav-dot.active { background: var(--accent-blue); width: 18px; border-radius: 3px; }
+        .nav-dot:hover { background: var(--accent-cyan); }
+        .nav-counter {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 500;
+            min-width: 60px;
+            text-align: center;
+        }
+        /* Title slide special */
+        .slide-title {
+            text-align: center;
+            justify-content: center;
+        }
+        .slide-title h1 { font-size: clamp(2.5rem, 5vw, 4rem); margin-bottom: 1rem; }
+        .slide-title .subtitle {
+            font-size: clamp(1rem, 1.8vw, 1.4rem);
+            color: var(--text-secondary);
+            font-weight: 400;
+            margin-bottom: 2rem;
+        }
+        .slide-title .org {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            border-top: 1px solid var(--glass-border);
+            padding-top: 1.5rem;
+            margin-top: 2rem;
+        }
+        /* Animations */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .slide.active .animate-in {
+            animation: fadeInUp 0.6s ease forwards;
+        }
+        .slide.active .delay-1 { animation-delay: 0.1s; opacity: 0; }
+        .slide.active .delay-2 { animation-delay: 0.2s; opacity: 0; }
+        .slide.active .delay-3 { animation-delay: 0.3s; opacity: 0; }
+        .slide.active .delay-4 { animation-delay: 0.4s; opacity: 0; }
+        .slide.active .delay-5 { animation-delay: 0.5s; opacity: 0; }
+        /* Hook slide */
+        .big-quote {
+            font-size: clamp(1.6rem, 2.8vw, 2.4rem);
+            font-weight: 300;
+            color: var(--text-primary);
+            font-style: italic;
+            border-left: 4px solid var(--accent-blue);
+            padding-left: 1.5rem;
+            margin: 1rem 0;
+            line-height: 1.5;
+        }
+        /* Comparison highlight */
+        .vs-box {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+        .vs-item {
+            flex: 1;
+            padding: 1rem;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .vs-bad { background: var(--vs-bad-bg); border: 1px solid var(--vs-bad-border); }
+        .vs-good { background: var(--vs-good-bg); border: 1px solid var(--vs-good-border); }
+        /* Theme toggle button */
+        .theme-toggle {
+            background: var(--glass);
+            border: 1px solid var(--glass-border);
+            color: var(--text-primary);
+            padding: 0.4rem 0.7rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            line-height: 1;
+            transition: all 0.2s;
+        }
+        .theme-toggle:hover { background: rgba(59,130,246,0.2); border-color: var(--accent-blue); }
+        .vs-arrow { font-size: 1.5rem; color: var(--accent-blue); }
+        /* Checklist */
+        .check-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.6rem;
+            margin-bottom: 0.5rem;
+            padding-left: 0;
+        }
+        .check-item::before { display: none; }
+        .check-icon {
+            color: var(--accent-green);
+            font-weight: bold;
+            min-width: 1.2em;
+        }
+        /* Responsive */
+        @media (max-width: 768px) {
+            .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+            .slide { padding: 3vh 4vw; }
+        }
+        /* Section divider */
+        .section-divider {
+            text-align: center;
+            position: relative;
+        }
+        .section-divider h1 { font-size: clamp(2rem, 4vw, 3.5rem); }
+        .section-divider .section-num {
+            font-size: 6rem;
+            font-weight: 900;
+            color: rgba(59,130,246,0.1);
+            position: absolute;
+            top: -1rem;
+            left: 50%;
+            transform: translateX(-50%);
+            line-height: 1;
+        }
+        /* Pipeline step */
+        .pipeline-step {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            padding: 0.4rem 0;
+        }
+        .pipeline-step::before { display: none; }
+        .step-num {
+            min-width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: rgba(59,130,246,0.2);
+            color: var(--accent-blue);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+        .pipeline-step .step-content { flex: 1; }
+        .step-time {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--accent-green);
+            min-width: 60px;
+            text-align: right;
+        }
+        /* Glow effect for important */
+        .glow-blue {
+            box-shadow: 0 0 20px rgba(59,130,246,0.15),
+                        inset 0 0 20px rgba(59,130,246,0.05);
+        }
+        .text-center { text-align: center; }
+        .mb-1 { margin-bottom: 0.8rem; }
+        .mb-2 { margin-bottom: 1.5rem; }
+        .mt-1 { margin-top: 0.8rem; }
+        .mt-2 { margin-top: 1.5rem; }
+        .gap-sm { gap: 0.8rem; }
+
+        /* === Draw.io-style Mermaid Enhancements === */
+        .mermaid .node rect,
+        .mermaid .node polygon,
+        .mermaid .node circle {
+            filter: drop-shadow(2px 3px 5px rgba(0,0,0,0.35));
+            stroke-width: 2px;
+            transition: filter 0.2s, transform 0.2s;
+        }
+        .mermaid .node:hover rect,
+        .mermaid .node:hover polygon,
+        .mermaid .node:hover circle {
+            filter: drop-shadow(3px 5px 10px rgba(59,130,246,0.5));
+            cursor: pointer;
+            stroke: var(--accent-cyan);
+            stroke-width: 3px;
+        }
+        .mermaid .cluster rect {
+            filter: drop-shadow(1px 2px 4px rgba(0,0,0,0.2));
+            rx: 14;
+            ry: 14;
+        }
+        .mermaid .edgePath .path {
+            stroke-width: 2.5px;
+        }
+        .mermaid .edgeLabel {
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .mermaid .nodeLabel {
+            font-weight: 600;
+        }
+        [data-theme="light"] .mermaid .node rect,
+        [data-theme="light"] .mermaid .node polygon {
+            filter: drop-shadow(2px 3px 6px rgba(0,0,0,0.15));
+        }
+        [data-theme="light"] .mermaid .node:hover rect,
+        [data-theme="light"] .mermaid .node:hover polygon {
+            filter: drop-shadow(3px 5px 12px rgba(37,99,235,0.35));
+        }
+
+        /* === Floating Tooltip === */
+        .diagram-tooltip {
+            position: fixed;
+            background: rgba(10,22,40,0.95);
+            color: #f1f5f9;
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            line-height: 1.5;
+            max-width: 350px;
+            pointer-events: none;
+            z-index: 9999;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity 0.2s, transform 0.2s;
+            border: 1px solid rgba(59,130,246,0.4);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+            backdrop-filter: blur(8px);
+        }
+        .diagram-tooltip.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .diagram-tooltip .tip-title {
+            font-weight: 700;
+            color: #06b6d4;
+            margin-bottom: 4px;
+            font-size: 0.92rem;
+        }
+        .diagram-tooltip .tip-body {
+            color: #94a3b8;
+        }
+        [data-theme="light"] .diagram-tooltip {
+            background: rgba(255,255,255,0.97);
+            color: #0f172a;
+            border-color: rgba(37,99,235,0.3);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+        }
+        [data-theme="light"] .diagram-tooltip .tip-title {
+            color: #0891b2;
+        }
+        [data-theme="light"] .diagram-tooltip .tip-body {
+            color: #475569;
+        }
+    </style>
+</head>
+<body>
+<div class="slides-container" id="app">
+
+<!-- SLIDE 1: Title -->
+<div class="slide slide-title active" data-slide="1">
+    <div class="slide-number">01 / 34</div>
+    <div>
+        <p class="badge badge-blue animate-in delay-1" style="margin-bottom:1rem;">Cuộc thi Sáng tạo KH&CN lần thứ 3</p>
+        <h1 class="animate-in delay-2">
+            <span class="highlight">CHATBOT AI HVHQ</span><br>
+            Trợ lý AI Hỏi đáp Thông minh
+        </h1>
+        <p class="subtitle animate-in delay-3">Giải pháp AI hoàn toàn <strong>Offline</strong> · Chạy trên <strong>CPU</strong> · Tối ưu <strong>Tiếng Việt</strong></p>
+        <div class="grid-4 animate-in delay-4" style="max-width:700px;margin:1.5rem auto;">
+            <div class="stat"><div class="stat-value">21K+</div><div class="stat-label">Dòng code</div></div>
+            <div class="stat"><div class="stat-value">343</div><div class="stat-label">Unit tests</div></div>
+            <div class="stat"><div class="stat-value">88</div><div class="stat-label">API endpoints</div></div>
+            <div class="stat"><div class="stat-value">v2.5</div><div class="stat-label">Phiên bản</div></div>
+        </div>
+        <p class="org animate-in delay-5">Khoa Kỹ thuật Cơ sở · Học viện Hải quân Việt Nam</p>
+    </div>
+</div>
+
+<!-- SLIDE 2: Agenda -->
+<div class="slide" data-slide="2">
+    <div class="slide-number">02 / 34</div>
+    <h2 class="animate-in">📋 Nội dung trình bày</h2>
+    <div class="grid-3 animate-in delay-1">
+        <div class="card" style="border-left:3px solid var(--accent-red);">
+            <h3>Phần 1: Vấn đề</h3>
+            <ul>
+                <li>Bối cảnh chuyển đổi số</li>
+                <li>Thực trạng & hạn chế</li>
+                <li>3 yêu cầu then chốt</li>
+            </ul>
+        </div>
+        <div class="card" style="border-left:3px solid var(--accent-blue);">
+            <h3>Phần 2: Giải pháp</h3>
+            <ul>
+                <li>Giới thiệu Chatbot AI HVHQ</li>
+                <li>Kiến trúc RAG 5 tầng</li>
+                <li>Pipeline 14 bước</li>
+                <li>Kỹ thuật nổi bật</li>
+            </ul>
+        </div>
+        <div class="card" style="border-left:3px solid var(--accent-green);">
+            <h3>Phần 3: Kết quả</h3>
+            <ul>
+                <li>Demo hệ thống</li>
+                <li>Số liệu thử nghiệm</li>
+                <li>Điểm mới & sáng tạo</li>
+                <li>Khả thi & hiệu quả</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 3: Hook -->
+<div class="slide" data-slide="3">
+    <div class="slide-number">03 / 34</div>
+    <h2 class="animate-in">❓ Đặt vấn đề</h2>
+    <div class="big-quote animate-in delay-1">
+        "Bạn mất bao lâu để tìm kiếm một quy định cụ thể trong hàng trăm trang tài liệu?"
+    </div>
+    <div class="vs-box animate-in delay-2">
+        <div class="vs-item vs-bad">
+            <div style="font-size:2.5rem;margin-bottom:0.5rem;">⏳</div>
+            <div style="font-size:2rem;font-weight:800;color:var(--accent-red);">15-30 phút</div>
+            <div style="color:var(--text-muted);">Tra cứu thủ công</div>
+        </div>
+        <div class="vs-arrow">→</div>
+        <div class="vs-item vs-good">
+            <div style="font-size:2.5rem;margin-bottom:0.5rem;">⚡</div>
+            <div style="font-size:2rem;font-weight:800;color:var(--accent-green);">~3,6 giây</div>
+            <div style="color:var(--text-muted);">Chatbot AI HVHQ</div>
+        </div>
+    </div>
+    <p class="animate-in delay-3 text-center" style="font-size:1.1rem;">
+        <strong>Tiết kiệm ~90% thời gian</strong> · Có trích dẫn nguồn cụ thể · Hoạt động 24/7
+    </p>
+</div>
+
+<!-- SLIDE 4: Context -->
+<div class="slide" data-slide="4">
+    <div class="slide-number">04 / 34</div>
+    <h2 class="animate-in">🌐 Bối cảnh chuyển đổi số</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <ul>
+                <li><strong>Nghị quyết 29-NQ/TW</strong> về đổi mới giáo dục - đào tạo</li>
+                <li><strong>Chuyển đổi số quân đội:</strong> yêu cầu ứng dụng AI vào đào tạo, quản lý</li>
+                <li><strong>Học viện Hải quân:</strong> hàng nghìn trang tài liệu nội quy, quy chế, giáo trình</li>
+                <li><strong>Nhu cầu thực tế:</strong> tra cứu nhanh, chính xác, mọi lúc mọi nơi trên mạng LAN</li>
+            </ul>
+        </div>
+        <div class="card glow-blue">
+            <h3 style="color:var(--accent-orange);">Thách thức đặc thù quân sự</h3>
+            <ul>
+                <li>🔒 Không thể dùng dịch vụ Internet</li>
+                <li>🛡️ Dữ liệu không được rời máy chủ</li>
+                <li>💰 Ngân sách hạn chế</li>
+                <li>📡 Hạ tầng mạng LAN nội bộ</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 5: Problems -->
+<div class="slide" data-slide="5">
+    <div class="slide-number">05 / 34</div>
+    <h2 class="animate-in">⚠️ Hạn chế của giải pháp hiện có</h2>
+    <div class="grid-3 animate-in delay-1">
+        <div class="card" style="border-top:3px solid var(--accent-red);">
+            <span class="feature-icon">🌐</span>
+            <h3 style="color:var(--accent-red);">Phụ thuộc Internet</h3>
+            <p>ChatGPT, Gemini, Copilot yêu cầu kết nối Internet → không thể dùng trong mạng LAN quân sự, rủi ro rò rỉ thông tin</p>
+        </div>
+        <div class="card" style="border-top:3px solid var(--accent-orange);">
+            <span class="feature-icon">📚</span>
+            <h3 style="color:var(--accent-orange);">Không tích hợp nội bộ</h3>
+            <p>Không có cơ chế cập nhật từ tài liệu nội bộ. Cần re-train mô hình: chi phí hàng trăm nghìn USD</p>
+        </div>
+        <div class="card" style="border-top:3px solid var(--accent-red);">
+            <span class="feature-icon">🎭</span>
+            <h3 style="color:var(--accent-red);">Hallucination</h3>
+            <p>LLM "bịa" nội dung không có trong tài liệu → cực kỳ nguy hiểm trong môi trường pháp lý và quân sự</p>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 6: Requirements -->
+<div class="slide" data-slide="6">
+    <div class="slide-number">06 / 34</div>
+    <h2 class="animate-in">🎯 Ba yêu cầu then chốt</h2>
+    <div class="grid-3 animate-in delay-1">
+        <div class="card glow-blue text-center" style="padding:2rem;">
+            <div style="font-size:3rem;margin-bottom:0.8rem;">🔒</div>
+            <h3 style="color:var(--accent-blue);font-size:1.2rem;">Bảo mật TUYỆT ĐỐI</h3>
+            <p>Toàn bộ dữ liệu nằm trong mạng LAN nội bộ, không kết nối Internet</p>
+        </div>
+        <div class="card glow-blue text-center" style="padding:2rem;">
+            <div style="font-size:3rem;margin-bottom:0.8rem;">🎯</div>
+            <h3 style="color:var(--accent-green);font-size:1.2rem;">Hiệu quả khai thác</h3>
+            <p>Câu trả lời chính xác, có trích dẫn nguồn cụ thể (điều, khoản, trang)</p>
+        </div>
+        <div class="card glow-blue text-center" style="padding:2rem;">
+            <div style="font-size:3rem;margin-bottom:0.8rem;">💰</div>
+            <h3 style="color:var(--accent-orange);font-size:1.2rem;">Tiết kiệm chi phí</h3>
+            <p>Không bản quyền, không GPU đắt tiền, không phí Internet/API</p>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 7: Solution intro -->
+<div class="slide" data-slide="7">
+    <div class="slide-number">07 / 34</div>
+    <h2 class="animate-in">💡 Giới thiệu giải pháp</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <h1 style="font-size:1.8rem;margin-bottom:1rem;">Chatbot AI HVHQ</h1>
+            <p class="lead mb-2">Trợ lý AI nội bộ, chạy <strong>HOÀN TOÀN OFFLINE</strong> trên CPU phổ thông</p>
+            <div class="grid-2 gap-sm">
+                <div class="card text-center"><div class="stat-value" style="font-size:1.8rem;">21.480+</div><div class="stat-label">Dòng Python</div></div>
+                <div class="card text-center"><div class="stat-value" style="font-size:1.8rem;">63</div><div class="stat-label">Modules</div></div>
+                <div class="card text-center"><div class="stat-value" style="font-size:1.8rem;">343</div><div class="stat-label">Unit tests</div></div>
+                <div class="card text-center"><div class="stat-value" style="font-size:1.8rem;">88</div><div class="stat-label">Endpoints</div></div>
+            </div>
+        </div>
+        <div class="card glow-blue">
+            <h3>Công nghệ lõi: RAG</h3>
+            <p class="mb-1"><strong>Retrieval-Augmented Generation</strong></p>
+            <p>Thay vì "nhớ" kiến thức → hệ thống chủ động <strong>tìm kiếm và đọc tài liệu</strong> tại thời điểm trả lời</p>
+            <ul class="mt-1">
+                <li>✅ Cập nhật không cần re-train</li>
+                <li>✅ Luôn có trích dẫn nguồn</li>
+                <li>✅ Giảm mạnh hallucination</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 8: RAG explained -->
+<div class="slide" data-slide="8">
+    <div class="slide-number">08 / 34</div>
+    <h2 class="animate-in">🧠 RAG là gì?</h2>
+    <p class="lead animate-in delay-1 mb-2">Retrieval-Augmented Generation = <strong>Tra cứu</strong> + <strong>Sinh câu trả lời</strong></p>
+    <div class="grid-2 animate-in delay-2">
+        <div class="card vs-bad">
+            <h3 style="color:var(--accent-red);">❌ LLM thuần túy</h3>
+            <p>Trả lời từ "trí nhớ" → dễ bịa, không cập nhật, không có nguồn</p>
+            <div style="margin-top:0.8rem;padding:0.8rem;background:rgba(239,68,68,0.1);border-radius:8px;">
+                <em>"Theo quy định, giảng viên cần có..."</em><br>
+                <small style="color:var(--accent-red);">⚠️ Thông tin có thể sai hoặc bịa!</small>
+            </div>
+        </div>
+        <div class="card vs-good">
+            <h3 style="color:var(--accent-green);">✅ RAG (Chatbot AI HVHQ)</h3>
+            <p>Tìm tài liệu → đọc → trả lời + trích dẫn nguồn cụ thể</p>
+            <div style="margin-top:0.8rem;padding:0.8rem;background:rgba(16,185,129,0.1);border-radius:8px;">
+                <em>"Theo Điều 5, khoản 2 (file: chucdanh.pdf, tr.12)..."</em><br>
+                <small style="color:var(--accent-green);">✅ Có nguồn, kiểm chứng được!</small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 9: Architecture overview -->
+<div class="slide" data-slide="9">
+    <div class="slide-number">09 / 34</div>
+    <h2 class="animate-in">🏗️ Kiến trúc hệ thống 5 tầng</h2>
+    <div class="animate-in delay-1">
+        <div class="mermaid">
+graph TD
+    subgraph T1["🖥️ Tầng 1: Giao diện"]
+        UI["Chat UI\nDark/Light"]
+        AN["Analytics\nDashboard"]
+        DB["Debug\nDashboard"]
+    end
+    subgraph T2["🔌 Tầng 2: API Gateway — 88 Endpoints"]
+        ASK["/ask"]
+        KBS["/kbs"]
+        V1["/api/v1"]
+    end
+    subgraph T3["⚙️ Tầng 3: Core Engine — 36 Modules"]
+        HS["Hybrid Search"]
+        SR["Semantic Router"]
+        CA["4-Layer Cache"]
+        PM["Prompt Manager"]
+    end
+    subgraph T4["🤖 Tầng 4: AI Models — 3.6 GB"]
+        LLM["vi-qwen2-1.5b\n941 MB"]
+        EMB["vi-bi-encoder\n517 MB"]
+        RR["BGE Reranker\n1.5 GB"]
+    end
+    subgraph T5["💾 Tầng 5: Storage"]
+        FA["FAISS Index"]
+        BM["BM25 Index"]
+        KBD["Knowledge Base"]
+    end
+    T1 --> T2
+    T2 --> T3
+    T3 --> T4
+    T3 --> T5
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 10: AI Models -->
+<div class="slide" data-slide="10">
+    <div class="slide-number">10 / 34</div>
+    <h2 class="animate-in">🤖 Ba mô hình AI sử dụng</h2>
+    <div class="grid-3 animate-in delay-1">
+        <div class="card text-center" style="border-top:3px solid var(--accent-orange);">
+            <div style="font-size:2.5rem;">🧠</div>
+            <h3 style="color:var(--accent-orange);">vi-qwen2-1.5b-rag</h3>
+            <p><strong>Sinh câu trả lời</strong></p>
+            <div class="stat-value" style="font-size:1.5rem;">~941 MB</div>
+            <p style="font-size:0.8rem;">Fine-tuned cho tiếng Việt + RAG<br>1.5B params · GGUF Q4_K_M</p>
+        </div>
+        <div class="card text-center" style="border-top:3px solid var(--accent-blue);">
+            <div style="font-size:2.5rem;">📐</div>
+            <h3 style="color:var(--accent-blue);">vietnamese-bi-encoder</h3>
+            <p><strong>Tạo embedding vector</strong></p>
+            <div class="stat-value" style="font-size:1.5rem;">~517 MB</div>
+            <p style="font-size:0.8rem;">768 chiều · SentenceTransformer<br>Tối ưu tiếng Việt</p>
+        </div>
+        <div class="card text-center" style="border-top:3px solid var(--accent-purple);">
+            <div style="font-size:2.5rem;">🎯</div>
+            <h3 style="color:var(--accent-purple);">BGE Reranker v2</h3>
+            <p><strong>Xếp hạng lại kết quả</strong></p>
+            <div class="stat-value" style="font-size:1.5rem;">~1.5 GB</div>
+            <p style="font-size:0.8rem;">Cross-encoder · Score 0-1<br>FP16 · Batch 16</p>
+        </div>
+    </div>
+    <p class="animate-in delay-2 text-center mt-2">
+        <strong>Tổng: ~3.6 GB</strong> — tương đương 1 ổ USB · Tất cả chạy local trên CPU
+    </p>
+</div>
+
+<!-- SLIDE 11: Pipeline overview -->
+<div class="slide" data-slide="11">
+    <div class="slide-number">11 / 34</div>
+    <h2 class="animate-in">🔄 Pipeline 14 bước xử lý</h2>
+    <div class="animate-in delay-1">
+        <div class="mermaid">
+flowchart LR
+    Q[/"Câu hỏi"/] --> V["1.Validate"]
+    V --> SM["2.Session"]
+    SM --> IC["3.Intent"]
+    IC --> SR["4.Router"]
+    SR --> PS["5.Pipeline"]
+    PS --> CC{"6.Cache?"}
+    CC -->|Hit| RET["Return"]
+    CC -->|Miss| QP["7.Query"]
+    QP --> HS["8.Search"]
+    HS --> RB["9.Fusion"]
+    RB --> RR["10.Rerank"]
+    RR --> CF["11.Context"]
+    CF --> PT["12.Prompt"]
+    PT --> LLM["13.LLM"]
+    LLM --> RC["14.Validate"]
+    RC --> OUT[/"Trả lời"/]
+    style Q fill:#4CAF50,color:#fff
+    style OUT fill:#2196F3,color:#fff
+    style LLM fill:#FF9800,color:#fff
+    style CC fill:#9C27B0,color:#fff
+        </div>
+    </div>
+    <p class="animate-in delay-2 text-center mt-1">
+        Điểm nổi bật: <strong>Cache 4 tầng</strong> đặt sớm → 25-35% câu hỏi trả về ngay · <strong>Hybrid Search</strong> song song giảm 30% latency
+    </p>
+</div>
+
+<!-- SLIDE 12: Steps 1-3 -->
+<div class="slide" data-slide="12">
+    <div class="slide-number">12 / 34</div>
+    <h2 class="animate-in">🛡️ Bước 1-3: Xác thực & Phân loại</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div class="card">
+            <h3>Bước 1-2: Xác thực đầu vào</h3>
+            <ul>
+                <li><strong>Pydantic validator:</strong> kiểm tra độ dài (10-2.000 ký tự)</li>
+                <li>Loại bỏ ký tự nguy hiểm</li>
+                <li>Ngăn chặn <strong>prompt injection</strong> & XSS</li>
+                <li>Theo chuẩn bảo mật <strong>OWASP</strong></li>
+            </ul>
+        </div>
+        <div class="card">
+            <h3>Bước 3: Conversation Memory</h3>
+            <ul>
+                <li>Tải tối đa <strong>10 lượt hội thoại</strong> gần nhất</li>
+                <li>Session timeout: <strong>30 phút</strong></li>
+                <li>Quản lý <strong>1.000 session</strong> đồng thời</li>
+            </ul>
+            <div style="margin-top:0.8rem;padding:0.8rem;background:var(--glass);border-radius:8px;font-size:0.85rem;">
+                <strong>Demo:</strong><br>
+                Lượt 1: "Giảng viên chính cần điều kiện gì?"<br>
+                Lượt 2: "Còn về ngoại ngữ thì sao?" <span class="badge badge-green" style="font-size:0.7rem;">Hiểu ngữ cảnh!</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 13: Semantic Router -->
+<div class="slide" data-slide="13">
+    <div class="slide-number">13 / 34</div>
+    <h2 class="animate-in">🧭 Bước 4: Semantic Router</h2>
+    <p class="lead animate-in delay-1 mb-1">Tự động phân loại ý định → chuyển đến pipeline tối ưu</p>
+    <div class="animate-in delay-2">
+        <div class="mermaid">
+flowchart LR
+    Q["Câu hỏi"] --> IC["Intent\nClassifier"]
+    IC -->|general| GP["General Pipeline\nalpha=0.75, top5"]
+    IC -->|legal| LP["Legal Pipeline\nalpha=0.70, top8"]
+    IC -->|technical| TP["Technical Pipeline\nalpha=0.80, top6"]
+    IC -->|comparison| CP["Compare Pipeline\nalpha=0.75, top10"]
+    IC -->|definition| DP["Definition Pipeline\nalpha=0.85, top4"]
+    style Q fill:#9C27B0,color:#fff
+    style IC fill:#FF9800,color:#fff
+    style LP fill:#2196F3,color:#fff
+        </div>
+    </div>
+    <div class="card animate-in delay-3" style="margin-top:0.5rem;">
+        <strong>Ví dụ:</strong>
+        "Giảng viên chính cần những điều kiện gì?" → <span class="badge badge-blue">legal</span> → LegalPipeline (trích dẫn điều khoản chính xác)
+    </div>
+</div>
+
+<!-- SLIDE 14: Cache -->
+<div class="slide" data-slide="14">
+    <div class="slide-number">14 / 34</div>
+    <h2 class="animate-in">⚡ Bước 5: Cache 4 tầng</h2>
+    <p class="lead animate-in delay-1 mb-1">Giảm 25-35% thời gian phản hồi cho câu hỏi thường gặp</p>
+    <div class="animate-in delay-2">
+        <div class="mermaid">
+graph TD
+    Q["Câu hỏi mới"] --> L1{"Tầng 1: Exact Match\nLRU 1000 · TTL 24h"}
+    L1 -->|"✅ Hit"| R1["⚡ Trả ngay"]
+    L1 -->|"❌ Miss"| L2{"Tầng 2: Semantic\nCosine ≥ 0.88"}
+    L2 -->|"✅ Hit"| R2["⚡ Trả tương tự"]
+    L2 -->|"❌ Miss"| L3["Tầng 3: Embedding\nLRU 20K"]
+    L3 --> L4["Tầng 4: Rerank\nLRU 50K"]
+    L4 --> EX["Thực thi Pipeline"]
+    style Q fill:#FF9800,color:#fff
+    style R1 fill:#4CAF50,color:#fff
+    style R2 fill:#4CAF50,color:#fff
+    style EX fill:#2196F3,color:#fff
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 15: Hybrid Search -->
+<div class="slide" data-slide="15">
+    <div class="slide-number">15 / 34</div>
+    <h2 class="animate-in">🔍 Bước 6-7: Hybrid Search</h2>
+    <p class="lead animate-in delay-1 mb-1">Kết hợp 2 phương pháp tìm kiếm <strong>SONG SONG</strong></p>
+    <div class="grid-2 animate-in delay-2">
+        <div>
+            <div class="mermaid">
+flowchart TD
+    Q["Câu hỏi"] --> TP["ThreadPool\n4 workers"]
+    TP --> F["FAISS\nSemantic\nTop-50"]
+    TP --> B["BM25\nKeyword\nTop-50"]
+    F --> RRF["RRF Fusion\nalpha=0.85"]
+    B --> RRF
+    RRF --> OUT["Top-15\nứng viên"]
+    style F fill:#2196F3,color:#fff
+    style B fill:#FF9800,color:#fff
+            </div>
+        </div>
+        <div>
+            <div class="card mb-1" style="border-left:3px solid var(--accent-blue);">
+                <h3>FAISS (Semantic)</h3>
+                <p>Hiểu <strong>ý nghĩa</strong> → tìm "điều kiện" khi hỏi "yêu cầu"</p>
+            </div>
+            <div class="card mb-1" style="border-left:3px solid var(--accent-orange);">
+                <h3>BM25 (Keyword)</h3>
+                <p>Khớp <strong>chính xác</strong> → tìm "Điều 15" khi hỏi "Điều 15"</p>
+            </div>
+            <div class="card" style="border-left:3px solid var(--accent-green);">
+                <h3>Song song ThreadPool</h3>
+                <p>Giảm <strong>~30% latency</strong> so với tuần tự</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 16: Reranking -->
+<div class="slide" data-slide="16">
+    <div class="slide-number">16 / 34</div>
+    <h2 class="animate-in">🏆 Bước 8-9: Reranking</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <h3 class="mb-1">BGE Cross-encoder Reranking</h3>
+            <table>
+                <tr><th>Thông số</th><th>Giá trị</th></tr>
+                <tr><td>Top candidates</td><td>15</td></tr>
+                <tr><td>Batch size</td><td>16</td></tr>
+                <tr><td>Precision</td><td>FP16</td></tr>
+                <tr><td>Min score</td><td>0.2</td></tr>
+                <tr><td>Đảm bảo tối thiểu</td><td>≥ 2 passages</td></tr>
+            </table>
+        </div>
+        <div class="card glow-blue">
+            <h3>Kết quả Debug Session thực tế</h3>
+            <div style="margin:0.8rem 0;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
+                    <span>Passage liên quan #1</span>
+                    <strong style="color:var(--accent-green);">0.970</strong>
+                </div>
+                <div class="progress-bar"><div class="fill" style="width:97%;"></div></div>
+            </div>
+            <div style="margin:0.8rem 0;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
+                    <span>Passage liên quan #2</span>
+                    <strong style="color:var(--accent-green);">0.965</strong>
+                </div>
+                <div class="progress-bar"><div class="fill" style="width:96.5%;"></div></div>
+            </div>
+            <div style="margin:0.8rem 0;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;">
+                    <span>Passage không liên quan</span>
+                    <strong style="color:var(--accent-red);">0.003</strong>
+                </div>
+                <div class="progress-bar"><div class="fill" style="width:0.3%;background:var(--accent-red);"></div></div>
+            </div>
+            <p class="mt-1" style="font-size:0.85rem;color:var(--accent-cyan);">
+                Chênh lệch >300 lần → phân biệt rõ ràng!
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 17: Legal Chunking -->
+<div class="slide" data-slide="17">
+    <div class="slide-number">17 / 34</div>
+    <h2 class="animate-in">📄 Thuật toán phân đoạn pháp luật</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <h3 class="mb-1">Vấn đề</h3>
+            <div class="card vs-bad mb-1">
+                <strong>❌ Fixed-size chunking:</strong>
+                <div style="font-family:monospace;font-size:0.8rem;margin-top:0.5rem;padding:0.5rem;background:rgba(0,0,0,0.3);border-radius:4px;">
+                    "...điều kiện về trình độ ngoại ngữ <span style="color:var(--accent-red);font-weight:bold;">|CẮT|</span> bậc 3 theo khung..."
+                </div>
+                <p style="font-size:0.8rem;color:var(--accent-red);">Cắt giữa chừng điều khoản → mất ngữ cảnh</p>
+            </div>
+            <h3 class="mb-1">Giải pháp</h3>
+            <div class="card vs-good">
+                <strong>✅ legal_chunk_article_based:</strong>
+                <div style="font-family:monospace;font-size:0.8rem;margin-top:0.5rem;padding:0.5rem;background:rgba(0,0,0,0.3);border-radius:4px;">
+                    "Điều 5. Điều kiện giảng viên chính: [toàn bộ nội dung]"
+                </div>
+                <p style="font-size:0.8rem;color:var(--accent-green);">Giữ nguyên đơn vị pháp lý làm 1 chunk</p>
+            </div>
+        </div>
+        <div>
+            <div class="mermaid">
+flowchart TD
+    DOC["📄 Tài liệu\nPDF/DOCX"] --> EX["Trích xuất\nvăn bản"]
+    EX --> DT["Nhận diện\nĐiều/Khoản/Điểm\nRegex tiếng Việt"]
+    DT --> CK["Phân đoạn theo\nđơn vị pháp lý"]
+    CK --> MT["Gắn metadata\nsố điều, khoản, trang"]
+    MT --> IDX["FAISS + BM25\nIndex"]
+    style DOC fill:#4CAF50,color:#fff
+    style CK fill:#FF9800,color:#fff
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 18: Advanced RAG -->
+<div class="slide" data-slide="18">
+    <div class="slide-number">18 / 34</div>
+    <h2 class="animate-in">🚀 Kỹ thuật RAG tiên tiến</h2>
+    <table class="animate-in delay-1">
+        <thead>
+            <tr>
+                <th>Kỹ thuật</th>
+                <th>Mô tả</th>
+                <th>Lợi ích</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><span class="badge badge-blue">RRF Fusion</span></td>
+                <td>Tổng hợp kết quả từ nhiều truy vấn biến thể</td>
+                <td>Cải thiện recall</td>
+            </tr>
+            <tr>
+                <td><span class="badge badge-purple">CRAG-lite</span></td>
+                <td>Đánh giá tự động, retry khi tin cậy thấp</td>
+                <td>Giảm hallucination</td>
+            </tr>
+            <tr>
+                <td><span class="badge badge-green">Legal Graph RAG</span></td>
+                <td>Đồ thị quan hệ Điều X → Điều Y</td>
+                <td>Multi-hop phức tạp</td>
+            </tr>
+            <tr>
+                <td><span class="badge badge-orange">Response Validator</span></td>
+                <td>Kiểm tra hallucination, thiếu trích dẫn</td>
+                <td>Đảm bảo chất lượng</td>
+            </tr>
+            <tr>
+                <td><span class="badge badge-blue">Multi-tier Cache</span></td>
+                <td>4 tầng: exact hash + semantic cosine</td>
+                <td>Giảm 25-35% latency</td>
+            </tr>
+            <tr>
+                <td><span class="badge badge-green">Hot-reload Templates</span></td>
+                <td>Thay đổi prompt không cần restart server</td>
+                <td>Linh hoạt vận hành</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<!-- SLIDE 19: Prompt Templates -->
+<div class="slide" data-slide="19">
+    <div class="slide-number">19 / 34</div>
+    <h2 class="animate-in">📝 8 Prompt Templates</h2>
+    <p class="lead animate-in delay-1 mb-1">Hot-reloadable YAML — thay đổi prompt không cần restart server</p>
+    <div class="grid-2 animate-in delay-2">
+        <table>
+            <thead><tr><th>Template</th><th>Sử dụng</th></tr></thead>
+            <tbody>
+                <tr><td><code>qa_default</code></td><td>Hỏi đáp chung</td></tr>
+                <tr><td><code>qa_legal</code></td><td>Văn bản pháp luật</td></tr>
+                <tr><td><code>qa_technical</code></td><td>Câu hỏi kỹ thuật</td></tr>
+                <tr><td><code>qa_comparison</code></td><td>So sánh</td></tr>
+            </tbody>
+        </table>
+        <table>
+            <thead><tr><th>Template</th><th>Sử dụng</th></tr></thead>
+            <tbody>
+                <tr><td><code>qa_with_history</code></td><td>Hội thoại liên tiếp</td></tr>
+                <tr><td><code>qa_strict</code></td><td>Trả lời nghiêm ngặt</td></tr>
+                <tr><td><code>qa_force_vi</code></td><td>Buộc tiếng Việt</td></tr>
+                <tr><td><code>qa_simple</code></td><td>Trả lời ngắn gọn</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- SLIDE 20: UI -->
+<div class="slide" data-slide="20">
+    <div class="slide-number">20 / 34</div>
+    <h2 class="animate-in">🖥️ Giao diện sản phẩm</h2>
+    <div class="grid-3 animate-in delay-1">
+        <div class="card text-center">
+            <div style="font-size:2.5rem;margin-bottom:0.5rem;">💬</div>
+            <h3>Chat Interface</h3>
+            <ul style="text-align:left;">
+                <li>Dark/Light theme</li>
+                <li>Streaming real-time</li>
+                <li>Citation kèm nguồn</li>
+                <li>Đa Knowledge Base</li>
+            </ul>
+        </div>
+        <div class="card text-center">
+            <div style="font-size:2.5rem;margin-bottom:0.5rem;">📊</div>
+            <h3>Analytics Dashboard</h3>
+            <ul style="text-align:left;">
+                <li>Thống kê tổng quan</li>
+                <li>Timeseries chart</li>
+                <li>Popular keywords</li>
+                <li>Session analytics</li>
+            </ul>
+        </div>
+        <div class="card text-center">
+            <div style="font-size:2.5rem;margin-bottom:0.5rem;">🔬</div>
+            <h3>Debug Dashboard</h3>
+            <ul style="text-align:left;">
+                <li>14-bước trace</li>
+                <li>Timestamp chi tiết</li>
+                <li>Biến trung gian</li>
+                <li>Replay sessions</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 21: Demo KB build -->
+<div class="slide" data-slide="21">
+    <div class="slide-number">21 / 34</div>
+    <h2 class="animate-in">📦 Demo: Xây dựng Knowledge Base</h2>
+    <div class="animate-in delay-1">
+        <div class="mermaid">
+flowchart LR
+    D["📄 Tài liệu\nPDF, DOCX, TXT"] --> P["📂 Copy vào\ndata/chucdanh/"]
+    P --> CMD["⌨️ python\nindex_and_run.py\n--build-index\n--kb chucdanh"]
+    CMD --> E["📝 Trích xuất\nvăn bản"]
+    E --> C["✂️ Phân đoạn\nĐiều/Khoản/Điểm"]
+    C --> V["📐 Embedding\n768 chiều"]
+    V --> I["🗂️ FAISS +\nBM25 Index"]
+    I --> R["✅ Sẵn sàng\ntruy vấn!"]
+    style D fill:#4CAF50,color:#fff
+    style R fill:#2196F3,color:#fff
+        </div>
+    </div>
+    <div class="card animate-in delay-2 mt-1">
+        <strong>Thời gian setup:</strong> ~30 phút cho toàn bộ quy trình (cài đặt + build index) · Không cần GPU · Không cần Internet
+    </div>
+</div>
+
+<!-- SLIDE 22: Demo QA flow -->
+<div class="slide" data-slide="22">
+    <div class="slide-number">22 / 34</div>
+    <h2 class="animate-in">💡 Demo: Luồng hỏi đáp thực tế</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <div class="card mb-1" style="border-left:3px solid var(--accent-cyan);">
+                <strong>Câu hỏi:</strong> "Khi nào được miễn điều kiện ngoại ngữ?"
+            </div>
+            <div style="font-size:0.85rem;">
+                <div class="pipeline-step"><span class="step-num">1</span><span class="step-content">Validate: 38 ký tự, hợp lệ</span><span class="step-time">0.4ms</span></div>
+                <div class="pipeline-step"><span class="step-num">2</span><span class="step-content">Query augment: mở rộng từ khóa</span><span class="step-time">297ms</span></div>
+                <div class="pipeline-step"><span class="step-num">3</span><span class="step-content">Intent: <span class="badge badge-blue" style="font-size:0.7rem;">legal</span></span><span class="step-time">auto</span></div>
+                <div class="pipeline-step"><span class="step-num">4</span><span class="step-content">Router → LegalPipeline</span><span class="step-time">1ms</span></div>
+                <div class="pipeline-step"><span class="step-num">5</span><span class="step-content">Cache: <span class="badge badge-red" style="font-size:0.7rem;">miss</span></span><span class="step-time">5ms</span></div>
+                <div class="pipeline-step"><span class="step-num">6-7</span><span class="step-content">FAISS=80 + BM25=80 (song song)</span><span class="step-time">47ms</span></div>
+                <div class="pipeline-step"><span class="step-num">8</span><span class="step-content">RRF Fusion → top 15</span><span class="step-time">12ms</span></div>
+                <div class="pipeline-step"><span class="step-num">9</span><span class="step-content">BGE Rerank (FP16, batch 16)</span><span class="step-time">4.27s</span></div>
+                <div class="pipeline-step"><span class="step-num">10-11</span><span class="step-content">Context 3 passages, 3290 tokens</span><span class="step-time">8ms</span></div>
+                <div class="pipeline-step"><span class="step-num">12</span><span class="step-content">LLM Generate (streaming)</span><span class="step-time">9.1s</span></div>
+                <div class="pipeline-step"><span class="step-num">13-14</span><span class="step-content">Validate + Save session</span><span class="step-time">0.05ms</span></div>
+            </div>
+        </div>
+        <div class="card glow-blue" style="background:rgba(16,185,129,0.05);border-color:rgba(16,185,129,0.3);">
+            <h3 style="color:var(--accent-green);">✅ Kết quả</h3>
+            <div style="font-size:0.82rem;line-height:1.6;padding:0.5rem;background:rgba(0,0,0,0.2);border-radius:8px;margin-top:0.5rem;">
+                <em>Các trường hợp được miễn điều kiện ngoại ngữ:</em><br>
+                <em>1. Có bằng tốt nghiệp ĐH, sau ĐH về ngoại ngữ</em><br>
+                <em>2. Có bằng tốt nghiệp ĐH, sau ĐH ở nước ngoài</em><br>
+                <em>3. Có bằng tốt nghiệp ĐH tại cơ sở đào tạo bằng tiếng nước ngoài tại VN</em><br>
+                <em>4. Được nhà nước công nhận GS, PGS</em><br>
+                <em>5. Từ đủ 52 tuổi (nam) / 47 tuổi (nữ) tính đến 31/12 năm xét duyệt</em>
+            </div>
+            <div style="margin-top:0.8rem;font-size:0.8rem;">
+                <strong>Nguồn:</strong> Tieuchuanchucdanhsqkt · Score: 0.968<br>
+                <strong>TTFT:</strong> 3.07s · <strong>E2E:</strong> ~14.6s · <strong>Tốc độ:</strong> 15.3 tok/s
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 23: Debug trace -->
+<div class="slide" data-slide="23">
+    <div class="slide-number">23 / 34</div>
+    <h2 class="animate-in">🔬 Debug Trace chi tiết</h2>
+    <p class="lead animate-in delay-1 mb-1">14-bước pipeline trace với timestamp, biến trung gian — replay được</p>
+    <table class="animate-in delay-2">
+        <thead>
+            <tr>
+                <th>Bước</th>
+                <th>Module</th>
+                <th>Thời gian</th>
+                <th>Chi tiết</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>1</td><td>Request Start</td><td><code>0.4ms</code></td><td>Input: 38 chars, KB: chucdanh</td></tr>
+            <tr><td>2</td><td>Query Preprocessing</td><td><code>297ms</code></td><td>Augmented: thêm 12 từ khóa mở rộng</td></tr>
+            <tr><td>3-4</td><td>Hybrid Fusion</td><td><code>47ms</code></td><td>FAISS=80 + BM25=80, pool=108 chunks</td></tr>
+            <tr><td>5</td><td>RRF Merge</td><td><code>12ms</code></td><td>15 merged, top: chunk#6 (0.874)</td></tr>
+            <tr><td>6</td><td>BGE Rerank</td><td><code>4.27s</code></td><td>Scores: <strong>0.968</strong>, 0.002, 0.002</td></tr>
+            <tr><td>7-8</td><td>Context + Prompt</td><td><code>8ms</code></td><td>3 passages, 3290 tokens, legal tpl</td></tr>
+            <tr><td>9</td><td>LLM Generate</td><td><code>9.1s</code></td><td>TTFT=3.07s, 139 tokens, 15.3 tok/s</td></tr>
+            <tr><td>10</td><td>Response Complete</td><td><code>0.05ms</code></td><td>Answer: 392 chars, no hallucination</td></tr>
+        </tbody>
+    </table>
+    <p class="text-center mt-1 animate-in delay-3">
+        <strong>Tổng E2E: ~14.6 giây</strong> trên CPU thuần · Score gap: 0.968 vs 0.002 → phân biệt rõ ràng
+    </p>
+</div>
+
+<!-- SLIDE 24: Performance -->
+<div class="slide" data-slide="24">
+    <div class="slide-number">24 / 34</div>
+    <h2 class="animate-in">📊 Kết quả thử nghiệm</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <h3 class="mb-1">Hiệu năng (10 lần đo)</h3>
+            <table>
+                <thead><tr><th>Chỉ số</th><th>P50</th><th>P95</th></tr></thead>
+                <tbody>
+                    <tr><td>TTFT</td><td><strong>7.6s</strong></td><td>18.4s</td></tr>
+                    <tr><td>E2E</td><td><strong>~10s</strong></td><td>34s</td></tr>
+                    <tr><td>Tốc độ sinh</td><td colspan="2"><strong>14 tok/s</strong> (11-18)</td></tr>
+                    <tr><td>RAM</td><td><strong>~5.3 GB</strong></td><td>~6.5 GB</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div>
+            <h3 class="mb-1">Chất lượng</h3>
+            <div class="card mb-1">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span>Unit Tests</span>
+                    <span class="badge badge-green">343/343 PASS</span>
+                </div>
+                <div class="progress-bar mt-1"><div class="fill" style="width:100%;"></div></div>
+            </div>
+            <div class="card mb-1">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span>Test Files</span>
+                    <span><strong>18</strong> files</span>
+                </div>
+            </div>
+            <div class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span>Coverage</span>
+                    <span><strong>~80%</strong></span>
+                </div>
+                <div class="progress-bar mt-1"><div class="fill" style="width:80%;"></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 25: 4 innovations -->
+<div class="slide" data-slide="25">
+    <div class="slide-number">25 / 34</div>
+    <h2 class="animate-in">⭐ Bốn điểm mới nổi bật</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div class="card glow-blue mb-1" style="border-left:3px solid var(--accent-blue);">
+            <h3>1. 🔒 RAG Offline trên CPU phổ thông</h3>
+            <p>Chưa có giải pháp mã nguồn mở nào tương tự cho tiếng Việt. Toàn bộ pipeline chạy offline, không một byte rời LAN.</p>
+        </div>
+        <div class="card glow-blue mb-1" style="border-left:3px solid var(--accent-orange);">
+            <h3>2. 📄 Phân đoạn pháp luật thông minh</h3>
+            <p><code>legal_chunk_article_based</code>: nhận diện Điều/Khoản/Điểm bằng regex tiếng Việt, giữ nguyên đơn vị pháp lý.</p>
+        </div>
+        <div class="card glow-blue mb-1" style="border-left:3px solid var(--accent-green);">
+            <h3>3. 🔍 Hybrid Search + Reranking</h3>
+            <p>FAISS + BM25 song song, BGE Cross-encoder rerank. Điểm reranker: 0.970 vs 0.003 → phân biệt rõ ràng.</p>
+        </div>
+        <div class="card glow-blue" style="border-left:3px solid var(--accent-purple);">
+            <h3>4. 🧠 Semantic Router 5 pipeline</h3>
+            <p>Tự động phân loại ý định câu hỏi → chọn pipeline tối ưu với tham số riêng.</p>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 26: Creative points -->
+<div class="slide" data-slide="26">
+    <div class="slide-number">26 / 34</div>
+    <h2 class="animate-in">💎 Điểm sáng tạo về công nghệ</h2>
+    <div class="grid-3 animate-in delay-1">
+        <div class="card text-center">
+            <span class="feature-icon">🔄</span>
+            <h3 style="font-size:0.9rem;">RRF Fusion</h3>
+            <p style="font-size:0.8rem;">Multi-query variantes → tổng hợp kết quả</p>
+        </div>
+        <div class="card text-center">
+            <span class="feature-icon">🛡️</span>
+            <h3 style="font-size:0.9rem;">CRAG-lite</h3>
+            <p style="font-size:0.8rem;">Auto-retry khi confidence thấp</p>
+        </div>
+        <div class="card text-center">
+            <span class="feature-icon">🕸️</span>
+            <h3 style="font-size:0.9rem;">Legal Graph RAG</h3>
+            <p style="font-size:0.8rem;">Đồ thị quan hệ Điều/Khoản</p>
+        </div>
+        <div class="card text-center">
+            <span class="feature-icon">✅</span>
+            <h3 style="font-size:0.9rem;">Response Validator</h3>
+            <p style="font-size:0.8rem;">Phát hiện hallucination tự động</p>
+        </div>
+        <div class="card text-center">
+            <span class="feature-icon">⚡</span>
+            <h3 style="font-size:0.9rem;">Cache 4 tầng</h3>
+            <p style="font-size:0.8rem;">Exact + Semantic hybrid</p>
+        </div>
+        <div class="card text-center">
+            <span class="feature-icon">🔥</span>
+            <h3 style="font-size:0.9rem;">Hot-reload</h3>
+            <p style="font-size:0.8rem;">Thay đổi config không restart</p>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 27: Architecture creativity -->
+<div class="slide" data-slide="27">
+    <div class="slide-number">27 / 34</div>
+    <h2 class="animate-in">🏗️ Sáng tạo về kiến trúc phần mềm</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <div class="check-item"><span class="check-icon">✅</span><span><strong>Dependency Injection (RAGContext):</strong> Dễ mock testing, hot-reload cấu hình</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span><strong>Singleton Pattern:</strong> 3.6 GB models chỉ load 1 lần</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span><strong>Graceful Degradation:</strong> Tiếp tục hoạt động khi tính năng tùy chọn lỗi</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span><strong>SOLID Principles:</strong> Separation of Concerns toàn diện</span></div>
+        </div>
+        <div>
+            <div class="check-item"><span class="check-icon">✅</span><span><strong>343 Unit Tests:</strong> Coverage ~80%, phát hiện sớm regression</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span><strong>Debug Tracing:</strong> 14-bước trace, lưu JSON replay</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span><strong>API Versioning:</strong> /api/v1/* backward compatible</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span><strong>Docker-ready:</strong> Containerized deployment</span></div>
+        </div>
+    </div>
+    <div class="grid-4 animate-in delay-2 mt-2">
+        <div class="stat"><div class="stat-value" style="font-size:1.5rem;">21.480+</div><div class="stat-label">LOC Python</div></div>
+        <div class="stat"><div class="stat-value" style="font-size:1.5rem;">63</div><div class="stat-label">Modules</div></div>
+        <div class="stat"><div class="stat-value" style="font-size:1.5rem;">88</div><div class="stat-label">Endpoints</div></div>
+        <div class="stat"><div class="stat-value" style="font-size:1.5rem;">~31.900</div><div class="stat-label">Tổng LOC</div></div>
+    </div>
+</div>
+
+<!-- SLIDE 28: Feasibility -->
+<div class="slide" data-slide="28">
+    <div class="slide-number">28 / 34</div>
+    <h2 class="animate-in">✅ Tính khả thi — Đã chứng minh</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <h3 class="mb-1">Đã kiểm chứng thực tế</h3>
+            <div class="check-item"><span class="check-icon">✅</span><span>Phát triển hoàn chỉnh v2.5.0</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span>343 unit tests pass 100%</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span>Integration testing với KB thực tế</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span>Performance testing: 10 lần đo</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span>Chạy ổn định trên CPU Intel, RAM 80GB</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span>Docker-ready cho production</span></div>
+        </div>
+        <div class="card glow-blue">
+            <h3>Yêu cầu phần cứng</h3>
+            <table>
+                <tr><td>CPU</td><td><strong>8 lõi</strong> trở lên</td></tr>
+                <tr><td>RAM</td><td><strong>32 GB</strong></td></tr>
+                <tr><td>Ổ cứng</td><td><strong>20 GB</strong> trống</td></tr>
+                <tr><td>GPU</td><td><strong style="color:var(--accent-green);">KHÔNG CẦN</strong></td></tr>
+                <tr><td>Internet</td><td><strong style="color:var(--accent-green);">KHÔNG CẦN</strong></td></tr>
+            </table>
+            <p class="mt-1" style="font-size:0.85rem;">Setup trong <strong>~30 phút</strong> · Copy models → install → chạy</p>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 29: Cost comparison -->
+<div class="slide" data-slide="29">
+    <div class="slide-number">29 / 34</div>
+    <h2 class="animate-in">💰 So sánh chi phí</h2>
+    <table class="animate-in delay-1">
+        <thead>
+            <tr>
+                <th>Hạng mục</th>
+                <th>ChatGPT Enterprise</th>
+                <th>Google Vertex AI</th>
+                <th style="color:var(--accent-green);">Chatbot AI HVHQ</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>Bản quyền</td><td>$60/user/tháng</td><td>Theo usage</td><td><strong style="color:var(--accent-green);">$0 (MIT License)</strong></td></tr>
+            <tr><td>API cost</td><td>$0.03/1K tokens</td><td>$0.001/1K chars</td><td><strong style="color:var(--accent-green);">$0</strong></td></tr>
+            <tr><td>GPU server</td><td>—</td><td>Cloud GPU</td><td><strong style="color:var(--accent-green);">Không cần</strong></td></tr>
+            <tr><td>Internet</td><td style="color:var(--accent-red);">Bắt buộc</td><td style="color:var(--accent-red);">Bắt buộc</td><td><strong style="color:var(--accent-green);">Không cần</strong></td></tr>
+            <tr><td>Bảo mật</td><td style="color:var(--accent-red);">Dữ liệu lên cloud</td><td style="color:var(--accent-red);">Dữ liệu lên cloud</td><td><strong style="color:var(--accent-green);">100% nội bộ</strong></td></tr>
+            <tr style="background:rgba(16,185,129,0.1);"><td><strong>Chi phí 1 năm (50 users)</strong></td><td><strong style="color:var(--accent-red);">~$36.000</strong></td><td><strong style="color:var(--accent-orange);">~$12.000</strong></td><td><strong style="color:var(--accent-green);">~$0</strong></td></tr>
+        </tbody>
+    </table>
+    <p class="animate-in delay-2 text-center mt-1">
+        Chi phí triển khai 1 lần: máy chủ CPU 8 lõi + RAM 32GB (<strong>đã có sẵn hoặc ~15-20 triệu VNĐ</strong>)
+    </p>
+</div>
+
+<!-- SLIDE 30: Scalability -->
+<div class="slide" data-slide="30">
+    <div class="slide-number">30 / 34</div>
+    <h2 class="animate-in">🌐 Khả năng nhân rộng</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <h3 class="mb-1">Đối tượng sử dụng</h3>
+            <div class="card mb-1"><span class="feature-icon" style="font-size:1.3rem;">🎓</span><strong>Học viên:</strong> Tra cứu nội quy, quy chế, giáo trình</div>
+            <div class="card mb-1"><span class="feature-icon" style="font-size:1.3rem;">👨‍🏫</span><strong>Giảng viên:</strong> Tham khảo nhanh tài liệu chuyên môn</div>
+            <div class="card"><span class="feature-icon" style="font-size:1.3rem;">👔</span><strong>Cán bộ:</strong> Tra cứu quy định, thủ tục hành chính</div>
+        </div>
+        <div>
+            <h3 class="mb-1">Nhân rộng</h3>
+            <ul>
+                <li>Mỗi đơn vị Quân chủng Hải quân → KB riêng</li>
+                <li>Mở rộng: Lục quân, PK-KQ, Biên phòng, CSB</li>
+                <li><strong>Chỉ cần copy models + install → chạy</strong></li>
+            </ul>
+            <div class="card mt-1">
+                <h3>2 phương thức triển khai</h3>
+                <ul>
+                    <li><strong>Standalone:</strong> pip install → LAN (~30 phút)</li>
+                    <li><strong>Docker:</strong> docker-compose up → nhất quán</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 31: Roadmap -->
+<div class="slide" data-slide="31">
+    <div class="slide-number">31 / 34</div>
+    <h2 class="animate-in">🗺️ Hướng phát triển</h2>
+    <table class="animate-in delay-1">
+        <thead>
+            <tr><th>Version</th><th>Tính năng</th><th>Dự kiến</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><span class="badge badge-blue">v2.6</span></td>
+                <td>Xác thực OAuth2, phân quyền theo cấp mật, rate limiting, audit log</td>
+                <td>Q2/2026</td>
+            </tr>
+            <tr>
+                <td><span class="badge badge-green">v3.0</span></td>
+                <td>Hỗ trợ GPU tùy chọn (E2E < 5s), model lớn hơn</td>
+                <td>Q3/2026</td>
+            </tr>
+            <tr>
+                <td><span class="badge badge-orange">v3.5</span></td>
+                <td>Tích hợp LMS (Learning Management System)</td>
+                <td>Q4/2026</td>
+            </tr>
+            <tr>
+                <td><span class="badge badge-purple">v4.0</span></td>
+                <td>Đóng góp cộng đồng mã nguồn mở</td>
+                <td>2027</td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="card animate-in delay-2 mt-2">
+        <strong>Đóng góp cho cộng đồng:</strong> Thuật toán phân đoạn tài liệu pháp luật tiếng Việt · Kiến trúc RAG tối ưu cho CPU
+    </div>
+</div>
+
+<!-- SLIDE 32: Effectiveness -->
+<div class="slide" data-slide="32">
+    <div class="slide-number">32 / 34</div>
+    <h2 class="animate-in">📈 Hiệu quả thực tiễn</h2>
+    <div class="grid-2 animate-in delay-1">
+        <div>
+            <h3 class="mb-1">So sánh trước/sau</h3>
+            <table>
+                <thead><tr><th>Tiêu chí</th><th>Trước</th><th>Sau</th></tr></thead>
+                <tbody>
+                    <tr><td>Tra cứu 1 quy định</td><td style="color:var(--accent-red);">15-30 phút</td><td style="color:var(--accent-green);"><strong>~10 giây</strong></td></tr>
+                    <tr><td>Độ chính xác</td><td>Phụ thuộc người</td><td style="color:var(--accent-green);"><strong>Có trích dẫn</strong></td></tr>
+                    <tr><td>Hoạt động</td><td>Giờ hành chính</td><td style="color:var(--accent-green);"><strong>24/7 LAN</strong></td></tr>
+                    <tr><td>Chuẩn hóa TT</td><td>Khác nhau</td><td style="color:var(--accent-green);"><strong>Nhất quán</strong></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div>
+            <h3 class="mb-1">Bảo mật thông tin</h3>
+            <div class="check-item"><span class="check-icon">🔒</span><span>Hoàn toàn offline — không byte nào rời LAN</span></div>
+            <div class="check-item"><span class="check-icon">🛡️</span><span>Phù hợp Luật Cơ yếu & bảo vệ BMNN</span></div>
+            <div class="check-item"><span class="check-icon">✅</span><span>Input validation theo OWASP</span></div>
+            <div class="check-item"><span class="check-icon">🧹</span><span>XSS Protection - DOMPurify</span></div>
+            <div class="check-item"><span class="check-icon">🚫</span><span>Không phụ thuộc dịch vụ nước ngoài</span></div>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 33: Summary -->
+<div class="slide" data-slide="33">
+    <div class="slide-number">33 / 34</div>
+    <h2 class="animate-in">📋 Tổng kết</h2>
+    <div class="text-center animate-in delay-1">
+        <h1 style="font-size:clamp(1.5rem,2.5vw,2rem);margin-bottom:1.5rem;">Chatbot AI HVHQ — Giải pháp AI <span class="highlight">tự chủ</span> cho Quân đội</h1>
+    </div>
+    <div class="grid-3 animate-in delay-2">
+        <div class="card text-center">
+            <div class="stat-value" style="font-size:1.8rem;">21.480+</div>
+            <div class="stat-label">Dòng code · 63 modules · 343 tests</div>
+        </div>
+        <div class="card text-center">
+            <div class="stat-value" style="font-size:1.8rem;">100%</div>
+            <div class="stat-label">Offline · Không GPU · Không bản quyền</div>
+        </div>
+        <div class="card text-center">
+            <div class="stat-value" style="font-size:1.8rem;">~10s</div>
+            <div class="stat-label">E2E response · 14 tok/s trên CPU</div>
+        </div>
+    </div>
+    <div class="grid-2 animate-in delay-3 mt-2">
+        <div class="card">
+            <h3>3 yêu cầu then chốt ✅</h3>
+            <p>Bảo mật tuyệt đối · Hiệu quả khai thác · Tiết kiệm chi phí</p>
+        </div>
+        <div class="card">
+            <h3>4 điểm mới ⭐</h3>
+            <p>RAG offline CPU · Legal chunking · Hybrid Search · Semantic Router</p>
+        </div>
+    </div>
+</div>
+
+<!-- SLIDE 34: Thank you -->
+<div class="slide slide-title" data-slide="34">
+    <div class="slide-number">34 / 34</div>
+    <div>
+        <div style="font-size:4rem;margin-bottom:1rem;">🙏</div>
+        <h1 class="animate-in delay-1">
+            <span class="highlight">Cảm ơn</span> Ban Giám khảo
+        </h1>
+        <p class="subtitle animate-in delay-2">đã lắng nghe bài thuyết trình</p>
+        <div class="grid-3 animate-in delay-3" style="max-width:600px;margin:2rem auto;">
+            <div class="card text-center">
+                <div style="font-size:1.5rem;">📧</div>
+                <p style="font-size:0.85rem;">admin@hvhq.edu.vn</p>
+            </div>
+            <div class="card text-center">
+                <div style="font-size:1.5rem;">🏫</div>
+                <p style="font-size:0.85rem;">Khoa KT Cơ sở<br>HVHQ</p>
+            </div>
+            <div class="card text-center">
+                <div style="font-size:1.5rem;">🌐</div>
+                <p style="font-size:0.85rem;">http://[server]:8000</p>
+            </div>
+        </div>
+        <h2 class="animate-in delay-4" style="margin-top:2rem;font-size:1.5rem;">Q&A — Sẵn sàng trả lời mọi câu hỏi!</h2>
+    </div>
+</div>
+
+</div><!-- end slides-container -->
+
+<!-- Tooltip element -->
+<div class="diagram-tooltip" id="diagramTooltip">
+    <div class="tip-title" id="tipTitle"></div>
+    <div class="tip-body" id="tipBody"></div>
+</div>
+
+<!-- Navigation bar -->
+<div class="nav-bar">
+    <button class="nav-btn" id="prevBtn" onclick="navigate(-1)">← Trước</button>
+    <div style="display:flex;align-items:center;gap:1rem;">
+        <div style="display:flex;align-items:center;gap:4px;">
+            <button class="theme-toggle" onclick="changeFontSize(-1)" title="Giảm cỡ chữ (A-)">A-</button>
+            <button class="theme-toggle" onclick="changeFontSize(1)" title="Tăng cỡ chữ (A+)">A+</button>
+            <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Chuyển đổi Sáng/Tối">☀️</button>
+        </div>
+        <div class="nav-progress" id="navDots"></div>
+        <div class="nav-counter" id="navCounter">1 / 34</div>
+    </div>
+    <button class="nav-btn" id="nextBtn" onclick="navigate(1)">Tiếp →</button>
+</div>
+
+<script>
+// Font size control
+let fontScale = 100;
+const slidesContainer = document.getElementById('app');
+
+function changeFontSize(dir) {
+    fontScale = Math.max(70, Math.min(150, fontScale + dir * 10));
+    slidesContainer.style.fontSize = fontScale + '%';
+    // Show temporary indicator
+    const counter = document.getElementById('navCounter');
+    const orig = counter.textContent;
+    counter.textContent = fontScale + '%';
+    counter.style.color = 'var(--accent-cyan)';
+    setTimeout(() => {
+        counter.textContent = current + ' / ' + total;
+        counter.style.color = '';
+    }, 1200);
+}
+
+// Slide navigation
+let current = 1;
+const total = document.querySelectorAll('.slide').length;
+const slides = document.querySelectorAll('.slide');
+
+// Build nav dots
+const dotsContainer = document.getElementById('navDots');
+for (let i = 1; i <= total; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'nav-dot' + (i === 1 ? ' active' : '');
+    dot.onclick = () => goToSlide(i);
+    dotsContainer.appendChild(dot);
+}
+
+function goToSlide(n) {
+    if (n < 1 || n > total) return;
+    slides.forEach(s => {
+        s.classList.remove('active', 'prev');
+        const sn = parseInt(s.dataset.slide);
+        if (sn < n) s.classList.add('prev');
+    });
+    const target = document.querySelector(`[data-slide="${n}"]`);
+    if (target) target.classList.add('active');
+    current = n;
+    // Update dots
+    document.querySelectorAll('.nav-dot').forEach((d, i) => {
+        d.classList.toggle('active', i + 1 === n);
+    });
+    document.getElementById('navCounter').textContent = `${n} / ${total}`;
+    // Re-render mermaid if needed
+    const mermaids = target.querySelectorAll('.mermaid:not([data-processed])');
+    if (mermaids.length > 0) {
+        mermaid.run({ nodes: Array.from(mermaids) });
+    }
+}
+
+function navigate(dir) {
+    goToSlide(current + dir);
+}
+
+// Keyboard navigation
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        navigate(1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        navigate(-1);
+    } else if (e.key === 'Home') {
+        goToSlide(1);
+    } else if (e.key === 'End') {
+        goToSlide(total);
+    }
+});
+
+// Touch/swipe support
+let touchStartX = 0;
+document.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; });
+document.addEventListener('touchend', (e) => {
+    const diff = touchStartX - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 50) {
+        navigate(diff > 0 ? 1 : -1);
+    }
+});
+
+// Theme management
+let isDark = true;
+const mermaidDarkVars = {
+    primaryColor: '#1a2d50',
+    primaryTextColor: '#f1f5f9',
+    primaryBorderColor: '#3b82f6',
+    lineColor: '#3b82f6',
+    secondaryColor: '#132040',
+    tertiaryColor: '#0a1628',
+    fontSize: '18px'
+};
+const mermaidLightVars = {
+    primaryColor: '#dbeafe',
+    primaryTextColor: '#0f172a',
+    primaryBorderColor: '#2563eb',
+    lineColor: '#2563eb',
+    secondaryColor: '#e0f2fe',
+    tertiaryColor: '#f0f9ff',
+    fontSize: '18px'
+};
+
+function getMermaidConfig(dark) {
+    return {
+        startOnLoad: false,
+        theme: dark ? 'dark' : 'default',
+        themeVariables: dark ? mermaidDarkVars : mermaidLightVars,
+        flowchart: { curve: 'basis', useMaxWidth: true }
+    };
+}
+
+function initMermaid() {
+    mermaid.initialize(getMermaidConfig(isDark));
+}
+
+async function reRenderMermaid() {
+    // Reset all mermaid containers so they can be re-processed
+    document.querySelectorAll('.mermaid[data-processed]').forEach(el => {
+        el.removeAttribute('data-processed');
+        // Restore original mermaid code from the hidden <pre> or the el's original code
+        if (el._originalCode) {
+            el.innerHTML = el._originalCode;
+        }
+    });
+    mermaid.initialize(getMermaidConfig(isDark));
+    await mermaid.run();
+}
+
+function toggleTheme() {
+    isDark = !isDark;
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    document.getElementById('themeToggle').textContent = isDark ? '☀️' : '🌙';
+    // Re-render mermaid with new theme
+    reRenderMermaid();
+}
+
+// Initialize mermaid
+initMermaid();
+
+// === Tooltip System ===
+const tooltipEl = document.getElementById('diagramTooltip');
+const tipTitle = document.getElementById('tipTitle');
+const tipBody = document.getElementById('tipBody');
+
+// Tooltip maps: keyed by partial text match in node labels
+const diagramTooltips = {
+    // Slide 9 - Architecture
+    'Chat UI': { t: '💬 Giao diện Chat', d: 'Hỗ trợ Dark/Light mode, streaming real-time, trích dẫn nguồn kèm theo câu trả lời' },
+    'Analytics': { t: '📊 Analytics Dashboard', d: 'Thống kê số lượng câu hỏi, thời gian phản hồi, popular keywords, session analytics' },
+    'Debug': { t: '🔬 Debug Dashboard', d: '14-bước trace chi tiết, timestamp từng bước, biến trung gian, replay session' },
+    '/ask': { t: '📡 Endpoint /ask', d: 'API chính để gửi câu hỏi. Hỗ trợ streaming SSE và JSON response' },
+    '/kbs': { t: '📂 Endpoint /kbs', d: 'Quản lý Knowledge Base: list, create, delete, rebuild index' },
+    '/api/v1': { t: '🔌 API v1', d: '88 endpoints RESTful, versioned, backward compatible' },
+    'Hybrid Search': { t: '🔍 Hybrid Search', d: 'Kết hợp FAISS (semantic) + BM25 (keyword) song song qua ThreadPool' },
+    'Semantic Router': { t: '🧭 Semantic Router', d: 'Phân loại ý định câu hỏi → chọn 1 trong 5 pipeline tối ưu' },
+    '4-Layer Cache': { t: '⚡ Cache 4 tầng', d: 'Exact Match → Semantic → Embedding → Rerank. Giảm 25-35% latency' },
+    'Prompt Manager': { t: '📝 Prompt Manager', d: '8 templates YAML, hot-reload không cần restart server' },
+    'vi-qwen2': { t: '🧠 LLM sinh câu trả lời', d: 'Qwen2.5-1.5B fine-tuned cho tiếng Việt + RAG. GGUF Q4_K_M, ~941 MB' },
+    'vi-bi-encoder': { t: '📐 Embedding Model', d: 'Vietnamese Bi-Encoder, 768 chiều, SentenceTransformer, tối ưu tiếng Việt' },
+    'BGE Reranker': { t: '🎯 Cross-encoder Reranker', d: 'BGE Reranker v2, FP16, batch 16. Score 0-1, phân biệt rõ ràng (0.97 vs 0.003)' },
+    'FAISS': { t: '🗄️ FAISS Index', d: 'Facebook AI Similarity Search. Vector index cho tìm kiếm semantic nhanh' },
+    'BM25': { t: '📑 BM25 Index', d: 'Best Matching 25, tìm kiếm keyword chính xác. Tối ưu cho tiếng Việt' },
+    'Knowledge Base': { t: '💾 Knowledge Base', d: 'Kho tài liệu PDF, DOCX, TXT đã được phân đoạn và đánh chỉ mục' },
+    // Slide 11 - Pipeline
+    'Validate': { t: '🛡️ Input Validation', d: 'Kiểm tra độ dài (10-2000 ký tự), lọc ký tự nguy hiểm, chống prompt injection, XSS' },
+    'Session': { t: '💬 Session Memory', d: 'Tải tối đa 10 lượt hội thoại gần nhất, timeout 30 phút, 1000 session đồng thời' },
+    'Intent': { t: '🎯 Intent Classification', d: 'Phân loại ý định: general, legal, technical, comparison, definition' },
+    'Router': { t: '🧭 Semantic Router', d: 'Chuyển câu hỏi đến pipeline tối ưu dựa trên intent' },
+    'Pipeline': { t: '⚙️ Pipeline Selection', d: 'Chọn pipeline với tham số (alpha, top_k) phù hợp loại câu hỏi' },
+    'Cache': { t: '⚡ Cache Lookup', d: '4 tầng: Exact Hash → Semantic Cosine ≥0.88 → Embedding LRU → Rerank LRU' },
+    'Return': { t: '↩️ Cache Hit', d: 'Trả kết quả cached ngay lập tức (25-35% câu hỏi)' },
+    'Query': { t: '📝 Query Processing', d: 'Tạo query variants, mở rộng từ khóa, chuẩn hóa tiếng Việt' },
+    'Search': { t: '🔍 Hybrid Search', d: 'FAISS (top-50) + BM25 (top-50) chạy song song qua ThreadPool 4 workers' },
+    'Fusion': { t: '🔄 RRF Fusion', d: 'Reciprocal Rank Fusion, alpha=0.85, merge kết quả thành top-15' },
+    'Rerank': { t: '🏆 BGE Reranking', d: 'Cross-encoder scoring 15 candidates, batch 16, FP16, min score 0.2' },
+    'Context': { t: '📃 Context Building', d: 'Chọn top-5 passages, giới hạn 3200 tokens, format với metadata nguồn' },
+    'Prompt': { t: '📝 Prompt Assembly', d: 'Chọn template phù hợp (legal/technical/...), inject context + history' },
+    'LLM': { t: '🧠 LLM Generate', d: 'Qwen2.5-1.5B sinh câu trả lời, streaming response, ~14 tok/s trên CPU' },
+    // Slide 13 - Semantic Router
+    'General Pipeline': { t: '📋 General Pipeline', d: 'Pipeline chung cho câu hỏi thông thường. alpha=0.75, top_k=5' },
+    'Legal Pipeline': { t: '⚖️ Legal Pipeline', d: 'Pipeline pháp luật: trích dẫn Điều/Khoản chính xác. alpha=0.70, top_k=8' },
+    'Technical Pipeline': { t: '🔧 Technical Pipeline', d: 'Câu hỏi kỹ thuật, chuyên môn. alpha=0.80, top_k=6' },
+    'Compare Pipeline': { t: '⚖️ Compare Pipeline', d: 'So sánh giữa các quy định/khái niệm. alpha=0.75, top_k=10' },
+    'Definition Pipeline': { t: '📖 Definition Pipeline', d: 'Định nghĩa thuật ngữ, khái niệm. alpha=0.85, top_k=4' },
+    'Classifier': { t: '🎯 Intent Classifier', d: 'Phân loại ngữ nghĩa câu hỏi bằng cosine similarity với seed phrases' },
+    // Slide 14 - Cache
+    'Exact Match': { t: '🎯 Exact Match Cache', d: 'LRU 1.000 entries, TTL 24h. Hash MD5 câu hỏi, khớp 100%' },
+    'Semantic': { t: '🧠 Semantic Cache', d: 'Cosine similarity ≥ 0.88. Tìm câu hỏi "gần" đã trả lời trước' },
+    'Embedding': { t: '📐 Embedding Cache', d: 'LRU 20.000 entries. Cache vector embedding đã tính, tránh tính lại' },
+    'Rerank': { t: '🏆 Rerank Cache', d: 'LRU 50.000 entries. Cache kết quả reranking, tiết kiệm cross-encoder' },
+    // Slide 15 - Hybrid Search
+    'ThreadPool': { t: '🔀 Thread Pool', d: '4 workers chạy song song, giảm ~30% latency so với tuần tự' },
+    'RRF Fusion': { t: '🔄 Reciprocal Rank Fusion', d: 'Tổng hợp kết quả từ 2 nguồn, alpha=0.85 ưu tiên semantic' },
+    // Slide 17 - Legal Chunking
+    'Trích xuất': { t: '📝 Text Extraction', d: 'Trích xuất văn bản từ PDF (PyPDF2), DOCX (python-docx), TXT' },
+    'Nhận diện': { t: '🔍 Regex Detection', d: 'Nhận diện cấu trúc Điều/Khoản/Điểm bằng regex tiếng Việt chuyên dụng' },
+    'Phân đoạn': { t: '✂️ Legal Chunking', d: 'Giữ nguyên đơn vị pháp lý (Điều/Khoản) làm 1 chunk, không cắt giữa chừng' },
+    'metadata': { t: '🏷️ Metadata Tagging', d: 'Gắn số điều, khoản, trang, tên file vào mỗi chunk để trích dẫn chính xác' },
+    'Index': { t: '🗂️ Dual Indexing', d: 'Tạo đồng thời FAISS vector index + BM25 keyword index' },
+    // Slide 21 - KB Build
+    'Tài liệu': { t: '📄 Tài liệu đầu vào', d: 'Hỗ trợ PDF, DOCX, TXT. Đặt trong thư mục data/[tên_kb]/' },
+    'Copy vào': { t: '📂 File Placement', d: 'Copy files vào data/[tên_kb]/. Hệ thống tự nhận diện format' },
+    'index_and_run': { t: '⌨️ Build Script', d: 'python index_and_run.py --build-index --kb [tên]. Tự động hóa toàn bộ' },
+    'Embedding': { t: '📐 Vector Embedding', d: 'Vietnamese Bi-encoder tạo vector 768 chiều cho mỗi chunk' },
+    'Sẵn sàng': { t: '✅ Ready to Query', d: 'Knowledge Base đã sẵn sàng. Khởi động server để bắt đầu hỏi đáp' },
+};
+
+function findTooltip(text) {
+    if (!text) return null;
+    const clean = text.replace(/\n/g, ' ').trim();
+    for (const [key, val] of Object.entries(diagramTooltips)) {
+        if (clean.includes(key)) return val;
+    }
+    return null;
+}
+
+let hideTimer = null;
+
+function showTooltip(e, data) {
+    clearTimeout(hideTimer);
+    tipTitle.textContent = data.t;
+    tipBody.textContent = data.d;
+    tooltipEl.classList.add('visible');
+    positionTooltip(e);
+}
+
+function hideTooltip() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+        tooltipEl.classList.remove('visible');
+    }, 80);
+}
+
+function positionTooltip(e) {
+    const x = e.clientX + 16;
+    const y = e.clientY - 10;
+    const rect = tooltipEl.getBoundingClientRect();
+    const maxX = window.innerWidth - 370;
+    const maxY = window.innerHeight - 100;
+    tooltipEl.style.left = Math.min(x, maxX) + 'px';
+    tooltipEl.style.top = Math.min(y, maxY) + 'px';
+}
+
+function attachTooltips() {
+    document.querySelectorAll('.mermaid svg .node').forEach(node => {
+        const textEl = node.querySelector('.nodeLabel') || node.querySelector('text');
+        if (!textEl) return;
+        const text = textEl.textContent || textEl.innerText || '';
+        const data = findTooltip(text);
+        if (!data) return;
+        node.style.cursor = 'pointer';
+        node.addEventListener('mouseenter', (e) => showTooltip(e, data));
+        node.addEventListener('mousemove', positionTooltip);
+        node.addEventListener('mouseleave', hideTooltip);
+    });
+    // Also attach to cluster/subgraph labels
+    document.querySelectorAll('.mermaid svg .cluster').forEach(cluster => {
+        const textEl = cluster.querySelector('.nodeLabel') || cluster.querySelector('text');
+        if (!textEl) return;
+        const text = textEl.textContent || '';
+        const data = findTooltip(text);
+        if (data) {
+            cluster.style.cursor = 'pointer';
+            cluster.addEventListener('mouseenter', (e) => showTooltip(e, data));
+            cluster.addEventListener('mousemove', positionTooltip);
+            cluster.addEventListener('mouseleave', hideTooltip);
+        }
+    });
+}
+
+// Render mermaid on first load
+window.addEventListener('load', () => {
+    // Save original mermaid code for re-rendering on theme switch
+    document.querySelectorAll('.mermaid').forEach(el => {
+        el._originalCode = el.textContent.trim();
+    });
+    // Pre-render all mermaids, then attach tooltips
+    setTimeout(async () => {
+        await mermaid.run();
+        setTimeout(attachTooltips, 500);
+    }, 300);
+});
+
+// Re-attach tooltips after theme change
+const origReRender = reRenderMermaid;
+reRenderMermaid = async function() {
+    await origReRender();
+    setTimeout(attachTooltips, 600);
+};
+</script>
+</body>
+</html>

@@ -42,19 +42,54 @@ def tokenize_vi(s: str) -> List[str]:
     return re.findall(r"\w+", (s or "").lower(), flags=re.UNICODE)
 
 
-def clean_response_text(text: str) -> str:
+def clean_response_text(text: str, question: Optional[str] = None, ctx_articles: Optional[List[str]] = None) -> str:
     """
     Làm sạch và chuẩn hóa text response để tránh các lỗi thuật ngữ
     và đảm bảo tuân thủ prompt requirements
 
     Args:
         text: Raw response from LLM
+        question: Original question for echo detection/stripping
+        ctx_articles: List of article titles from passages for hallucination check
 
     Returns:
         Cleaned and normalized text
     """
     if not text:
         return text
+
+    # === Strip thinking block (Qwen3, DeepSeek, etc.) ===
+    # Xu ly ca block co noi dung va block rong — DAT TRUOC moi regex khac
+    # vi thinking content co the match meta_patterns → gay false positive
+    text = re.sub(r'<think>.*?</think>\s*', '', text, flags=re.DOTALL)
+    # Xu ly truong hop <think> mo nhung khong dong (bi cat boi max_tokens)
+    text = re.sub(r'<think>.*$', '', text, flags=re.DOTALL)
+
+    # === Strip echo prefix (model repeats question at answer start) ===
+    if question:
+        q_norm = question.strip().rstrip('?').strip()
+        if q_norm and text.strip().lower().startswith(q_norm.lower()):
+            text = text.strip()[len(q_norm):].lstrip('?\n :').strip()
+
+    # === Strip English filler words in Vietnamese answers ===
+    text = re.sub(
+        r'\b(Specifically|However|Moreover|Furthermore|Additionally|In particular)\b[,.]?\s*',
+        '', text
+    )
+
+    # === Strip hallucinated article references (Điều N not in passages) ===
+    if ctx_articles:
+        valid_nums = set()
+        for art in ctx_articles:
+            for m in re.findall(r'Điều\s+(\d+)', str(art)):
+                valid_nums.add(int(m))
+        if valid_nums:
+            def _replace_hallucinated(m):
+                num = int(m.group(1))
+                if num not in valid_nums:
+                    return ''  # strip hallucinated reference
+                return m.group(0)
+            text = re.sub(r'(?:theo |tại )?Điều\s+(\d+)\.?\s*', _replace_hallucinated, text)
 
     # ===== PROMPT COMPLIANCE ENFORCEMENT =====
 

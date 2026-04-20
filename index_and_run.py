@@ -477,6 +477,37 @@ if __name__ == "__main__":
             rag_logger.error("PRELOAD", f"Model pre-loading failed: {e}")
             rag_logger.warning("PRELOAD", "Continuing with server startup...")
 
+    # Kill any existing process on the target port
+    def _kill_port_occupier(port: int):
+        """Kill process occupying the given port (Windows only)."""
+        import subprocess
+        try:
+            result = subprocess.run(
+                ["netstat", "-ano"],
+                capture_output=True, text=True, timeout=5,
+            )
+            for line in result.stdout.splitlines():
+                if f":{port}" in line and "LISTENING" in line:
+                    parts = line.split()
+                    pid = int(parts[-1])
+                    if pid > 0:
+                        rag_logger.warning(
+                            "STARTUP",
+                            f"Port {port} is occupied by PID {pid}, killing...",
+                        )
+                        subprocess.run(
+                            ["taskkill", "/PID", str(pid), "/F"],
+                            capture_output=True, timeout=5,
+                        )
+                        time.sleep(0.5)
+                        rag_logger.info("STARTUP", f"Killed PID {pid}")
+                        return True
+        except Exception as e:
+            rag_logger.warning("STARTUP", f"Failed to check/kill port occupier: {e}")
+        return False
+
+    _kill_port_occupier(args.port)
+
     rag_logger.info("STARTUP", f"Starting Uvicorn server on {args.host}:{args.port}")
     try:
         uvicorn.run(app, host=args.host, port=args.port, reload=False)

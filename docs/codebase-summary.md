@@ -1,6 +1,6 @@
 # Tổng Quan Codebase - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-12
+**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
 
 ---
 
@@ -8,10 +8,10 @@
 
 | Metric | Giá trị |
 |--------|---------|
-| Tổng LOC | ~28,000 |
+| Tổng LOC | ~20,000+ |
 | Modules Python | 47 |
-| Unit Tests | ~311+ |
-| API Endpoints | 66 |
+| Unit Tests | ~311+ (19 test files, ~5,019 LOC) |
+| API Endpoints | ~80 |
 
 ---
 
@@ -207,7 +207,7 @@ rag_vi_cpu_full/
 
 | Key | Default | Mô tả |
 |-----|---------|-------|
-| `PORT` | 8000 | Server port |
+| `PORT` | 8686 | Server port |
 | `HOST` | 0.0.0.0 | Server host |
 
 ### LLM
@@ -223,7 +223,7 @@ rag_vi_cpu_full/
 
 | Key | Default | Mô tả |
 |-----|---------|-------|
-| `HYBRID_ALPHA` | 0.85 | Semantic vs keyword (0-1) |
+| `HYBRID_ALPHA` | 0.75 | Semantic vs keyword (0-1) |
 | `BM25_BOOST` | 0.5 | Keyword boost |
 | `HYBRID_POOL` | 50 | Candidate pool size |
 
@@ -276,7 +276,13 @@ rag_vi_cpu_full/
 
 ---
 
-## Recent Changes (v2.5.0)
+## Recent Changes (v2.5.1)
+
+### Model Integration (Feb 13, 2025)
+- **Gemma-4-E2B GGUF** (2.9GB) added to `models/model/`
+- `scripts/benchmark_models.py` updated with Gemma 4 benchmark entry
+- `llama-cpp-python` upgraded 0.3.16 → 0.3.20 for improved GGUF support
+- Model swapping via `.env GGUF_PATH` - no code changes needed
 
 ### Refactoring (Feb 12, 2025)
 - **Split `index_and_run.py`** (1612 -> 491 LOC) into 3 core modules:

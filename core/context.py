@@ -9,9 +9,20 @@ Ensures LLM receives only relevant context based on query intent.
 """
 
 import re
+import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 from utils.legal_utils import detect_role_rank_from_chunk
+
+
+def _normalize_vi(text: str) -> str:
+    """Strip Vietnamese diacritics/tones for fuzzy matching.
+
+    'giàng viên' → 'giang vien', 'giảng viên' → 'giang vien'
+    Handles all Vietnamese tone marks (sắc, huyền, hỏi, ngã, nặng).
+    """
+    nfd = unicodedata.normalize('NFD', text)
+    return ''.join(c for c in nfd if unicodedata.category(c) != 'Mn').lower()
 
 
 def filter_context_by_query_intent(
@@ -30,29 +41,33 @@ def filter_context_by_query_intent(
     """
     warnings = []
     query_lower = query.lower()
+    query_ascii = _normalize_vi(query)  # diacritic-free for fuzzy match
 
     # Detect expected role and rank
     expected_role = None
     expected_rank = None
     # Track if query specifically says "giảng viên" (not "giáo viên")
-    query_says_giang_vien = "giảng viên" in query_lower
-    query_says_giao_vien = "giáo viên" in query_lower
+    query_says_giang_vien = "giảng viên" in query_lower or "giang vien" in query_ascii
+    query_says_giao_vien = "giáo viên" in query_lower or "giao vien" in query_ascii
 
-    # Role detection
-    if "giảng viên" in query_lower or "giang vien" in query_lower:
+    # Role detection — accept both diacriticed and ASCII input
+    if "giảng viên" in query_lower or "giang vien" in query_ascii:
         expected_role = "giang_vien"
-    elif "giáo viên" in query_lower:
+    elif "giáo viên" in query_lower or "giao vien" in query_ascii:
         expected_role = "giang_vien"  # Same role but we track exact term above
-    elif "nghiên cứu viên" in query_lower:
+    elif "nghiên cứu viên" in query_lower or "nghien cuu vien" in query_ascii:
         expected_role = "nghien_cuu"
-    elif "kỹ sư" in query_lower:
+    elif "kỹ sư" in query_lower or "ky su" in query_ascii:
         expected_role = "ky_su"
 
-    # Rank detection - IMPORTANT: Check "cao cấp" before "chính"
-    if "cao cấp" in query_lower:
+    # Rank detection - IMPORTANT: Check "cao cấp" before "chính" before "khởi đầu"
+    if "cao cấp" in query_lower or "cao cap" in query_ascii:
         expected_rank = "cao_cap"
-    elif "chính" in query_lower and "cao cấp" not in query_lower:
+    elif ("chính" in query_lower or "chinh" in query_ascii) and "cao cấp" not in query_lower and "cao cap" not in query_ascii:
         expected_rank = "chinh"
+    elif ("khởi đầu" in query_lower or "khời đầu" in query_lower
+          or "khoi dau" in query_ascii or "khoi dau" in query_ascii):
+        expected_rank = "khoi_dau"
 
     # If no specific role/rank detected, return all items
     if expected_role is None and expected_rank is None:
@@ -195,10 +210,16 @@ def deduplicate_by_article_topic(ctx_items: List[Dict]) -> List[Dict]:
 
     after_article_dedup = [ctx_items[i] for i in sorted(keep_indices)]
 
-    # Phase 2: Topic-level dedup by (role, rank) metadata
-    # When Điều 23, 26, 29, 32 all define "giảng viên chính" for different
-    # institution types → keep only the ONE with highest rerank_score
-    after_article_dedup = _deduplicate_by_role_rank(after_article_dedup)
+    # Phase 2: Topic-level dedup DISABLED
+    # Previously collapsed all articles with same (role, rank) into 1 passage.
+    # This was too aggressive — Art.17/23/26/29/32 define the SAME role for
+    # DIFFERENT institution types and contain distinct requirements (ngoại ngữ
+    # bậc 2 vs bậc 3, thành tích khác nhau, etc.). Collapsing them loses data.
+    # Dedup is now handled by:
+    # - Phase 1 above (same article_number = true duplicates)
+    # - pipeline_executor.py content-aware dedup (same article_number)
+    # - Prompt template instructs LLM to synthesize, not repeat
+    # after_article_dedup = _deduplicate_by_role_rank(after_article_dedup)
 
     return after_article_dedup
 
@@ -268,7 +289,7 @@ def _extract_article_number(item: Dict) -> Optional[str]:
     Returns None if no article number detected.
     """
     meta = item.get("meta", {})
-    article = meta.get("article", "")
+    article = meta.get("article", "") or meta.get("article_full", "")
 
     # Try meta.article first: "Điều 26. ..." → "26"
     match = re.search(r"Điều\s+(\d+)", article)

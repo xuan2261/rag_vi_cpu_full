@@ -3,6 +3,7 @@ SSE streaming response handler for /ask/stream endpoint.
 """
 
 import json
+import re
 import time
 from typing import Dict, Iterator, List
 
@@ -82,17 +83,22 @@ def create_streaming_response_generator(
             req.llm_model or current_llm_path or ""
         )
 
-        stream = llm.create_chat_completion(
-            messages=[
+        chat_kwargs = {
+            "messages": [
                 {"role": "system", "content": sys},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=gen_params["temperature"],
-            max_tokens=gen_params["max_tokens"],
-            top_p=gen_params.get("top_p", get_config().TOP_P),
-            repeat_penalty=gen_params.get("repeat_penalty", get_config().REPEAT_PENALTY),
-            stream=True,
-        )
+            "temperature": gen_params["temperature"],
+            "max_tokens": gen_params["max_tokens"],
+            "top_p": gen_params.get("top_p", get_config().TOP_P),
+            "repeat_penalty": gen_params.get("repeat_penalty", get_config().REPEAT_PENALTY),
+            "stream": True,
+        }
+        # top_k chi them khi co gia tri (llama-cpp-python ho tro top_k)
+        if "top_k" in gen_params:
+            chat_kwargs["top_k"] = gen_params["top_k"]
+
+        stream = llm.create_chat_completion(**chat_kwargs)
 
         full_answer = ""
         tokens_count = 0
@@ -124,7 +130,8 @@ def create_streaming_response_generator(
             rag_logger.debug("STREAMING", "Non-critical: failed to end llm_generation timer")
             generation_time = 0.0
 
-        ans = clean_response_text(full_answer)
+        ctx_articles = [item.get("meta", {}).get("article", "") for item in ctx_items]
+        ans = clean_response_text(full_answer, question=req.question, ctx_articles=ctx_articles)
 
         # Validate response quality — retry/fallback if echo or false not-found
         ans = validate_and_retry_response(
@@ -138,6 +145,16 @@ def create_streaming_response_generator(
 
         if time_to_first_token is not None:
             rag_logger.track_metric("time_to_first_token", time_to_first_token, "performance")
+            # Categorize TTFT for monitoring
+            if time_to_first_token < 3:
+                ttft_bucket = "fast"
+            elif time_to_first_token < 8:
+                ttft_bucket = "normal"
+            elif time_to_first_token < 15:
+                ttft_bucket = "slow"
+            else:
+                ttft_bucket = "critical"
+            rag_logger.track_metric("ttft_bucket", ttft_bucket, "performance")
 
         # End performance tracking sessions
         model_tracker.end_session(
@@ -164,7 +181,7 @@ def create_streaming_response_generator(
         for i, s in enumerate(ctx_items):
             source_path = s["meta"]["source"]
             title = nice_title(source_path)
-            article = s["meta"].get("article", "")
+            article = s["meta"].get("article", "") or s["meta"].get("article_full", "")
             citation = {
                 "source": source_path,
                 "title": title,
@@ -191,7 +208,7 @@ def create_streaming_response_generator(
             total_time=total_time, generation_time=generation_time,
             retrieval_time=retrieval_time, tokens_used=tokens_count,
             tokens_per_second=tokens_per_second, context_length=len(context),
-            context_passages_count=len(ctx_items),
+            context_passages_count=len(re.findall(r'^\[\d+\]', context, re.MULTILINE)),
             llm_model_used=req.llm_model or current_llm_path,
             emb_model_used=req.emb_model or current_emb_path,
             reranker_used=req.use_reranker, hybrid_search_used=req.use_hybrid,

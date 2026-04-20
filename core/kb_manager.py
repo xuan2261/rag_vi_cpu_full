@@ -64,8 +64,11 @@ class KBMetadata:
     
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'KBMetadata':
-        """Create from dictionary"""
-        return cls(**data)
+        """Create from dictionary, ignoring unknown fields."""
+        import dataclasses
+        known_fields = {f.name for f in dataclasses.fields(cls)}
+        filtered = {k: v for k, v in data.items() if k in known_fields}
+        return cls(**filtered)
 
 
 @dataclass

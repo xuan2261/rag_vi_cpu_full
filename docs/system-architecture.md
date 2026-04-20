@@ -1,6 +1,6 @@
 # Kiến Trúc Hệ Thống - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-12
+**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
 
 ---
 
@@ -312,7 +312,7 @@ Singleton class — **nguồn sự thật duy nhất** cho toàn bộ config. He
 
 | Group | Examples |
 |-------|----------|
-| Server | `PORT=8000`, `HOST=0.0.0.0` |
+| Server | `PORT=8686`, `HOST=0.0.0.0` |
 | LLM Runtime | `CTX_LEN=16384`, `N_THREADS=CPU_COUNT`, `LLM_N_BATCH=4096` |
 | LLM Generation | `TEMPERATURE=0.1`, `TOP_P=0.9`, `MAX_TOKENS=1500` |
 | Hybrid Search | `HYBRID_ALPHA=0.85`, `BM25_BOOST=0.5`, `HYBRID_POOL=50` |
@@ -488,9 +488,12 @@ Return to User
 
 | Model | Type | Format | Size |
 |-------|------|--------|------|
-| Qwen2.5-3B | LLM | GGUF Q4_K_M | ~2GB |
+| Qwen2.5-3B (default) | LLM | GGUF Q4_K_M | ~2GB |
+| Gemma-4-E2B (v2.5.1+) | LLM | GGUF Q4_K_M | ~2.9GB |
 | vietnamese-bi-encoder | Embedding | SentenceTransformer | ~500MB |
 | bge-reranker-v2-m3 | Reranker | CrossEncoder | ~1.5GB |
+
+**Model Selection:** Swap LLM models via `.env` `GGUF_PATH` variable. Configure context length with `CTX_LEN` (default: 16384).
 
 ### Model Loading (Lazy)
 
@@ -514,7 +517,7 @@ services:
   rag-app:
     build: .
     ports:
-      - "8000:8000"
+      - "8686:8686"
     volumes:
       - ./data:/app/data
       - ./models:/app/models

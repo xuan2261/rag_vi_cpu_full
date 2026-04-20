@@ -149,7 +149,11 @@ class TestDeduplicateByArticleTopic:
         assert result[0]["rerank_score"] == 0.9
 
     def test_article_then_topic_dedup(self):
-        """Different articles, same role+rank → topic dedup collapses them."""
+        """Different articles, same role+rank → now KEPT (topic dedup disabled).
+
+        Art.23 and Art.26 define giảng viên chính for different institution types.
+        They contain distinct conditions and should both be kept for LLM context.
+        """
         from core.context import deduplicate_by_article_topic
 
         items = [
@@ -160,6 +164,5 @@ class TestDeduplicateByArticleTopic:
         ]
         result = deduplicate_by_article_topic(items)
 
-        # Different article numbers but same topic → collapsed to 1
-        assert len(result) == 1
-        assert result[0]["meta"]["article"] == "Điều 26"
+        # Different article numbers → both kept (topic dedup disabled)
+        assert len(result) == 2

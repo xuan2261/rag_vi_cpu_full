@@ -28,8 +28,9 @@ TEST_QUERIES = [
 # Models to benchmark (add more as available)
 MODELS = [
     {"name": "Arcee-VyLinh-7B", "file": "Arcee-VyLinh.Q4_K_M.gguf"},
-    {"name": "Qwen2.5-3B", "file": "qwen2.5-3b-instruct-q4_k_m.gguf"},
-    {"name": "Vistral-7B", "file": "vistral-7b-chat.Q4_K_M.gguf"},
+    {"name": "Qwen2.5-1.5B", "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf"},
+    {"name": "Vi-Qwen2-1.5B", "file": "vi-qwen2-1.5b-rag-q4_k_m.gguf"},
+    {"name": "Gemma4-E2B", "file": "gemma-4-E2B-it-Q4_K_M.gguf"},
 ]
 
 # Optimized llama.cpp settings
