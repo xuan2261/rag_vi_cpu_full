@@ -41,6 +41,14 @@ HVHQ RAG Assistant là hệ thống trợ lý AI thông minh, được thiết k
 | 📊 Analytics | Thống kê sử dụng và phân tích |
 | 🌙 Dark/Light Mode | Giao diện tối/sáng tùy chọn |
 
+### 1.3 Tính Năng Mới (v2.5)
+
+| Tính năng | Mô tả |
+|-----------|-------|
+| **Prompt Templates** | 9 templates chuyên biệt (pháp luật, kỹ thuật, so sánh...), hot-reload không cần restart |
+| **Conversation Memory** | Multi-turn chat qua `session_id` — hệ thống nhớ ngữ cảnh hội thoại |
+| **Semantic Router** | Phân loại intent tự động, chọn pipeline và template phù hợp với từng loại câu hỏi |
+
 ---
 
 ## 2. Truy Cập Hệ Thống
@@ -77,7 +85,7 @@ http://<IP-SERVER>:8686
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                        HEADER                                │
-│  📊 Logging Dashboard    🔍 RAG Debug Dashboard             │
+│  📊 Analytics Dashboard    🔍 RAG Debug Dashboard           │
 ├──────────────┬──────────────────────────────────────────────┤
 │   SIDEBAR    │              CHAT AREA                       │
 │              │                                              │
@@ -89,6 +97,11 @@ http://<IP-SERVER>:8686
 │              │  [Ô nhập câu hỏi]              [Gửi]         │
 └──────────────┴──────────────────────────────────────────────┘
 ```
+
+Links nhanh:
+- Main UI: `http://localhost:8686/`
+- Analytics: `http://localhost:8686/analytics.html`
+- Debug Dashboard: `http://localhost:8686/enhanced_debug_dashboard.html`
 
 ### 3.2 Các Thành Phần
 
@@ -199,7 +212,7 @@ Số lượng kết quả tìm kiếm (1-15):
 
 | Tùy chọn | Mô tả | Mặc định |
 |----------|-------|----------|
-| **Luôn trả lời tiếng Việt** | Bắt buộc trả lời bằng tiếng Việt | ✅ Bật |
+| **Luôn trả lời tiếng Việt** | Bắt buộc trả lời bằng tiếng Việt | ❌ Tắt |
 | **Multi-hop (nâng cao)** | Tìm kiếm đa bước cho câu hỏi phức tạp | ❌ Tắt |
 | **Streaming (real-time)** | Hiển thị từng từ khi trả lời | ✅ Bật |
 
@@ -268,7 +281,7 @@ Sau khi thêm/xóa tài liệu, cần rebuild:
 Click **📊 Logging Dashboard** ở header hoặc truy cập:
 
 ```
-http://localhost:8686/static/analytics.html
+http://localhost:8686/analytics.html
 ```
 
 ### 7.2 Các Thống Kê
@@ -459,6 +472,6 @@ Nếu gặp vấn đề không thể tự giải quyết:
 
 ---
 
-*Tài liệu được cập nhật: Tháng 12/2024*
-*Phiên bản: 2.2.0*
+*Tài liệu được cập nhật: Tháng 05/2026*
+*Phiên bản: 2.5.x*
 *Khoa Kỹ thuật Cơ sở - Học viện Hải quân*

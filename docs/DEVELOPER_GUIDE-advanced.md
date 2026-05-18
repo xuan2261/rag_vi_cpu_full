@@ -161,10 +161,10 @@ def load_index(kb_name: str):
 ### 2.4 Configuration
 
 ```python
-# Đúng: Sử dụng RAGConfig
-from core import get_config
+# Đúng: Sử dụng RAGConfig trực tiếp
+from core.config_values import RAGConfig
 
-config = get_config()
+config = RAGConfig()
 chunk_size = config.CHUNK_SIZE
 
 # Sai: Hard-coded values
@@ -270,6 +270,21 @@ CTX_LEN=8192  # Thay vì 16384
 ctx.clear_all_caches()
 ```
 
+#### LangChain Adapter Graceful Degradation
+
+```python
+# Nếu LangChain không được cài, adapter tự động fallback sang HVHQRetrieverSimple.
+# Kiểm tra:
+from adapters import is_langchain_available
+print(is_langchain_available())  # False → dùng HVHQRetrieverSimple
+
+# Interface giống nhau dù dùng retriever nào:
+retriever = get_retriever(prefer_langchain=False)
+docs = retriever.retrieve("query")  # HVHQDocument list
+```
+
+> Lưu ý (Apr 2026): retrieval có thêm very-low-confidence guard và scope filtering. Query ngoài KB có thể trả về danh sách rỗng thay vì passage yếu.
+
 ### 3.2 Debug Checklist
 
 1. **Check logs:** `debug/sessions/` và console output
@@ -329,7 +344,7 @@ results = hybrid_search(
 # Xử lý SSE streaming
 async def stream_response(query: str):
     from routes.ask_streaming_handler import create_streaming_response_generator
-    
+
     generator = create_streaming_response_generator(
         question=query,
         kb="default",
@@ -338,7 +353,7 @@ async def stream_response(query: str):
         rerank_fn=rerank_passages,
         format_context_fn=format_context
     )
-    
+
     async for chunk in generator:
         yield chunk
 ```
@@ -358,10 +373,48 @@ classifier = get_intent_classifier()
 classifier.reload()
 ```
 
+### 4.5 V2.5 Components
+
+Các singleton mới trong v2.5 — dùng pattern tương tự `RAGConfig`/`RAGContext`:
+
+```python
+# Prompt Manager
+from core.prompt_manager import get_prompt_manager
+manager = get_prompt_manager()
+manager.reload()  # hot-reload templates
+
+# Conversation Manager
+from core.conversation_memory import get_conversation_manager
+conv_mgr = get_conversation_manager()
+conv_mgr.reset()  # dùng trong tests
+
+# Semantic Router / Intent Classifier
+from core.intent_classifier import get_intent_classifier
+classifier = get_intent_classifier()
+classifier.reload()
+
+# Response Validator
+from core.response_validator import get_response_validator
+validator = get_response_validator()
+```
+
+**Pattern reset trong tests:**
+```python
+def setup_method(self):
+    from core.config_values import RAGConfig
+    from core.rag_context import RAGContext
+    from core.conversation_memory import get_conversation_manager
+
+    RAGConfig.reset()
+    RAGContext.reset()
+    get_conversation_manager().reset()
+```
+
 ---
 
 ## Tài Liệu Liên Quan
 
 - [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) - Cài đặt cơ bản
-- [API_REFERENCE.md](./API_REFERENCE.md) - API documentation
-- [MODULES.md](./MODULES.md) - Chi tiết các module
+- [API_REFERENCE.md](./API_REFERENCE.md) - Core endpoints (canonical)
+- [API_DOCS.md](./API_DOCS.md) - API overview
+- [API_REFERENCE-extended.md](./API_REFERENCE-extended.md) - Prompts, Analytics, API v1

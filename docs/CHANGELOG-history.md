@@ -1,6 +1,6 @@
 # Changelog - Lịch Sử Các Phiên Bản Cũ
 
-Lịch sử chi tiết các phiên bản từ v2.5.0-rc2 đến v1.0.0.
+> **Archive:** Tài liệu này ghi lại các phiên bản pre-release đến v2.5.0-rc2 (2025-01-14). Lịch sử từ v2.5.0 trở đi xem tại [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 

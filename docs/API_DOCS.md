@@ -104,10 +104,10 @@ data: {"done": true, "stats": {"tokens_per_second": 25.4}}
 
 | Event | Description |
 |-------|-------------|
-| token | Một token từ LLM |
-| citations | Danh sách citations |
-| done | Stream hoàn thành |
-| error | Có lỗi xảy ra |
+| `metadata` | Session/context info trước khi stream bắt đầu |
+| `content` | Token chunk từ LLM (`data.content`) |
+| `complete` | Stream hoàn thành, kèm `answer`, `citations[]`, `metrics` |
+| `error` | Có lỗi xảy ra |
 
 #### JavaScript Example
 
@@ -134,8 +134,10 @@ while (true) {
   for (const line of lines) {
     if (line.startsWith('data: ')) {
       const data = JSON.parse(line.slice(6));
-      if (data.token) {
-        console.log(data.token);
+      if (data.type === 'content') {
+        process.stdout.write(data.content);  // token chunk
+      } else if (data.type === 'complete') {
+        console.log('\nCitations:', data.citations);
       }
     }
   }
@@ -168,18 +170,18 @@ Liệt kê models đang được load
 ```json
 {
   "llm": {
-    "name": "gemma-2-9b-it-Q4_K_M",
-    "path": "models/gemma-2-9b-it-Q4_K_M.gguf",
+    "name": "Qwen2.5-3B-Instruct-Q5_K_M",
+    "path": "models/model/Qwen2.5-3B-Instruct-Q5_K_M.gguf",
     "loaded": true
   },
   "embedding": {
-    "name": "vietnamese-bi-encoder",
-    "path": "bkai-foundation-models/vietnamese-bi-encoder",
+    "name": "bge-m3",
+    "path": "models/embedding/bge-m3",
     "loaded": true
   },
   "reranker": {
     "name": "bge-reranker-v2-m3",
-    "path": "BAAI/bge-reranker-v2-m3",
+    "path": "models/bge-reranker-v2-m3",
     "loaded": true
   }
 }
@@ -211,18 +213,23 @@ Chuyển đổi model
 
 ---
 
-### 6. GET /health
+### 6. GET /api/v1/health
 
-Health check endpoint
+Health check endpoint (canonical). Endpoint legacy `/health` vẫn hoạt động nhưng trả format đơn giản hơn.
 
 #### Response
 
 ```json
 {
-  "status": "healthy",
-  "llm_loaded": true,
-  "emb_loaded": true,
-  "kbs_available": ["default", "chucdanh"]
+  "success": true,
+  "data": {
+    "status": "healthy",
+    "components": {
+      "llm": {"status": "healthy"},
+      "embedding": {"status": "healthy"},
+      "kb_manager": {"status": "healthy"}
+    }
+  }
 }
 ```
 
@@ -233,6 +240,27 @@ Health check endpoint
 Web UI interface
 
 ---
+
+## Tổng Quan Endpoints
+
+Hệ thống có **88 endpoints** trên 14 router files. Bảng dưới tóm tắt theo nhóm:
+
+| Router group | Prefix | Số endpoints | Mô tả |
+|---|---|---|---|
+| ask | `/ask`, `/ask/stream` | ~10 | Q&A, streaming, session management |
+| knowledge_base | `/kbs`, `/build-index` | ~12 | KB CRUD, upload, index |
+| models | `/models`, `/switch` | ~6 | Model management |
+| api_v1 | `/api/v1/*` | ~10 | Health, metrics, status, dashboard |
+| analytics | `/api/analytics/*` | ~8 | Usage analytics |
+| debug | `/debug/*` | ~6 | Debug sessions, traces |
+| system | `/system/*` | ~5 | System status, init |
+| system_config | `/config/*` | ~8 | Runtime config management |
+| prompts | `/prompts/*` | ~3 | Prompt templates |
+| logging_metrics | `/logging/*` | ~8 | Logging config, metrics |
+| embedding_migration | `/embedding/*`, `/migration/*` | ~8 | Embedding consistency, migration |
+| ask_streaming_handler | (internal) | - | SSE generator (không expose trực tiếp) |
+
+Chi tiết từng endpoint: [API_REFERENCE.md](./API_REFERENCE.md) (core) và [API_REFERENCE-extended.md](./API_REFERENCE-extended.md) (extended).
 
 ## Error Responses
 
@@ -264,7 +292,7 @@ Web UI interface
 
 ## Rate Limiting
 
-Hiện tại không có rate limiting. Recommend:
+Rate limiting chưa được triển khai (tracked as F026). Khuyến nghị tạm thời:
 - Max 10 concurrent requests
 - Timeout 120 seconds per request
 
@@ -345,6 +373,13 @@ console.log(data.answer);
 ---
 
 ## Changelog
+
+### v2.5 (2025-01)
+- Prompt Templates system: 9 templates, hot-reload (`/prompts/*`)
+- Conversation Memory: multi-turn via `session_id`, session management endpoints
+- Semantic Router: intent-aware retrieval, `/ask/classify` endpoint
+- LangChain adapter (`adapters/`)
+- Response validator: citation check, hallucination guard, retry logic
 
 ### v6 (Dec 2025)
 - Added `/ask/stream` endpoint

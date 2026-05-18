@@ -19,8 +19,10 @@ Tài liệu tham khảo cho các API endpoints chính của HVHQ RAG Assistant.
 ### 1.1 Base URL
 
 ```
-http://localhost:8686
+http://localhost:8000
 ```
+
+> Default port là `8000` (từ `core/config_values.py`). Override phổ biến qua `.env`: `PORT=8686`. Thay thế theo môi trường triển khai.
 
 ### 1.2 Content Types
 
@@ -99,8 +101,11 @@ Gửi câu hỏi và nhận câu trả lời (synchronous).
 | `question` | string | ✅ | - | Câu hỏi (1-10000 ký tự) |
 | `kb` | string | ❌ | "default" | Tên knowledge base |
 | `top_k` | integer | ❌ | 5 | Số kết quả tìm kiếm (1-15) |
-| `force_vietnamese` | boolean | ❌ | true | Buộc trả lời tiếng Việt |
+| `force_vietnamese` | boolean | ❌ | false | Buộc trả lời tiếng Việt |
 | `multi_hop` | boolean | ❌ | false | Bật multi-hop search |
+| `use_hybrid` | boolean | ❌ | true | Dùng FAISS + BM25 hybrid search |
+| `use_reranker` | boolean | ❌ | true | Dùng BGE cross-encoder reranker |
+| `include_debug` | boolean | ❌ | false | Trả thêm debug summary trong response |
 | `llm_model` | string | ❌ | null | Path tới LLM model |
 | `emb_model` | string | ❌ | null | Path tới embedding model |
 | `session_id` | string | ❌ | null | Session ID cho multi-turn conversation |
@@ -108,23 +113,22 @@ Gửi câu hỏi và nhận câu trả lời (synchronous).
 **Response:**
 ```json
 {
-    "ok": true,
     "answer": "Theo quy định tại Điều 5...",
-    "citations": [
-        {
-            "source": "quy_che_dao_tao.pdf",
-            "article": "Điều 5",
-            "text": "Nội dung trích dẫn...",
-            "score": 0.95
-        }
-    ],
-    "metadata": {
-        "processing_time": 2.5,
-        "tokens_generated": 256,
-        "sources_used": 3
-    }
+    "citations": ["Điều 5 - quy_che_dao_tao.pdf", "Điều 7 - quy_che_dao_tao.pdf"],
+    "mode": "rag",
+    "kb": "default",
+    "intent": {
+        "name": "legal",
+        "confidence": 0.5,
+        "matched_keywords": ["điều", "quy định"],
+        "pipeline": "legal"
+    },
+    "session_id": "sess-1736834520-a1b2c3d4",
+    "debug": {"session_id": "dbg-xxx", "summary": {...}}
 }
 ```
+
+> `intent` có mặt khi classifier thành công. `session_id` có mặt khi dùng conversation memory. `debug` có mặt khi `include_debug=true`. `metrics` luôn có mặt khi `mode=low_confidence_not_found`.
 
 **Error Responses:**
 
@@ -158,15 +162,16 @@ data: {"type": "stats", "content": {"tokens_per_second": 15.5}}
 data: {"type": "done"}
 ```
 
-**Event Types:**
+**SSE Event Schema:**
 
-| Type | Description |
-|------|-------------|
-| `token` | Một token của câu trả lời |
-| `citations` | Danh sách nguồn trích dẫn |
-| `stats` | Thống kê (tokens/sec, etc.) |
-| `error` | Thông báo lỗi |
-| `done` | Hoàn thành streaming |
+| type | Các trường chính |
+|------|-----------------|
+| `metadata` | `session_id`, `kb`, `question`, `context_length`, `citations_count`, `retrieval_time`, `time_to_metadata`, `models.{llm,embedding}` |
+| `content` | `content` (token chunk), `tokens_so_far`, `time_to_first_token` (chunk đầu tiên) |
+| `complete` | `answer`, `citations[]`, `mode`, `kb`, `metrics{total_time,generation_time,retrieval_time,tokens_used,tokens_per_second,context_length,citations_count}`, `session_id?`, `debug?` |
+| `error` | `error`, `session_id` |
+
+> Các block `<think>...</think>` (chain-of-thought) bị strip khỏi stream trước khi gửi client.
 
 **JavaScript Example:**
 ```javascript
@@ -182,15 +187,17 @@ const decoder = new TextDecoder();
 while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    
+
     const chunk = decoder.decode(value);
     const lines = chunk.split('\n');
-    
+
     for (const line of lines) {
         if (line.startsWith('data: ')) {
             const data = JSON.parse(line.slice(6));
-            if (data.token) {
-                console.log(data.token);
+            if (data.type === 'content') {
+                process.stdout.write(data.content);  // token chunk
+            } else if (data.type === 'complete') {
+                console.log('\nCitations:', data.citations);
             }
         }
     }
@@ -581,3 +588,4 @@ Lấy danh sách models có sẵn.
 ## Tài Liệu Liên Quan
 
 - [API_REFERENCE-extended.md](./API_REFERENCE-extended.md) - Prompts, Analytics, Intent Classification, API v1, Error handling
+- [config-parameters-reference.md](./config-parameters-reference.md#7-api-và-cli-parameters) - Tham số `/ask` đầy đủ và CLI flags

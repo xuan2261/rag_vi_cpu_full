@@ -301,14 +301,16 @@ http://localhost:8686/analytics.html          # Analytics
 
 ---
 
-## Dependencies
+### Dependencies
 
 | Dashboard | External Dependencies |
 |-----------|----------------------|
 | `logging_dashboard.html` | None (vanilla JS) |
 | `enhanced_debug_dashboard.html` | None (vanilla JS) |
 | `rag_debug_dashboard.html` | None (vanilla JS) |
-| `analytics.html` | Chart.js (CDN) |
+| `analytics.html` | Chart.js (bundled tại `static/libs/chart.min.js`) |
+
+> `analytics.html` dùng Chart.js từ `static/libs/` (offline). Không phụ thuộc CDN — phù hợp môi trường không có internet.
 
 ---
 
@@ -316,25 +318,13 @@ http://localhost:8686/analytics.html          # Analytics
 
 ### Cải Tiến Đề Xuất
 
-1. **Thống nhất UI/UX**
-   - Các dashboard có style khác nhau
-   - Nên dùng chung CSS framework
-
-2. **Tích hợp Navigation**
-   - Thêm navbar chung để chuyển giữa dashboards
-   - Link từ main index.html
-
-3. **WebSocket Support**
-   - Hiện dùng polling (setInterval)
-   - WebSocket cho real-time updates tốt hơn
-
-4. **Data Persistence**
-   - Analytics data chỉ trong memory
-   - Nên persist to database/file
-
-5. **Authentication**
-   - Dashboards không có auth
-   - Cân nhắc thêm basic auth cho production
+| # | Đề xuất | Trạng thái |
+|---|---------|-----------|
+| 1 | Thống nhất UI/UX — dùng chung CSS framework | Pending |
+| 2 | Tích hợp Navigation — navbar chung giữa dashboards | Pending |
+| 3 | WebSocket Support — thay polling bằng WebSocket | Pending |
+| 4 | Data Persistence — persist analytics to database/file | Pending |
+| 5 | Authentication cho Dashboards (F025) | Pending |
 
 ---
 

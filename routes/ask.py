@@ -95,6 +95,43 @@ def _strip_think_blocks(text: str) -> str:
     return _THINK_BLOCK_RE.sub("", text).strip()
 
 
+def _collect_context_article_evidence(ctx_items):
+    """Collect article strings plus nearby text for reference validation."""
+    evidence = []
+    for item in ctx_items:
+        meta = item.get("meta", {}) if isinstance(item, dict) else {}
+        for key in ("article", "article_full"):
+            value = meta.get(key, "")
+            if value:
+                evidence.append(str(value))
+        text = str(item.get("text", "")) if isinstance(item, dict) else ""
+        evidence.extend(re.findall(r"[^\n]*(?:Điều\s+\d+)[^\n]*", text))
+    return evidence
+
+
+def _is_very_low_confidence_context(ctx_items, threshold: float = 0.01) -> bool:
+    """Detect retrieval that is too weak to safely send to the LLM."""
+    if not ctx_items:
+        return False
+    scores = [
+        float(item.get("rerank_score", item.get("score", 0)) or 0)
+        for item in ctx_items
+        if isinstance(item, dict)
+    ]
+    if not scores:
+        return False
+    return max(scores) < threshold and any(
+        bool(item.get("low_confidence")) for item in ctx_items if isinstance(item, dict)
+    )
+
+
+def _low_confidence_not_found_answer() -> str:
+    return (
+        "Không tìm thấy thông tin này trong tài liệu hiện có. "
+        "Vui lòng kiểm tra lại Knowledge Base đang chọn."
+    )
+
+
 def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     """Shared retrieval logic for sync and stream endpoints."""
     rag_logger = state.rag_logger
@@ -102,6 +139,14 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     filter_context_by_query_intent = state.filter_context_by_query_intent
     format_context = state.format_context
     hybrid_pool = state.hybrid_pool
+
+    config = get_config()
+    from core.query import get_pipeline_config
+    pipe_cfg = get_pipeline_config(req.question)
+
+    # Override top_k if pipeline config dictates it
+    if "top_k" in pipe_cfg:
+        req.top_k = pipe_cfg["top_k"]
 
     q_norm = normalize_text(req.question)
     index, chunks, bm25 = state.get_index(req.kb)
@@ -113,7 +158,6 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
         )
         rag_logger.retrieval_performance(f"Multi-hop retrieval completed - items={len(ctx_items)}")
     else:
-        config = get_config()
         fetch_top_k = min(req.top_k * 3, config.RERANKER_MAX_CANDIDATES)
         ctx_items = state.hybrid_search(
             q_norm, index, bm25, chunks, emb_model,
@@ -140,7 +184,7 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     # Deduplicate chunks by article number + role/rank topic
     from core.context import deduplicate_by_article_topic
     before_dedup = len(ctx_items)
-    ctx_items = deduplicate_by_article_topic(ctx_items)
+    ctx_items = deduplicate_by_article_topic(ctx_items, query=req.question)
     if len(ctx_items) < before_dedup:
         rag_logger.info(
             "CONTEXT_DEDUP",
@@ -150,7 +194,6 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     ctx_items = ctx_items[:req.top_k]
 
     # Adaptive passage selection — drop low-quality passages to reduce context
-    config = get_config()
     if config.ADAPTIVE_RETRIEVAL and len(ctx_items) > config.ADAPTIVE_MIN_PASSAGES:
         from core.pipeline_executor import adaptive_passage_selection
         ctx_items = adaptive_passage_selection(
@@ -163,13 +206,13 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
 
     # Context formatting — apply model-specific budget
     rag_logger.start_timer("context_formatting")
-    config = get_config()
     llm_path = req.llm_model or state.current_llm_path or ""
     budget = config.get_context_budget_for_model(llm_path)
     context = format_context(
         ctx_items,
         max_tokens=budget["max_context_tokens"],
         max_passages=budget["max_passages"],
+        query=req.question,
     )
     format_time = rag_logger.end_timer("context_formatting", log_result=False)
 
@@ -178,7 +221,7 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     if max_p and len(ctx_items) > max_p:
         ctx_items = ctx_items[:max_p]
 
-    return q_norm, index, chunks, bm25, ctx_items, context, retrieval_time, format_time
+    return q_norm, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg
 
 
 def _is_vi_qwen_rag_model(state, req) -> bool:
@@ -237,6 +280,13 @@ def _build_prompts(req, state, context, q):
         template_sys = rendered["system"]
         sys_prompt = f"{base_sys}\n\n{template_sys}" if base_sys and template_sys else (base_sys or template_sys)
     user_prompt = rendered["user"]
+
+    # Inject strict separation instruction if multiple institutions are detected
+    import re
+    institution_headers = set(re.findall(r"=== (.*?) ===", context))
+    if len(institution_headers) > 1:
+        headers_list = ", ".join([f"'{h}'" for h in institution_headers])
+        user_prompt += f"\n\n[LƯU Ý QUAN TRỌNG: Tài liệu quy định điều kiện khác nhau cho các đối tượng: {headers_list}. Bạn BẮT BUỘC phải trả lời tách biệt thành {len(institution_headers)} mục cho từng loại trường, KHÔNG ĐƯỢC GỘP CHUNG và KHÔNG ĐƯỢC BỎ SÓT.]"
 
     return sys_prompt, user_prompt, session
 
@@ -335,9 +385,66 @@ def api_ask_stream(req: AskReq):
 
         # Load LLM and do retrieval
         llm = state.get_llm(req.llm_model) if req.llm_model else state.get_llm()
-        q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time = _do_retrieval(
+        q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = _do_retrieval(
             req, state, emb_model, llm, debug_session_id
         )
+
+        if _is_very_low_confidence_context(ctx_items):
+            ans = _low_confidence_not_found_answer()
+            total_time = time.perf_counter() - request_start_time
+            model_tracker.end_session(
+                emb_session_id,
+                {
+                    "retrieval_time": retrieval_time,
+                    "context_length": len(context),
+                    "chunks_retrieved": len(ctx_items),
+                    "low_confidence": True,
+                },
+            )
+            rag_debugger.breakpoint(
+                "response_complete", session_id=debug_session_id,
+                answer=ans, answer_length=len(ans), citations_count=0,
+                total_time=total_time, generation_time=0,
+                retrieval_time=retrieval_time, tokens_used=0,
+                tokens_per_second=0, context_length=len(context),
+                context_passages_count=len(re.findall(r'^\[\d+\]', context, re.MULTILINE)),
+                llm_model_used=req.llm_model or current_llm_path,
+                emb_model_used=req.emb_model or current_emb_path,
+                reranker_used=req.use_reranker, hybrid_search_used=req.use_hybrid,
+                multi_hop_used=req.multi_hop, kb_used=req.kb,
+                response_mode="low_confidence_not_found",
+            )
+            rag_debugger.end_session(debug_session_id)
+
+            def low_confidence_generator():
+                data = {
+                    "type": "complete",
+                    "data": {
+                        "answer": ans,
+                        "citations": [],
+                        "mode": "low_confidence_not_found",
+                        "kb": req.kb,
+                        "metrics": {
+                            "total_time": total_time,
+                            "generation_time": 0,
+                            "retrieval_time": retrieval_time,
+                            "tokens_used": 0,
+                            "tokens_per_second": 0,
+                            "context_length": len(context),
+                            "citations_count": 0,
+                        },
+                    },
+                }
+                yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+            return StreamingResponse(
+                low_confidence_generator(), media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache", "Connection": "keep-alive",
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Headers": "Cache-Control",
+                },
+            )
 
         # LLM performance tracking
         llm_model_info = ModelInfo(
@@ -357,7 +464,7 @@ def api_ask_stream(req: AskReq):
 
         return StreamingResponse(
             create_streaming_response_generator(
-                req=req, debug_session_id=debug_session_id,
+                req=req, pipe_cfg=pipe_cfg, debug_session_id=debug_session_id,
                 emb_model=emb_model, llm=llm, index=index, chunks=chunks, bm25=bm25,
                 ctx_items=ctx_items, context=context, sys=sys_prompt, user_prompt=user_prompt,
                 q=q, retrieval_time=retrieval_time, emb_session_id=emb_session_id,
@@ -461,9 +568,49 @@ def api_ask(req: AskReq):
     llm = state.get_llm(req.llm_model) if req.llm_model else state.get_llm()
 
     # Retrieval
-    q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time = _do_retrieval(
+    q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = _do_retrieval(
         req, state, emb_model, llm, debug_session_id
     )
+
+    if _is_very_low_confidence_context(ctx_items):
+        ans = _low_confidence_not_found_answer()
+        model_tracker.end_session(
+            emb_session_id,
+            {
+                "retrieval_time": retrieval_time,
+                "context_length": len(context),
+                "chunks_retrieved": len(ctx_items),
+                "low_confidence": True,
+            },
+        )
+        total_time = rag_logger.end_timer("total_request", log_result=False)
+        rag_debugger.breakpoint(
+            "response_complete", session_id=debug_session_id,
+            answer=ans, answer_length=len(ans), citations_count=0,
+            total_time=total_time, generation_time=0, retrieval_time=retrieval_time,
+            tokens_used=0, tokens_per_second=0,
+            context_length=len(context), context_passages_count=len(re.findall(r'^\[\d+\]', context, re.MULTILINE)),
+            llm_model_used=req.llm_model or current_llm_path,
+            emb_model_used=req.emb_model or current_emb_path,
+            reranker_used=req.use_reranker, hybrid_search_used=req.use_hybrid,
+            multi_hop_used=req.multi_hop, kb_used=req.kb,
+            response_mode="low_confidence_not_found",
+        )
+        rag_debugger.end_session(debug_session_id)
+        return {
+            "answer": ans,
+            "citations": [],
+            "mode": "low_confidence_not_found",
+            "metrics": {
+                "total_time": total_time,
+                "generation_time": 0,
+                "retrieval_time": retrieval_time,
+                "tokens_used": 0,
+                "tokens_per_second": 0,
+                "context_length": len(context),
+                "citations_count": 0,
+            },
+        }
 
     rag_debugger.breakpoint(
         "context_formatting", session_id=debug_session_id,
@@ -500,13 +647,14 @@ def api_ask(req: AskReq):
     gen_params = get_config().get_generation_params(
         req.llm_model or current_llm_path or ""
     )
+    max_tokens = min(gen_params["max_tokens"], pipe_cfg.get("max_tokens", gen_params["max_tokens"]))
     chat_kwargs = {
         "messages": [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_prompt},
         ],
         "temperature": gen_params["temperature"],
-        "max_tokens": gen_params["max_tokens"],
+        "max_tokens": max_tokens,
         "top_p": gen_params.get("top_p", get_config().TOP_P),
         "repeat_penalty": gen_params.get("repeat_penalty", get_config().REPEAT_PENALTY),
         "stream": False,
@@ -519,7 +667,7 @@ def api_ask(req: AskReq):
     generation_time = rag_logger.end_timer("llm_generation", log_result=False)
 
     raw_ans = out["choices"][0]["message"]["content"] or ""
-    ctx_articles = [item.get("meta", {}).get("article", "") for item in ctx_items]
+    ctx_articles = _collect_context_article_evidence(ctx_items)
     ans = clean_response_text(raw_ans, question=req.question, ctx_articles=ctx_articles)
 
     # Validate response quality — retry/fallback if echo or false not-found

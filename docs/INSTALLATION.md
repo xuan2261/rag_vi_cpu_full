@@ -123,13 +123,6 @@ Hoặc tạo mới với nội dung:
 # HVHQ RAG Assistant Configuration
 # ====================================
 
-# --- Directories ---
-DATA_DIR=./data
-INDEX_DIR=./index
-LLM_MODELS_DIR=./models/llm
-EMBEDDING_MODELS_DIR=./models/embedding
-RERANKER_MODELS_DIR=./models/reranker
-
 # --- LLM Configuration ---
 CTX_LEN=16384
 MAX_TOKENS=2048
@@ -140,13 +133,13 @@ N_THREADS=4
 
 # --- Processing ---
 CHUNK_SIZE=512
-CHUNK_OVERLAP=50
-TOP_K=5
+TOP_K_DEFAULT=5
 HYBRID_POOL=100
 
 # --- Server ---
 HOST=0.0.0.0
-PORT=8686
+PORT=8000
+# PORT=8686  # override phổ biến trong môi trường nội bộ
 
 # --- Logging ---
 LOG_LEVEL=INFO
@@ -155,14 +148,7 @@ DEBUG_MODE=false
 
 ### 3.2 Giải Thích Cấu Hình
 
-#### Directories
-
-| Biến | Mô tả | Mặc định |
-|------|-------|----------|
-| `DATA_DIR` | Thư mục chứa documents gốc | `./data` |
-| `INDEX_DIR` | Thư mục chứa indices | `./index` |
-| `LLM_MODELS_DIR` | Thư mục chứa LLM models | `./models/llm` |
-| `EMBEDDING_MODELS_DIR` | Thư mục embedding models | `./models/embedding` |
+> Các biến `DATA_DIR`, `INDEX_DIR`, `CHUNK_OVERLAP` không phải env vars của `RAGConfig` — đường dẫn nội bộ được hard-code theo project root. Xem [config-parameters-reference.md](./config-parameters-reference.md) để biết danh sách đầy đủ.
 
 #### LLM Configuration
 
@@ -177,9 +163,8 @@ DEBUG_MODE=false
 
 | Biến | Mô tả | Khuyến nghị |
 |------|-------|-------------|
-| `CHUNK_SIZE` | Kích thước chunk (ký tự) | 400-600 |
-| `CHUNK_OVERLAP` | Overlap giữa chunks | 50-100 |
-| `TOP_K` | Số kết quả tìm kiếm | 3-10 |
+| `CHUNK_SIZE` | Kích thước chunk (ký tự) | 400-1200 |
+| `TOP_K_DEFAULT` | Số kết quả tìm kiếm mặc định | 3-10 |
 
 ---
 
@@ -189,17 +174,16 @@ DEBUG_MODE=false
 
 ```
 models/
-├── llm/
-│   └── gemma-2b-it.Q4_K_M.gguf
+├── model/
+│   └── Qwen2.5-3B-Instruct-Q5_K_M.gguf   # Default LLM
 ├── embedding/
 │   └── bge-m3/
 │       ├── config.json
 │       ├── model.safetensors
 │       └── tokenizer.json
-└── reranker/
-    └── bge-reranker-base/
-        ├── config.json
-        └── model.safetensors
+└── bge-reranker-v2-m3/                    # Reranker ở repo root (không phải models/reranker/)
+    ├── config.json
+    └── model.safetensors
 ```
 
 ### 4.2 Tải LLM Models (v2.5.1)
@@ -214,10 +198,10 @@ models/
 
 ```bash
 # Tạo thư mục
-mkdir -p models/llm
+mkdir -p models/model
 
 # Tải Qwen2.5-3B (default)
-wget -O models/llm/Qwen2.5-3B-Instruct-Q5_K_M.gguf \
+wget -O models/model/Qwen2.5-3B-Instruct-Q5_K_M.gguf \
   "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct.Q5_K_M.gguf"
 ```
 
@@ -251,11 +235,12 @@ git clone https://huggingface.co/BAAI/bge-m3 models/embedding/bge-m3
 ### 4.4 Tải Reranker Model (Optional)
 
 ```bash
-mkdir -p models/reranker
-
+# Reranker đặt ở REPO ROOT (không phải models/reranker/)
 git clone https://huggingface.co/BAAI/bge-reranker-v2-m3 \
-  models/reranker/bge-reranker-v2-m3
+  models/bge-reranker-v2-m3
 ```
+
+> `RERANKER_PATH` trong `core/config_values.py` mặc định trỏ tới `models/bge-reranker-v2-m3` (repo root), không phải `models/reranker/`.
 
 ---
 

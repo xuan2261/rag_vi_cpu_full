@@ -54,12 +54,6 @@ cp .env.example .env
 Chỉnh sửa `.env`:
 
 ```env
-# Directories
-DATA_DIR=./data
-INDEX_DIR=./index
-LLM_MODELS_DIR=./models/llm
-EMBEDDING_MODELS_DIR=./models/embedding
-
 # LLM Configuration
 CTX_LEN=16384
 MAX_TOKENS=2048
@@ -68,14 +62,16 @@ TOP_P=0.9
 
 # Processing
 CHUNK_SIZE=512
-CHUNK_OVERLAP=50
-TOP_K=5
+TOP_K_DEFAULT=5
 HYBRID_POOL=100
 
 # Server
 HOST=0.0.0.0
-PORT=8686
+PORT=8000
+# PORT=8686  # override phổ biến trong môi trường nội bộ
 ```
+
+> Các biến `DATA_DIR`, `INDEX_DIR`, `CHUNK_OVERLAP` không phải env vars của `RAGConfig` — đường dẫn nội bộ hard-code theo project root. Xem [config-parameters-reference.md](./config-parameters-reference.md) để biết danh sách đầy đủ.
 
 ### 1.4 Chạy Development Server
 
@@ -96,7 +92,7 @@ python index_and_run.py --build-index --kb noi_quy
 # Build Docker image
 docker build -t rag-vi-cpu .
 
-# Chạy container
+# Chạy container (PORT mặc định 8000, override qua env)
 docker run -d -p 8000:8000 \
     -v ./data:/app/data \
     -v ./models:/app/models \
@@ -135,8 +131,9 @@ rag_vi_cpu_full/
 ### 2.3 Import Convention
 
 ```python
-# Core modules
-from core import get_config, get_rag_context
+# Core modules — dùng đường dẫn trực tiếp
+from core.config_values import RAGConfig
+from core.rag_context import get_rag_context
 from core.search import hybrid_search, multi_hop_context
 from core.text_processing import normalize_text
 from core.responses import success_response, paginate, APIError
@@ -144,12 +141,15 @@ from core.health import get_metrics, HealthChecker
 
 # Routes
 from routes.state import get_app_state
-from routes import ask_router, kb_router, api_v1_router
 ```
+
+> `get_config` không được export từ `core/__init__.py`. Dùng `from core.config_values import RAGConfig` thay thế.
 
 ---
 
 ## 3. Thêm Module Mới
+
+> **Lưu ý:** Core modules có state đáng kể nên đăng ký qua `routes/state.py` `AppState` thay vì dùng module-level globals. Điều này đảm bảo dependency injection nhất quán và dễ test (reset singleton).
 
 ### 3.1 Thêm Function vào Core
 
@@ -345,14 +345,24 @@ async def get_item(id: str):
 ```
 tests/
 ├── __init__.py
-├── conftest.py              # Shared fixtures
-├── test_config_values.py    # Tests cho config
-├── test_rag_context.py      # Tests cho context
-├── test_search.py           # Tests cho search
-├── test_ask_validation.py   # Tests cho input validation
-├── test_compliance.py       # Tests cho response compliance
-└── test_api.py              # Integration tests
+├── conftest.py
+├── test_config_values.py
+├── test_rag_context.py
+├── test_search.py
+├── test_context_dedup.py
+├── test_ask_validation.py
+├── test_compliance.py
+├── test_role_rank.py
+├── test_streaming_final_render.py
+├── test_rag_accuracy_phase3.py
+├── test_quality_fixes_r3.py
+├── test_code_review_fixes_phase1.py
+├── test_code_review_fixes_phase2.py
+├── test_code_review_fixes_phase3.py
+└── test_api.py  # integration tests
 ```
+
+> ~500 tests tổng cộng. Chạy `pytest tests/ -v` để xem đầy đủ.
 
 ### 5.2 Viết Unit Test
 

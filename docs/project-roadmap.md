@@ -1,6 +1,6 @@
 # Project Roadmap - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
+**Phiên bản:** 2.5.x | **Cập nhật:** 2026-05-18
 
 ---
 
@@ -15,12 +15,31 @@
 | 2.3.0 | 2025-01-12 | Completed | Pipeline optimization |
 | 2.5.0 | 2025-02-14 | Completed | Prompt Templates, Conversation Memory, LangChain, Semantic Router |
 | 2.5.1 | 2025-02-13 | Completed | Gemma-4-E2B model integration |
+| 2.5.2 | 2026-04-29 | Completed | Streaming render stability, Qwen3 answer quality hardening |
+| 2.5.x | 2026-05 | In Progress | Context-starvation fix, hybrid-rag-fix, answer render polish |
 | 2.6.0 | TBD | Planned | Authentication, Rate limiting |
 | 3.0.0 | TBD | Planned | Multi-language, GPU support |
 
 ---
 
 ## Completed Features
+
+### v2.5.x - May 2026 Quality & Render Polish (In Progress)
+- [x] Token budget coefficient unified to 3 chars/token end-to-end; per-passage floor 2000→1000 chars.
+- [x] Relaxed system prompt for hybrid RAG; fixed frontend regex breaking list rendering.
+- [x] Institution group `=== HEADER ===` separation in retrieved context.
+- [x] Condition-line list rendering; DOM-safe term highlighting; citation card preservation.
+- [x] Expanded `thi lại`/`trưởng khoa` queries with negated retake guard and duty expansion.
+- [x] `raw_to_clean_changed`, `clean_to_final_changed`, `time_to_first_token` observability flags.
+- [x] Model profiles in `config_values.py`: arcee-vylinh, vi-qwen2, qwen3.
+- [ ] Code review audit fixes: TTFT optimization, max_tokens reset, `<think>` stripping, Vietnamese token estimation, dead code removal.
+
+### v2.5.2 - Streaming & Answer Quality Hardening (Apr 2026)
+- [x] Removed fake citation placeholders from prompts.
+- [x] Added backend normalization for malformed citations and object-scope filtering.
+- [x] Tightened retrieval for CNTT/ngoại ngữ exemption, retake, exam eligibility, and instructor-duty queries.
+- [x] Added frontend guards for Markdown citation rendering and source-card filtering.
+- [x] Verified 10-query live `/ask/stream` regression and browser-rendered MHTML capture.
 
 ### v2.5.1 - Model Integration (Feb 2025)
 - [x] Gemma-4-E2B GGUF model (2.9GB) added to models/
@@ -79,7 +98,7 @@
 - [x] `test_semantic_router.py` (20 tests)
 - [x] `test_intent_classifier.py` - Intent classifier tests
 - [x] `test_response_validator.py` - Response validator tests
-- [x] Total: ~311+ tests, 18 test files (from 201)
+- [x] Total: ~500+, 31 test files
 
 ### v2.3.0 - Pipeline Optimization (Jan 2025)
 
@@ -259,7 +278,7 @@
 
 ## Performance Targets
 
-### Current (v2.5.0)
+### Current (v2.5.x)
 
 | Metric | Target | Actual |
 |--------|--------|--------|

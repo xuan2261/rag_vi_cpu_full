@@ -31,6 +31,8 @@ EDU_EXPANSIONS: List[Tuple[str, str]] = [
     ("kinh nghiệm", "thâm niên năm công tác"),
     ("giảng dạy", "đứng lớp giảng bài"),
     ("nghiên cứu", "khoa học công trình"),
+    ("thi lại", "điểm đánh giá học phần dưới 5,0 điểm thi kết thúc học phần dưới 5,0 lần thứ hai"),
+    ("trưởng khoa", "các khoa giảng viên nhiệm vụ của các khoa"),
 ]
 
 # Role-specific expansions
@@ -128,14 +130,25 @@ def expand_query(q: str, include_role_terms: bool = True) -> str:
             intent_terms = " ".join(INTENT_KWS[intent][:3])  # Limit to 3 terms
             q2 += " " + intent_terms
 
+    negated_retake = "thi lại" in low and any(
+        phrase in low
+        for phrase in ("không phải", "không cần", "khong phai", "khong can")
+    )
+
     # Mở rộng theo từ điển giáo dục
+    edu_added = 0
     for key, extra in EDU_EXPANSIONS:
+        if key == "thi lại" and negated_retake:
+            continue
         if key in low:
-            q2 += " " + extra
+            if edu_added < 3:
+                q2 += " " + extra
+                edu_added += 1
 
     # Mở rộng theo chức danh được phát hiện
     if include_role_terms:
-        detected_role = detect_role_from_query(q_norm)
+        from utils.legal_utils import detect_role_and_rank_from_query
+        detected_role, _ = detect_role_and_rank_from_query(q_norm)
         if detected_role and detected_role in ROLE_EXPANSIONS:
             role_terms_to_add = []
             base_terms = ROLE_EXPANSIONS[detected_role]
@@ -151,11 +164,12 @@ def expand_query(q: str, include_role_terms: bool = True) -> str:
             if "cao cấp" in low:
                 role_terms_to_add.extend([t for t in base_terms if "cao cấp" in t])
 
-            # Loại bỏ trùng lặp
+            # Loại bỏ trùng lặp và lấy top 2
             final_role_terms = " ".join(
-                sorted(set(role_terms_to_add), key=role_terms_to_add.index)
+                sorted(set(role_terms_to_add), key=role_terms_to_add.index)[:2]
             )
-            q2 += " " + final_role_terms
+            if final_role_terms:
+                q2 += " " + final_role_terms
 
     return q2
 
@@ -309,14 +323,14 @@ def get_pipeline_config(query: str) -> dict:
     if is_simple_query(query):
         return {
             "top_k": 3,
-            "max_tokens": 400,
+            "max_tokens": 1200,
             "use_reranker": True,
             "complexity": "simple",
         }
     else:
         return {
             "top_k": 5,
-            "max_tokens": 800,
+            "max_tokens": 1500,
             "use_reranker": True,
             "complexity": "complex",
         }

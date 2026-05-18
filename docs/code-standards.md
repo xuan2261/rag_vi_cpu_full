@@ -1,6 +1,6 @@
 # Code Standards - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
+**Phiên bản:** 2.6.0 | **Cập nhật:** 2026-05-18
 
 ---
 
@@ -97,15 +97,15 @@ class RAGConfig:
 ```
 
 **Singletons trong codebase:**
-- `RAGConfig` - Configuration
-- `RAGContext` - Dependency injection
-- `AppState` - Route state bridge
-- `RAGCache` - Caching layer
-- `PromptManager` - Prompt templates (v2.5)
-- `ConversationManager` - Session memory (v2.5)
-- `SemanticRouter` - Intent routing (v2.5)
-- `IntentClassifier` - Intent classification (v2.5)
-- `ResponseValidator` - Response quality validation (v2.5)
+- `RAGConfig` - Configuration (core/config_values.py)
+- `RAGContext` - Dependency injection (core/rag_context.py)
+- `AppState` - Route state bridge (routes/state.py)
+- `RAGCache` - Two-tier caching (core/cache.py)
+- `PromptManager` - Prompt templates w/ hot-reload (core/prompt_manager.py)
+- `ConversationManager` - Session memory (core/conversation_memory.py)
+- `SemanticRouter` - Intent routing (core/semantic_router.py)
+- `IntentClassifier` - Intent classification (core/intent_classifier.py)
+- `ResponseValidator` - Validates citations, hallucination, echo; retry/fallback (core/response_validator.py)
 
 ### 2. Dependency Injection
 
@@ -200,24 +200,20 @@ qa_default:
     Ngữ cảnh: {context}
 ```
 
-### 6. Pipeline Strategy Pattern (v2.5)
+### 6. Pipeline Strategy Pattern
 
-Dùng cho intent-based routing với specialized pipelines.
+Intent-based routing to specialized pipelines.
 
 ```python
-from pipelines.base_pipeline import BasePipeline
 from pipelines.legal_pipeline import LegalPipeline
-from pipelines.technical_pipeline import TechnicalPipeline
 
-# Each pipeline defines its own parameters
 class LegalPipeline(BasePipeline):
-    alpha = 0.70      # More keyword weight for citations
-    top_k = 8         # More results for legal context
+    alpha = 0.70
+    top_k = 8
     template = "qa_legal"
 
-# Router selects pipeline based on intent
 router = get_semantic_router()
-pipeline = router.route(query)  # Returns appropriate pipeline
+pipeline = router.route(query)
 result = pipeline.execute(query, context)
 ```
 
@@ -230,43 +226,9 @@ result = pipeline.execute(query, context)
 | comparison | 0.75 | 10 | Compare items |
 | definition | 0.85 | 4 | Define terms |
 
-### 7. Graceful Degradation Pattern (v2.5)
+### 7. Graceful Degradation Pattern
 
-Dùng cho optional dependencies như LangChain.
-
-```python
-# In adapters/langchain_adapter.py
-try:
-    from langchain_core.retrievers import BaseRetriever
-    from langchain_core.documents import Document
-    LANGCHAIN_AVAILABLE = True
-except ImportError:
-    LANGCHAIN_AVAILABLE = False
-    BaseRetriever = object  # Fallback to base object
-
-class HVHQRetriever(BaseRetriever if LANGCHAIN_AVAILABLE else object):
-    """Retriever that works with or without LangChain installed."""
-
-    def __init__(self, base_url: str, kb: str = "default"):
-        if not LANGCHAIN_AVAILABLE:
-            raise ImportError("LangChain not installed. Run: pip install langchain-core")
-        super().__init__()
-        self.base_url = base_url
-        self.kb = kb
-```
-
-**Usage pattern:**
-```python
-# Check availability before use
-from adapters.langchain_adapter import LANGCHAIN_AVAILABLE
-
-if LANGCHAIN_AVAILABLE:
-    from adapters.langchain_adapter import HVHQRetriever
-    retriever = HVHQRetriever(base_url="http://localhost:8000")
-else:
-    # Use native API instead
-    pass
-```
+Optional dependencies (e.g. LangChain) handled via try/import with `LANGCHAIN_AVAILABLE` flag. Classes fall back to `object` base when dependency missing; raise `ImportError` with install instructions on use.
 
 ---
 
@@ -304,37 +266,23 @@ else:
 ### Required cho public APIs
 
 ```python
-from typing import Any, Callable, Dict, List, Optional, Union
-
 def hybrid_search(
     query: str,
     kb_name: str = "default",
     top_k: int = 5,
     alpha: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
-    """
-    Perform hybrid search.
-
-    Args:
-        query: Search query
-        kb_name: Knowledge base name
-        top_k: Number of results
-        alpha: Weight for semantic vs keyword (0-1)
-
-    Returns:
-        List of search results with scores
-    """
+    """Perform hybrid search. Returns list of results with scores."""
     ...
 ```
 
 ### Pydantic Models
 
 ```python
-from pydantic import BaseModel, Field, field_validator
-
 class AskReq(BaseModel):
     question: str = Field(..., min_length=1, max_length=10000)
     kb: str = Field(default="default", min_length=1, max_length=100)
+    session_id: Optional[str] = None
     top_k: int = Field(default=5, ge=1, le=50)
     stream: bool = False
 
@@ -351,15 +299,12 @@ class AskReq(BaseModel):
 
 ## Error Handling
 
-### Standard Pattern
-
 ```python
 from core.responses import APIError, ErrorCode
 
 @router.post("/ask")
 async def ask(req: AskReq):
     try:
-        # Business logic
         result = process_query(req.question)
         return success_response(result)
     except ValueError as e:
@@ -371,10 +316,8 @@ async def ask(req: AskReq):
         raise APIError(500, ErrorCode.INTERNAL_ERROR, "Internal server error")
 ```
 
-### Error Codes
-
-| Code | Constant | HTTP Status |
-|------|----------|-------------|
+| Code | Constant | HTTP |
+|------|----------|------|
 | `E001` | `VALIDATION_ERROR` | 400 |
 | `E002` | `NOT_FOUND` | 404 |
 | `E003` | `INTERNAL_ERROR` | 500 |
@@ -384,30 +327,17 @@ async def ask(req: AskReq):
 
 ## Logging
 
-### Logger Setup
-
 ```python
 import logging
-
 logger = logging.getLogger(__name__)
 
-# Levels
-logger.debug("Detailed debug info")
-logger.info("General info")
-logger.warning("Warning message")
-logger.error("Error occurred")
-logger.exception("Error with traceback")
-```
-
-### Log Format
-
-```python
 # User-facing (Vietnamese)
 logger.info("Đang xử lý câu hỏi: %s", question[:50])
-
 # Technical (English)
 logger.debug("Hybrid search completed in %.2fs, found %d results", elapsed, count)
 ```
+
+Levels: `debug` → `info` → `warning` → `error` → `exception` (with traceback).
 
 ---
 
@@ -431,7 +361,7 @@ class TestRAGConfig:
 
     def test_default_values(self):
         config = RAGConfig()
-        assert config.PORT == 8000
+        assert config.PORT == 8000  # code default; 8686 is common .env override
         assert config.HYBRID_ALPHA == 0.85
 
     @pytest.mark.parametrize("env_value,expected", [
@@ -463,54 +393,41 @@ pytest tests/ --cov=core --cov-report=html
 pytest tests/test_search.py::TestHybridSearch::test_basic_search -v
 ```
 
+### Test Coverage
+
+~500 tests passing, 1-2 skipped. Key test files:
+
+| File | Coverage Area |
+|------|--------------|
+| test_ask_validation.py | AskReq validation |
+| test_config_values.py | RAGConfig singleton |
+| test_search.py | Hybrid search, score normalization |
+| test_context_dedup.py | deduplicate_by_article_topic |
+| test_role_rank.py | Role/rank detection + boost |
+| test_streaming_final_render.py | SSE streaming stability |
+| test_rag_accuracy_phase3.py | End-to-end RAG accuracy |
+| test_code_review_fixes_phase1.py | Critical fixes phase 1 |
+| test_code_review_fixes_phase2.py | Search refactor phase 2 |
+| test_code_review_fixes_phase3.py | Code cleanup phase 3 |
+| test_quality_fixes_r3.py | Quality improvements |
+
 ---
 
 ## Configuration Access
-
-### Recommended Pattern
 
 ```python
 from core.config_values import get_config
 
 def some_function():
     config = get_config()
-
-    # Use config values
     alpha = config.HYBRID_ALPHA
     pool_size = config.HYBRID_POOL
-
     # Never hardcode values that exist in config
-    # Bad: top_k = 5
-    # Good: top_k = config.TOP_K_DEFAULT
 ```
 
-### Environment Variables
-
-```python
-# In config_values.py - uses helpers from config_helpers.py
-self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.85, 0.0, 1.0)
-
-# Helper functions (core/config_helpers.py)
-def safe_int(env_var: str, default: int, logger=None) -> int:
-    try:
-        value = os.environ.get(env_var, str(default))
-        value = value.split("#")[0].strip()  # Strip inline comments
-        return int(value)
-    except (ValueError, TypeError):
-        return default
-
-def safe_float_range(env_var: str, default: float, min_val: float, max_val: float, logger=None) -> float:
-    value = safe_float(env_var, default, logger)
-    if value < min_val or value > max_val:
-        return default
-    return value
-```
-
----
+Config helpers in `core/config_helpers.py`: `safe_int`, `safe_float`, `safe_float_range`, `safe_bool`, `safe_str`, `load_text_file` — all strip inline comments and return defaults on parse failure.
 
 ## Route Access Pattern
-
-### From Routes to Shared State
 
 ```python
 from routes.state import get_app_state
@@ -518,13 +435,8 @@ from routes.state import get_app_state
 @router.post("/ask")
 async def ask(req: AskReq):
     state = get_app_state()
-
-    # Access shared resources
-    llm = state.llm_loader()
-    kb_manager = state.kb_manager
-
-    # Call functions
     results = state.hybrid_search(req.question, req.kb)
+    llm = state.llm_loader()
 ```
 
 ---
@@ -534,11 +446,7 @@ async def ask(req: AskReq):
 ### Docstrings (Google Style)
 
 ```python
-def hybrid_search(
-    query: str,
-    kb_name: str = "default",
-    top_k: int = 5,
-) -> List[Dict[str, Any]]:
+def hybrid_search(query: str, kb_name: str = "default", top_k: int = 5) -> List[Dict[str, Any]]:
     """
     Perform hybrid search combining FAISS and BM25.
 
@@ -548,18 +456,11 @@ def hybrid_search(
         top_k: Number of top results to return.
 
     Returns:
-        List of dictionaries containing:
-            - text: The matched text content
-            - score: Combined relevance score
-            - metadata: Document metadata
+        List of dicts with keys: text, score, metadata.
 
     Raises:
         ValueError: If kb_name is invalid.
         FileNotFoundError: If knowledge base not found.
-
-    Example:
-        >>> results = hybrid_search("Điều kiện nghỉ phép", "noi_quy")
-        >>> print(results[0]["text"])
     """
 ```
 
@@ -567,35 +468,11 @@ def hybrid_search(
 
 ## Security
 
-### Input Validation
+**Input validation:** Pydantic `field_validator` on all user inputs; path traversal prevention on `kb` field (reject `..`, `/`, `\`).
 
-```python
-# Always validate user input
-@field_validator("kb")
-@classmethod
-def validate_kb(cls, v: str) -> str:
-    v = v.lower().strip()
-    # Prevent path traversal
-    if ".." in v or "/" in v or "\\" in v:
-        raise ValueError("Invalid KB name")
-    return v
-```
+**XSS:** Frontend uses `DOMPurify.sanitize()` with offline `purify.min.js` — no CDN.
 
-### XSS Protection
-
-```python
-# Frontend - use DOMPurify
-const clean = DOMPurify.sanitize(userContent);
-element.innerHTML = clean;
-```
-
-### Secrets
-
-```python
-# Never commit secrets
-# Use .env (gitignored) for sensitive values
-# Configure environment variables per docs/INSTALLATION.md
-```
+**Secrets:** Never commit `.env` or credentials. Use environment variables per deployment guide.
 
 ---
 

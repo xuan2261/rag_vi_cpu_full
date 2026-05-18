@@ -30,12 +30,16 @@ Lấy danh sách tất cả prompt templates.
     "data": {
         "templates": {
             "qa_default": "Template mac dinh cho hoi dap RAG",
+            "qa_legal": "Template cho cau hoi phap luat/quy dinh",
+            "qa_technical": "Template cho cau hoi ky thuat",
             "qa_with_history": "Template co lich su hoi thoai cho multi-turn",
             "qa_strict": "Template che do nghiem ngat",
             "qa_force_vietnamese": "Template bat buoc tra loi bang tieng Viet",
-            "qa_simple": "Template don gian cho streaming response"
+            "qa_simple": "Template don gian cho streaming response",
+            "qa_comparison": "Template so sanh nhieu doi tuong",
+            "qa_vi_qwen_rag": "Template toi uu cho Vi-Qwen2-RAG model"
         },
-        "count": 5,
+        "count": 9,
         "default": "qa_default"
     }
 }
@@ -88,9 +92,9 @@ Hot-reload tất cả templates từ disk. Chỉ cho phép từ localhost.
     "ok": true,
     "data": {
         "status": "reloaded",
-        "previous_count": 5,
-        "current_count": 5,
-        "templates": ["qa_default", "qa_with_history", "qa_strict", "qa_force_vietnamese", "qa_simple"]
+        "previous_count": 9,
+        "current_count": 9,
+        "templates": ["qa_default", "qa_legal", "qa_technical", "qa_with_history", "qa_strict", "qa_force_vietnamese", "qa_simple", "qa_comparison", "qa_vi_qwen_rag"]
     },
     "message": "Templates reloaded successfully"
 }
@@ -174,15 +178,17 @@ Response cua `/ask` endpoint gio bao gom `intent` field:
 **Response (partial):**
 ```json
 {
-    "ok": true,
     "answer": "Theo quy dinh...",
-    "citations": [...],
+    "citations": ["Điều 15 - ten-tai-lieu.pdf"],
+    "mode": "rag",
+    "kb": "default",
     "intent": {
         "name": "legal",
         "confidence": 0.5,
         "matched_keywords": ["dieu", "quy dinh"],
         "pipeline": "legal"
-    }
+    },
+    "session_id": "sess-1736834520-a1b2c3d4"
 }
 ```
 
@@ -345,8 +351,8 @@ Full health check.
     "success": true,
     "data": {
         "status": "healthy",
-        "timestamp": "2024-12-21T10:30:00",
-        "version": "2.0",
+        "timestamp": "2026-05-18T10:30:00",
+        "version": "2.5.x",
         "uptime_seconds": 3600,
         "components": {
             "llm": {"name": "llm", "status": "healthy", "latency_ms": 1.2},
@@ -410,8 +416,8 @@ System status.
 {
     "success": true,
     "data": {
-        "timestamp": "2024-12-21T10:30:00",
-        "version": "2.0",
+        "timestamp": "2026-05-18T10:30:00",
+        "version": "2.5.x",
         "system": {
             "cpu": {...},
             "memory": {...},
@@ -560,13 +566,16 @@ API info và capabilities.
     "success": true,
     "data": {
         "api_version": "v1",
-        "app_version": "2.2",
+        "app_version": "2.5.x",
         "capabilities": [
             "rag_query",
             "streaming",
             "multi_kb",
             "hybrid_search",
-            "reranking"
+            "reranking",
+            "prompt_templates",
+            "conversation_memory",
+            "semantic_router"
         ],
         "endpoints": {
             "health": "/api/v1/health",
@@ -600,7 +609,7 @@ API info và capabilities.
 
 ```json
 {
-    "ok": false,
+    "success": false,
     "error": "Detailed error message",
     "code": "ERROR_CODE",
     "details": {

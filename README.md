@@ -4,7 +4,7 @@
 
 Hệ thống trợ lý AI hỏi đáp thông minh, chạy **hoàn toàn offline** trên **CPU**, ưu tiên **tiếng Việt**.
 
-**Phiên bản:** 2.5.0 | **Cập nhật:** Tháng 02/2025
+**Phiên bản:** 2.5.x | **Cập nhật:** 2026-05-18
 
 ---
 
@@ -18,7 +18,7 @@ Hệ thống trợ lý AI hỏi đáp thông minh, chạy **hoàn toàn offline*
 - **Multi-KB** - Hỗ trợ nhiều knowledge bases
 
 ### RAG v2.5 Features (New)
-- **Prompt Templates** - Hot-reloadable prompt management (8 templates)
+- **Prompt Templates** - Hot-reloadable prompt management (9 templates)
 - **Conversation Memory** - Multi-turn chat với sliding window (10 exchanges)
 - **LangChain Adapter** - External RAG integration (HVHQRetriever)
 - **Semantic Router** - Intent-based query routing (5 pipelines)
@@ -104,7 +104,10 @@ python index_and_run.py
 | [USER_GUIDE.md](docs/USER_GUIDE.md) | Hướng dẫn sử dụng chi tiết cho người dùng cuối |
 | [INSTALLATION.md](docs/INSTALLATION.md) | Hướng dẫn cài đặt và triển khai |
 | [API_REFERENCE.md](docs/API_REFERENCE.md) | Tài liệu API đầy đủ |
-| [ARCHITECTURE.md](docs/system-architecture.md) | Kiến trúc hệ thống |
+| [system-architecture.md](docs/system-architecture.md) | Kiến trúc hệ thống |
+| [codebase-summary.md](docs/codebase-summary.md) | Tổng quan codebase và module reference |
+| [project-overview-pdr.md](docs/project-overview-pdr.md) | Product Development Requirements |
+| [project-roadmap.md](docs/project-roadmap.md) | Roadmap và lịch sử phiên bản |
 | [MODULES.md](docs/MODULES.md) | Chi tiết các module |
 | [DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) | Hướng dẫn phát triển |
 | [CHANGELOG.md](docs/CHANGELOG.md) | Lịch sử thay đổi |
@@ -115,90 +118,24 @@ python index_and_run.py
 
 ```
 rag_vi_cpu_full/
-├── index_and_run.py          # Entry point - CLI, startup orchestration (~491 LOC)
-├── .env                      # Environment configuration
-├── app_config.json           # Runtime configuration
-├── Dockerfile                # Docker build
-├── docker-compose.yml        # Docker compose
-│
-├── core/                     # Core engine (35+ modules)
-│   ├── config_values.py      # RAGConfig singleton (env vars - source of truth)
-│   ├── config_helpers.py     # DRY safe_* helper functions
-│   ├── app_config.py         # AppConfigManager (app_config.json runtime config)
-│   ├── rag_context.py        # Dependency Injection
-│   ├── app_factory.py        # FastAPI app creation, router mounting
-│   ├── model_initializer.py  # LLM, Embedding, Reranker loading
-│   ├── pipeline_executor.py  # Search, rerank, context wrappers
-│   ├── rag_logger.py         # Advanced logging system with hot-reload
-│   ├── rag_debugger.py       # Step-by-step debugging for RAG pipeline
-│   ├── kb_manager.py         # Knowledge Base CRUD & metadata management
-│   ├── model_performance_tracker.py # Model performance metrics tracking
-│   ├── search.py             # Hybrid search, multi-hop
-│   ├── text_processing.py    # Text utilities
-│   ├── responses.py          # Standard API responses
-│   ├── health.py             # Health checks & metrics
-│   ├── async_utils.py        # Async utilities
-│   ├── response_validator.py # Response quality validation (v2.5)
-│   ├── prompt_manager.py     # Prompt Templates (v2.5)
-│   ├── conversation_memory.py # Multi-turn chat (v2.5)
-│   ├── semantic_router.py    # Intent routing (v2.5)
-│   └── intent_classifier.py  # Intent classification (v2.5)
-│
-├── adapters/                 # External integrations (v2.5)
-│   └── langchain_adapter.py  # LangChain HVHQRetriever
-│
-├── pipelines/                # RAG pipelines (v2.5)
-│   ├── base_pipeline.py      # Base pipeline class
-│   ├── general_pipeline.py   # General QA pipeline
-│   ├── legal_pipeline.py     # Legal document pipeline
-│   ├── technical_pipeline.py # Technical query pipeline
-│   ├── comparison_pipeline.py # Comparison pipeline
-│   └── definition_pipeline.py # Definition pipeline
-│
-├── prompts/                  # Prompt templates (v2.5)
-│   └── templates.yaml        # 8 YAML templates
-│
-├── config/                   # Configuration files (v2.5)
-│   └── intents.yaml          # Intent definitions
-│
-├── routes/                   # API routes (14 modules)
-│   ├── ask.py                # /ask endpoints
-│   ├── ask_streaming_handler.py # SSE streaming response generator
-│   ├── api_v1.py             # /api/v1/* versioned API
-│   ├── analytics.py          # /api/analytics/*
-│   ├── knowledge_base.py     # /kbs endpoints
-│   ├── models.py             # /models endpoints
-│   ├── debug.py              # Debug & tracing (v2.1)
-│   ├── system.py             # System status & init
-│   ├── system_config.py      # /config/* endpoints
-│   ├── embedding_migration_routes.py # /embedding/*, /migration/*
-│   ├── logging_metrics_routes.py # /logging/* endpoints
-│   ├── prompts.py            # /prompts endpoints (v2.5)
-│   └── state.py              # AppState singleton
-│
-├── static/                   # Frontend
-│   ├── index.html            # Main UI
-│   ├── analytics.html        # Analytics dashboard
-│   ├── enhanced_debug_dashboard.html  # Debug session viewer
-│   ├── logging_dashboard.html # Logging dashboard
-│   ├── rag_debug_dashboard.html # RAG debug dashboard
-│   └── libs/                 # Offline libraries
-│       ├── chart.min.js
-│       ├── marked.min.js
-│       └── purify.min.js
-│
-├── scripts/                  # Utility scripts
-│   ├── check_and_install_packages.py
-│   ├── download_vietnamese_model.py
-│   └── update_config.py
-│
-├── _archive/                 # Archived dead code
-├── tests/                    # ~311+ unit tests (18 test files)
-├── docs/                     # Documentation
-├── data/                     # Knowledge base documents
-├── index/                    # FAISS & BM25 indices
-└── models/                   # LLM, Embedding, Reranker
+├── index_and_run.py      # Entry point - CLI, startup orchestration (~491 LOC)
+├── core/                 # Core engine (33 modules) - RAGConfig, search, context, models, semantic_router, etc.
+├── routes/               # API routes (14 modules, 11 registered routers, 88 endpoints)
+├── adapters/             # LangChain integration (HVHQRetriever)
+├── pipelines/            # RAG pipelines (general, legal, technical, comparison, definition)
+├── prompts/              # templates.yaml (9 YAML templates)
+├── config/               # intents.yaml
+├── static/               # Frontend (index.html, analytics.html, debug dashboards, libs/)
+├── scripts/              # Utility scripts
+├── _archive/             # Archived dead code
+├── tests/                # ~500+ unit tests (33 test files)
+├── docs/                 # Documentation
+├── data/                 # Knowledge base documents
+├── index/                # FAISS & BM25 indices
+└── models/               # LLM (models/model/), Embedding, Reranker
 ```
+
+Xem [docs/codebase-summary.md](docs/codebase-summary.md) để biết chi tiết từng module.
 
 ---
 
@@ -247,7 +184,7 @@ Xem [API_REFERENCE.md](docs/API_REFERENCE.md) để biết chi tiết.
 # Chạy tất cả tests
 pytest tests/ -v
 
-# Kết quả: ~311+ tests passed (18 test files)
+# Kết quả: ~500+ tests passed (33 test files)
 ```
 
 **Test Coverage:**
@@ -285,7 +222,7 @@ docker-compose logs -f rag-app
 # Directories
 DATA_DIR=./data
 INDEX_DIR=./index
-LLM_MODELS_DIR=./models/llm
+LLM_MODELS_DIR=./models/model
 EMBEDDING_MODELS_DIR=./models/embedding
 
 # LLM
@@ -322,6 +259,8 @@ Xem thêm: [USER_GUIDE.md#10-xử-lý-sự-cố](docs/USER_GUIDE.md#10-xử-lý-
 
 | Version | Date | Highlights |
 |---------|------|------------|
+| **2.5.x** | May 2026 | Context-starvation fix, hybrid-rag-fix, answer render polish, observability flags |
+| **2.5.2** | Apr 2026 | Streaming render stability, Qwen3 answer quality hardening, 500+ tests |
 | **2.5.0** | Feb 2025 | Prompt Templates, Conversation Memory, LangChain Adapter, Semantic Router |
 | 2.3.0 | Dec 2024 | Offline libs, Analytics, XSS protection |
 | 2.1.0 | Dec 2024 | API versioning, Docker, Health checks |

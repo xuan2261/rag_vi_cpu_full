@@ -6,9 +6,40 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ## [Unreleased]
 
-### Đang phát triển
-- Performance monitoring và optimization
-- Advanced caching strategies
+### Added (May 2026)
+- Token budget coefficient unified to 3 chars/token end-to-end; per-passage floor reduced 2000→1000 chars (context-starvation fix).
+- Relaxed system prompt for hybrid RAG; fixed frontend regex breaking list rendering (hybrid-rag-fix).
+- Institution group `=== HEADER ===` separation in retrieved context for multi-institution answers.
+- Condition-line list rendering; DOM-safe term highlighting; citation card preservation with original citation numbers.
+- Expanded sparse `thi lại`/`trưởng khoa` queries with negated retake guard and trưởng khoa duty expansion.
+- Improved legal reference cleanup from context evidence; `data-citation-ref` inline ref exposure.
+- `raw_to_clean_changed` and `clean_to_final_changed` observability flags in streaming debug trace.
+- `time_to_first_token` metric with ttft_bucket classification (fast/normal/slow/critical).
+
+### Planned
+- Code review audit fixes (TTFT optimization, max_tokens reset, `<think>` stripping, Vietnamese token estimation, dead code removal) — tracked in `plans/260420-0745-code-review-fixes/`.
+
+---
+
+## [2.5.2] - 2026-04-29
+
+### Fixed
+- Fixed semantic completeness regression for `khi nào bị thi lại?`: final normalization now restores both Điều 9 retake score conditions when the LLM omits the second one.
+- Closed dangling condition intro lines such as `đáp ứng các điều kiện sau [1].` so final answers do not imply a missing child list.
+- Fixed starter lecturer answer hallucination where Qwen replaced `hoặc có bằng thạc sĩ trở lên` with vague `hoặc có bản chất tương đương`.
+- Stabilized `giảng viên ngạch khởi đầu cần điều kiện gì?` final answers so CNTT, pedagogy certificate, and thạc sĩ alternative conditions are not dropped.
+- Tightened `trưởng khoa có nhiệm vụ gì?` scope so answers sourced from `Các khoa giảng viên` no longer repeat personal `Trưởng khoa...` wording in every bullet.
+- Fixed web answer display where LLM-copied context source headers appeared as answer bullets; frontend now hides source-only citation lines and renders institution group labels as headings.
+- Removed copyable context-compression ellipsis markers from backend prompts so final answers no longer leak `[...]`.
+- Fixed streaming final render regression where backend normalization collapsed good streamed multi-level condition answers into semicolon-heavy bullets; frontend now rejects worse final replacements.
+- Added very-low-confidence retrieval guard so wrong-KB queries return a not-found response instead of hallucinated answers.
+- Hardened Qwen3 RAG answer quality: removed placeholder citations `[n]`/`[n1]`/`[n][1]`/`n [1]`; tightened noisy retrieval for CNTT/ngoại ngữ/thi lại/dự thi queries; preserved streamed answer structure.
+- Fixed compact frontend citation/source rendering.
+
+### Validation
+- Full pytest: 500 passed, 3 skipped → 495 passed, 2 skipped.
+- 10/10 live `/ask/stream` E2E queries passed.
+- Browser DOM render and live streaming UI checks passed with 0 render flags.
 
 ---
 

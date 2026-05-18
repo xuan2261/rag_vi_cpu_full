@@ -191,6 +191,48 @@ def guess_role_from_text(text: str) -> str:
     return "khac"
 
 
+def detect_role_and_rank_from_query(q: str) -> tuple:
+    """
+    Detect role and rank from user query.
+    Returns: (role, rank)
+    """
+    q_lower = q.lower()
+    
+    # Check exact patterns first
+    priority_order = [
+        ("giang_vien", "cao_cap"),
+        ("nghien_cuu", "cao_cap"),
+        ("ky_su", "cao_cap"),
+        ("giang_vien", "chinh"),
+        ("nghien_cuu", "chinh"),
+        ("ky_su", "chinh"),
+    ]
+
+    for role_rank in priority_order:
+        if role_rank in EXACT_ROLE_RANK_PATTERNS:
+            patterns = EXACT_ROLE_RANK_PATTERNS[role_rank]
+            for pattern in patterns:
+                if re.search(pattern, q_lower, re.IGNORECASE):
+                    return role_rank
+
+    # Fallback to general detection
+    role = None
+    for r, keywords in ROLE_KEYWORDS.items():
+        if any(kw in q_lower for kw in keywords):
+            role = r
+            break
+
+    rank = None
+    if "cao cấp" in q_lower or "hạng i" in q_lower:
+        rank = "cao_cap"
+    elif "chính" in q_lower or "hạng ii" in q_lower:
+        rank = "chinh"
+    elif any(kw in q_lower for kw in ["khởi đầu", "khời đầu", "khơi đầu", "khỏi đầu"]):
+        rank = "khoi_dau"
+
+    return (role, rank)
+
+
 def detect_role_from_chunk(text: str) -> str:
     """
     Detect role based on chunk content instead of full document

@@ -7,6 +7,34 @@ from unittest.mock import Mock
 import pytest
 
 
+class TestQueryExpansion:
+    """Tests for sparse Vietnamese query expansion."""
+
+    def test_thi_lai_query_gets_targeted_exam_failure_terms(self):
+        from core.query import expand_query
+
+        expanded = expand_query("khi nào bị thi lại?")
+
+        assert "điểm đánh giá học phần dưới 5,0" in expanded
+        assert "điểm thi kết thúc học phần dưới 5,0" in expanded
+
+    def test_negated_thi_lai_query_does_not_get_failure_expansion(self):
+        from core.query import expand_query
+
+        expanded = expand_query("khi nào không phải thi lại?")
+
+        assert "điểm đánh giá học phần dưới 5,0" not in expanded
+        assert "điểm thi kết thúc học phần dưới 5,0" not in expanded
+
+    def test_truong_khoa_query_gets_source_scope_terms(self):
+        from core.query import expand_query
+
+        expanded = expand_query("trưởng khoa có nhiệm vụ gì?")
+
+        assert "các khoa giảng viên" in expanded
+        assert "nhiệm vụ của các khoa" in expanded
+
+
 class TestFormatContextWithTokenLimit:
     """Tests for format_context_with_token_limit function"""
 
@@ -90,6 +118,361 @@ class TestFormatContextWithTokenLimit:
 
         assert "[1]" in result
         assert "Content" in result
+
+    def test_cntt_query_keeps_only_cntt_exemption_subsection(self):
+        """CNTT exemption query should not include foreign-language exemptions."""
+        from core.search import format_context_with_token_limit
+
+        text = """Điều 7. Các trường hợp được miễn điều kiện
+1. Các trường hợp được miễn điều kiện về ngoại ngữ:
+a) Có bằng tốt nghiệp đại học ngoại ngữ.
+b) Là Giáo sư hoặc đủ 52 tuổi trở lên.
+2. Các trường hợp được miễn điều kiện về công nghệ thông tin:
+Người có bằng tốt nghiệp từ trung cấp chuyên ngành công nghệ thông tin, tin học trở lên được miễn điều kiện về công nghệ thông tin.
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 7"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="điều kiện được miễn công nghệ thông tin là gì?",
+        )
+
+        assert "trung cấp chuyên ngành công nghệ thông tin" in result
+        assert "Giáo sư" not in result
+        assert "52 tuổi" not in result
+
+    def test_foreign_language_query_keeps_only_foreign_exemption_subsection(self):
+        """Foreign-language exemption query should not include CNTT exemption."""
+        from core.search import format_context_with_token_limit
+
+        text = """Điều 7. Các trường hợp được miễn điều kiện
+1. Các trường hợp được miễn điều kiện về ngoại ngữ:
+a) Có bằng tốt nghiệp đại học ngoại ngữ.
+b) Là Giáo sư hoặc đủ 52 tuổi trở lên.
+c) Có bằng tiến sĩ ở nước ngoài.
+2. Các trường hợp được miễn điều kiện về công nghệ thông tin:
+Người có bằng tốt nghiệp từ trung cấp chuyên ngành công nghệ thông tin, tin học trở lên được miễn điều kiện về công nghệ thông tin.
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 7"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="khi nào được miễn điều kiện ngoại ngữ?",
+        )
+
+        assert "đại học ngoại ngữ" in result
+        assert "Giáo sư" in result
+        assert "trung cấp chuyên ngành công nghệ thông tin" not in result
+
+    def test_foreign_language_exemption_query_skips_unrelated_role_condition(self):
+        """Do not include low-score role conditions for exemption queries."""
+        from core.search import format_context_with_token_limit
+
+        items = [
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 7"},
+                "text": """Điều 7. Các trường hợp được miễn điều kiện
+1. Các trường hợp được miễn điều kiện về ngoại ngữ:
+a) Có bằng tốt nghiệp đại học ngoại ngữ.
+2. Các trường hợp được miễn điều kiện về công nghệ thông tin:
+a) Có bằng trung cấp công nghệ thông tin.
+""",
+            },
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 60"},
+                "text": """Điều 60. Chủ nhiệm phim cao cấp
+2. Điều kiện cần có
+a) Có bằng tốt nghiệp đại học chuyên ngành điện ảnh.
+b) Có ngoại ngữ bậc 3.
+""",
+            },
+        ]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="khi nào được miễn điều kiện ngoại ngữ?",
+        )
+
+        assert "đại học ngoại ngữ" in result
+        assert "Chủ nhiệm phim cao cấp" not in result
+
+    def test_giang_vien_task_query_excludes_hoc_vien_section(self):
+        """Giảng viên task query should not expose học viên-only duties."""
+        from core.search import format_context_with_token_limit
+
+        text = """Điều 10. Nhiệm vụ
+1. Giảng viên
+a) Giảng dạy theo kế hoạch.
+b) Nghiên cứu khoa học.
+2. Học viên
+a) Những học viên thi lại phải thực hiện theo kế hoạch.
+b) Học viên lưu ban thực hiện quy định riêng.
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 10"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="giảng viên có nhiệm vụ gì?",
+        )
+
+        assert "Giảng dạy theo kế hoạch" in result
+        assert "Nghiên cứu khoa học" in result
+        assert "thi lại" not in result
+        assert "lưu ban" not in result
+
+    def test_truong_khoa_query_preserves_cac_khoa_giang_vien_scope(self):
+        """Trưởng khoa query should keep source scope label when only khoa section exists."""
+        from core.search import format_context_with_token_limit
+
+        text = """Điều 12. Nhiệm vụ các cơ quan
+4. Các phòng chức năng
+Thực hiện công tác tham mưu.
+5. Các khoa giảng viên
+Quản lý hoạt động giảng dạy và nghiên cứu khoa học của khoa.
+6. Các đơn vị học viên
+Quản lý học viên.
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 12"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="trưởng khoa có nhiệm vụ gì?",
+        )
+
+        assert "Các khoa giảng viên" in result
+        assert "Quản lý hoạt động giảng dạy" in result
+        assert "Các đơn vị học viên" not in result
+
+    def test_thi_lai_query_skips_voluntary_study_noise(self):
+        """Retake query should not expose voluntary study/fee context."""
+        from core.search import format_context_with_token_limit
+
+        items = [
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 9"},
+                "text": """Điều 9. Thi kết thúc học phần
+Học viên không đủ điều kiện dự thi kết thúc học phần hoặc điểm thi lại dưới 5,0 điểm phải học lại, thi lại.
+""",
+            },
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 7"},
+                "text": """Điều 7. Học bù, học lại, học tăng cường
+Học viên đăng kí tự nguyện và nộp lệ phí để tổ chức giảng dạy theo nguyên tắc lấy thu bù chi.
+""",
+            },
+        ]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="khi nào bị thi lại?",
+        )
+
+        assert "điểm thi lại dưới 5,0" in result
+        assert "đăng kí tự nguyện" not in result
+        assert "nộp lệ phí" not in result
+
+    def test_course_exam_eligibility_query_skips_unrelated_exam_policy(self):
+        """Course exam eligibility query should avoid violation/graduation policy noise."""
+        from core.search import format_context_with_token_limit
+
+        items = [
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 9"},
+                "text": """Điều 9. Thi kết thúc học phần
+Học viên vắng thi kết thúc học phần không có lí do chính đáng thì không đủ điều kiện dự thi kết thúc học phần.
+""",
+            },
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 18"},
+                "text": """Điều 18. Xử lí vi phạm trong tổ chức thi kết thúc học phần, thi tốt nghiệp
+Người vi phạm trong tổ chức thi tốt nghiệp bị xử lí theo quy định.
+""",
+            },
+        ]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="khi nào không đủ điều kiện dự thi kết thúc học phần?",
+        )
+
+        assert result == ""
+        assert "Xử lí vi phạm" not in result
+        assert "thi tốt nghiệp" not in result
+
+    def test_condition_context_preserves_all_abcd_sections_under_budget(self):
+        """Long condition articles should keep a/b/c/d headings for Qwen3."""
+        from core.search import format_context_with_token_limit
+
+        long_intro = "Năng lực phẩm chất. " * 120
+        long_achievement = "Chủ trì đề tài nghiên cứu khoa học cấp cơ sở. " * 30
+        text = f"""Điều 23. Giảng viên chính trường sĩ quan, trường đại học
+1. Yêu cầu về phẩm chất và năng lực
+{long_intro}
+2. Điều kiện cần có
+a) Bằng cấp
+Có bằng thạc sĩ trở lên; có chứng chỉ bồi dưỡng nghiệp vụ sư phạm.
+b) Thời gian giữ ngạch
+Có thời gian giữ ngạch chức danh Giảng viên tối thiểu 06 năm.
+c) Trình độ ngoại ngữ
+Có trình độ bậc 3 trở lên đối với một ngoại ngữ thông dụng.
+d) Thành tích hoạt động chuyên môn
+{long_achievement}
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 23"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=600,
+            query="giảng viên chính cần điều kiện gì?",
+        )
+
+        assert "a) Bằng cấp" in result
+        assert "b) Thời gian giữ ngạch" in result
+        assert "c) Trình độ ngoại ngữ" in result
+        assert "d) Thành tích hoạt động chuyên môn" in result
+        assert "Năng lực phẩm chất" not in result
+
+    def test_giang_vien_chinh_query_skips_giao_vien_articles(self):
+        """Giảng viên chính query must not consume giáo viên chính article budget."""
+        from core.search import format_context_with_token_limit
+
+        items = [
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 32"},
+                "text": "Điều 32. Giáo viên chính trường trung cấp chuyên nghiệp\n2. Điều kiện cần có\na) Có bằng đại học.",
+            },
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 23"},
+                "text": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học\n2. Điều kiện cần có\na) Có bằng thạc sĩ.",
+            },
+        ]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="giảng viên chính cần điều kiện gì?",
+        )
+
+        assert "Giảng viên chính trường sĩ quan" in result
+        assert "Giáo viên chính trường trung cấp" not in result
+
+    def test_cntt_no_need_query_skips_non_exemption_cntt_context(self):
+        """'Không cần điều kiện CNTT' should behave like a CNTT exemption query."""
+        from core.search import format_context_with_token_limit
+
+        items = [
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 7"},
+                "text": """Điều 7. Các trường hợp được miễn điều kiện
+2. Các trường hợp được miễn điều kiện về công nghệ thông tin:
+Có bằng tốt nghiệp trung cấp công nghệ thông tin, trung cấp tin học trở lên.
+""",
+            },
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 13"},
+                "text": """Điều 13. Kỹ sư
+2. Điều kiện cần có
+d) Trình độ công nghệ thông tin
+Có trình độ công nghệ thông tin đạt chuẩn kỹ năng sử dụng công nghệ thông tin cơ bản.
+""",
+            },
+        ]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="khi nào thì tôi không cần điều kiện về công nghệ thông tin?",
+        )
+
+        assert "trung cấp công nghệ thông tin" in result
+        assert "Điều 13" not in result
+        assert "chuẩn kỹ năng sử dụng" not in result
+
+    def test_thi_lai_query_prefers_section_two_conditions(self):
+        """Retake context should expose Điều 9 khoản 2, not only khoản 3d."""
+        from core.search import format_context_with_token_limit
+
+        text = """Điều 9. Thi kết thúc học phần
+1. Thi kết thúc học phần là chế độ bắt buộc.
+2. Sau khi học xong mỗi học phần học viên được quyền dự thi hai lần, lần thứ nhất là kì thi chính kết thúc môn, lần thứ hai là thi lại. Học viên phải thi lại nếu đã dự thi kết thúc học phần nhưng điểm đánh giá học phần dưới 5,0 điểm, hoặc có điểm đánh giá học phần từ 5,0 điểm trở lên, nhưng điểm thi kết thúc học phần dưới 5,0 điểm.
+3. Điều kiện dự thi kết thúc học phần: Học viên phải hội tụ đủ các điều kiện sau mới được dự thi kết thúc học phần:
+d) Trường hợp học viên không đủ điều kiện dự thi kết thúc học phần hoặc có điểm thi lại dưới 5,0 điểm phải học lại, thi lại.
+"""
+        noisy = """Điều 7. Học bù, học lại, học tăng cường
+1. Học bù, học lại
+a) Học viên vắng học với số tiết vượt quá 20% so với tổng số tiết của học phần và không đủ điều kiện dự thi kết thúc học phần phải học bù, học lại.
+"""
+        items = [
+            {"meta": {"source": "doc.txt", "article": "Điều 7"}, "text": noisy},
+            {"meta": {"source": "doc.txt", "article": "Điều 9"}, "text": text},
+        ]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="khi nào bị thi lại?",
+        )
+
+        assert "đã dự thi kết thúc học phần nhưng điểm đánh giá học phần dưới 5,0" in result
+        assert "điểm thi kết thúc học phần dưới 5,0" in result
+        assert "không đủ điều kiện dự thi" not in result
+        assert "vắng học với số tiết vượt quá 20%" not in result
+
+    def test_course_exam_eligibility_keeps_only_item_a(self):
+        """Eligibility context should keep 3a so answer can state inverse conditions."""
+        from core.search import format_context_with_token_limit
+
+        text = """Điều 9. Thi kết thúc học phần
+3. Điều kiện dự thi kết thúc học phần: Học viên phải hội tụ đủ các điều kiện sau mới được dự thi kết thúc học phần:
+a) Tham gia học tập trên lớp từ 80% trở lên trong tổng số thời gian quy định cho học phần; dự đủ số lần kiểm tra thường xuyên, kiểm tra định kì theo quy định cho mỗi học phần và điểm trung bình đánh giá quá trình đạt từ 5,0 điểm trở lên.
+b) Học viên vắng thi kết thúc học phần có lí do chính đáng thì được tham gia thi bù.
+c) Học viên vắng thi kết thúc học phần không có lí do chính đáng phải nhận điểm không.
+d) Trường hợp học viên không đủ điều kiện dự thi kết thúc học phần hoặc có điểm thi lại dưới 5,0 điểm phải học lại, thi lại.
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 9"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="khi nào không đủ điều kiện dự thi kết thúc học phần?",
+        )
+
+        assert "80%" in result
+        assert "kiểm tra thường xuyên" in result
+        assert "điểm trung bình đánh giá quá trình đạt từ 5,0" in result
+        assert "thi bù" not in result
+        assert "phải học lại" not in result
+
+    def test_truong_khoa_query_skips_non_khoa_sections(self):
+        """Trưởng khoa query should keep only source scoped as Các khoa giảng viên."""
+        from core.search import format_context_with_token_limit
+
+        items = [
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 48"},
+                "text": "Điều 48. Nhiệm vụ\n9. Đơn vị quản lí học viên\na) Theo dõi lịch thi.",
+            },
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 20"},
+                "text": "Điều 20. Nhiệm vụ\n5. Các khoa giảng viên\na) Chịu trách nhiệm về nội dung thực tập.\nb) Phân công giảng viên hướng dẫn.",
+            },
+        ]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="trưởng khoa có nhiệm vụ gì?",
+        )
+
+        assert "Các khoa giảng viên" in result
+        assert "Đơn vị quản lí học viên" not in result
 
 
 class TestReorderContext:

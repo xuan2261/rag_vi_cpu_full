@@ -30,10 +30,10 @@ from core.rag_debugger import rag_debugger
 from core.rag_logger import rag_logger
 
 
-def format_context_with_token_limit(items, max_tokens=6000, max_passages=None):
+def format_context_with_token_limit(items, max_tokens=6000, max_passages=None, query=None):
     """Wrapper for core format_context_with_token_limit with rag_logger."""
     return core_format_context_with_token_limit(
-        items, max_tokens, logger=rag_logger, max_passages=max_passages
+        items, max_tokens, logger=rag_logger, max_passages=max_passages, query=query
     )
 
 
@@ -224,19 +224,9 @@ def hybrid_search(
             bm25_time=bm25_time, bm25_enabled=bm25 is not None,
         )
 
-    def norm(d):
-        if not d:
-            return {}
-        vals = list(d.values())
-        if not vals:
-            return {}
-        mn, mx = min(vals), max(vals)
-        if mx - mn < 1e-9:
-            return {k: 1.0 for k in d}
-        return {k: (v - mn) / (mx - mn) for k, v in d.items()}
-
-    fa = norm(fa_map)
-    bm = norm(bm_map)
+    from core.search import normalize_scores
+    fa = normalize_scores(fa_map)
+    bm = normalize_scores(bm_map)
     ids = set(list(fa.keys()) + list(bm.keys()))
     scores = {
         cid: alpha * fa.get(cid, 0.0) + (1 - alpha) * bm25_boost * bm.get(cid, 0.0)
@@ -244,13 +234,8 @@ def hybrid_search(
     }
 
     # Post-filter by role
-    expected_role = detect_role_from_query(query)
-    expected_rank = None
-    query_lower = query.lower()
-    if "cao cấp" in query_lower or "cao cap" in query_lower:
-        expected_rank = "cao_cap"
-    elif "chính" in query_lower or "chinh" in query_lower:
-        expected_rank = "chinh"
+    from utils.legal_utils import detect_role_and_rank_from_query
+    expected_role, expected_rank = detect_role_and_rank_from_query(query)
 
     if expected_role:
         rag_logger.step_debugging(f"Post-filtering with Role: {expected_role}, Rank: {expected_rank}")
@@ -465,28 +450,7 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
 
     out = sorted(filtered_passages, key=lambda p: p.get("rerank_score", 0), reverse=True)[:top_k]
 
-    # Content-aware dedup: remove passages with same article_number (true duplicates)
-    # but keep different articles even if scores are clustered (e.g. same role at
-    # different school types are NOT duplicates — they contain distinct conditions).
-    seen_articles = set()
-    deduped = []
-    for p in out:
-        art_num = p.get("meta", {}).get("article_number", "")
-        if art_num and art_num in seen_articles:
-            rag_logger.info(
-                "RERANK",
-                f"Dedup: skipping duplicate article {art_num} (score={p.get('rerank_score', 0):.3f})",
-            )
-            continue
-        if art_num:
-            seen_articles.add(art_num)
-        deduped.append(p)
-    if len(deduped) < len(out):
-        rag_logger.info(
-            "RERANK",
-            f"Content dedup: {len(out)} → {len(deduped)} passages (removed {len(out) - len(deduped)} article dupes)",
-        )
-    out = deduped
+    # Removed content-aware dedup by article_number to prevent removing valid context
 
     rerank_time = rag_logger.end_timer("reranking", log_result=False)
 

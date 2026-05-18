@@ -106,6 +106,15 @@ Synchronous RAG query:
     "sources": [
         {"content": "...", "source": "file.txt", "score": 0.95}
     ],
+    "intent": {
+        "name": "legal",
+        "confidence": 0.85,
+        "matched_keywords": ["quy định"],
+        "pipeline": "legal"
+    },
+    "session_id": "optional-session-id",
+    "mode": "normal",
+    "debug": null,
     "metadata": {
         "processing_time": 1.23,
         "tokens_used": 456
@@ -113,20 +122,30 @@ Synchronous RAG query:
 }
 ```
 
+`mode` values: `"normal"` | `"low_confidence_not_found"` (when retrieval confidence is below threshold).
+
 ##### `POST /ask/stream`
 
-Streaming RAG query (Server-Sent Events):
+Streaming RAG query (Server-Sent Events). Handled by `ask_streaming_handler.py`.
 
-```python
-# Request (same as /ask)
+```
+event: metadata
+data: {"session_id": "...", "kb": "...", "question": "...", "context_length": 3200,
+       "citations_count": 4, "retrieval_time": 0.45, "time_to_metadata": 0.5,
+       "models": {"llm": "qwen2.5-3b", "embedding": "vietnamese-bi-encoder"}}
 
-# Response: SSE stream
-data: {"type": "token", "content": "Theo"}
-data: {"type": "token", "content": " quy"}
-data: {"type": "token", "content": " định"}
-...
-data: {"type": "sources", "content": [...]}
-data: {"type": "done"}
+event: content
+data: {"content": "Theo", "tokens_so_far": 1, "time_to_first_token": 1.2}
+
+event: content
+data: {"content": " quy", "tokens_so_far": 2}
+
+event: complete
+data: {"answer": "Theo quy định...", "citations": [...], "mode": "normal",
+       "kb": "default", "metrics": {...}, "session_id": "...", "debug": null}
+
+event: error
+data: {"error": "...", "session_id": "..."}
 ```
 
 #### Models
@@ -135,20 +154,20 @@ data: {"type": "done"}
 class AskReq(BaseModel):
     question: str = Field(..., min_length=1, max_length=10000)
     kb: str = Field(default="default", min_length=1, max_length=100)
-    session_id: Optional[str] = None
+    session_id: Optional[str] = None   # Multi-turn session identifier
     top_k: int = Field(default=5, ge=1, le=50)
     use_multi_hop: bool = False
     stream: bool = False
-    
+
     model_config = {"protected_namespaces": ()}
-    
+
     @field_validator("question")
     def validate_question(cls, v):
         v = v.strip()
         if not v:
             raise ValueError("Question cannot be empty")
         return v
-    
+
     @field_validator("kb")
     def validate_kb(cls, v):
         v = v.strip().lower()
@@ -156,6 +175,20 @@ class AskReq(BaseModel):
             raise ValueError("Invalid KB name")
         return v or "default"
 ```
+
+#### All Endpoints (ask.py — 9 total)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| POST | `/ask` | Synchronous RAG query |
+| POST | `/ask/stream` | SSE streaming RAG query |
+| POST | `/ask/clear-history` | Clear session history |
+| GET | `/ask/session/{session_id}` | Get session info |
+| DELETE | `/ask/session/{session_id}` | Delete session |
+| GET | `/ask/sessions/stats` | Session statistics |
+| POST | `/ask/classify` | Classify query intent only |
+| GET | `/ask/intents` | List all defined intents |
+| POST | `/ask/intents/reload` | Hot-reload intent config |
 
 ---
 
@@ -176,8 +209,10 @@ class AskReq(BaseModel):
 | GET | `/api/v1/knowledge-bases` | List KBs (paginated) |
 | GET | `/api/v1/knowledge-bases/{name}` | KB details |
 | GET | `/api/v1/knowledge-bases/{name}/documents` | Documents (paginated) |
-| GET | `/api/v1/dashboard/summary` | Dashboard summary (NEW) |
+| GET | `/api/v1/dashboard/summary` | Dashboard summary |
 | GET | `/api/v1/info` | API info |
+| GET | `/api/v1/cache/stats` | Cache statistics |
+| POST | `/api/v1/cache/clear` | Clear response cache |
 
 #### Cách sử dụng
 
@@ -239,6 +274,8 @@ rag_requests_total{status="success"} 150
 | GET | `/api/analytics/kb-stats` | Thống kê theo KB |
 | GET | `/api/analytics/popular-words` | Từ khóa phổ biến |
 | GET | `/api/analytics/recent` | Queries gần đây |
+| DELETE | `/api/analytics/clear` | Clear analytics data |
+| GET | `/api/analytics/export` | Export analytics CSV/JSON |
 
 #### Cách sử dụng
 
@@ -300,97 +337,20 @@ record_query(
 
 ### 2.1 `adapters/langchain_adapter.py` - LangChain Integration
 
-**Mục đích:** Tích hợp HVHQ RAG với LangChain ecosystem.
-
-**Pattern:** Factory + Adapter
-
-#### Classes
-
-##### `HVHQRetriever`
-
-LangChain-compatible retriever wrapping HVHQ hybrid search:
-
-```python
-from adapters import HVHQRetriever
-
-retriever = HVHQRetriever(
-    kb_name="default",
-    top_k=5,
-    use_rerank=True,
-    hybrid_alpha=0.75
-)
-
-# LangChain interface
-docs = retriever.get_relevant_documents("Dieu 15 la gi?")
-
-# Với LangChain chains
-from langchain.chains import RetrievalQA
-chain = RetrievalQA.from_chain_type(llm=llm, retriever=retriever)
-```
-
-##### `HVHQRetrieverSimple`
-
-Fallback retriever khi không có LangChain:
-
-```python
-from adapters import get_retriever
-
-retriever = get_retriever(prefer_langchain=False)
-docs = retriever.retrieve("Dieu 15 la gi?")
-
-for doc in docs:
-    print(doc.page_content)
-    print(doc.metadata)  # source, score, article
-```
-
-##### `HVHQDocument`
-
-Document dataclass cho non-LangChain usage:
-
-```python
-@dataclass
-class HVHQDocument:
-    page_content: str
-    metadata: Dict[str, Any]
-```
-
-#### Factory Function
+**Mục đích:** LangChain-compatible retriever wrapping HVHQ hybrid search. Graceful degradation when LangChain not installed.
 
 ```python
 from adapters import get_retriever, is_langchain_available
 
-# Auto-select retriever
-retriever = get_retriever(
-    kb_name="legal_docs",
-    top_k=5,
-    use_rerank=True,
-    prefer_langchain=True  # Use LangChain if available
-)
-
-# Check availability
-if is_langchain_available():
-    print("LangChain mode")
-else:
-    print("Simple mode")
+retriever = get_retriever(kb_name="legal_docs", top_k=5, use_rerank=True, prefer_langchain=True)
+docs = retriever.get_relevant_documents("Điều 15 là gì?")
+# Each doc: doc.page_content, doc.metadata (source, score, article)
 ```
 
-#### Security
+`HVHQRetriever` — full retriever with reranking (requires `langchain-core`).
+`HVHQRetrieverSimple` — fallback, no LangChain dependency.
 
-kb_name validation ngăn path traversal:
-
-```python
-# Valid: alphanumeric, underscore, hyphen
-get_retriever(kb_name="legal_docs")
-get_retriever(kb_name="kb-2024")
-
-# Invalid - raises ValueError
-get_retriever(kb_name="../etc/passwd")
-get_retriever(kb_name="kb/../../")
-```
-
-#### Xem thêm
-
-- [langchain-integration.md](./langchain-integration.md) - Hướng dẫn chi tiết
+**Security:** `kb_name` rejects `..`, `/`, `\` to prevent path traversal.
 
 ---
 
@@ -477,53 +437,16 @@ classifier.classify("Dieu 15 la gi?")  # -> legal
 
 ### 3.2 `core/semantic_router.py` - Query Routing
 
-**Muc dich:** Dinh tuyen query den pipeline phu hop dua tren intent.
-
-**Pattern:** Singleton
-
-#### Classes
-
-##### `RouteResult`
-
-```python
-@dataclass
-class RouteResult:
-    intent: str                    # Detected intent
-    confidence: float              # Classification confidence
-    pipeline_name: str             # Pipeline that executed
-    response: str                  # Generated response
-    citations: List[Dict[str, Any]]  # Source citations
-    session_id: Optional[str]      # Session ID if multi-turn
-    metadata: Dict[str, Any]        # Additional metadata
-```
-
-##### `SemanticRouter`
+**Mục đích:** Routes queries to specialized pipelines based on intent. Singleton.
 
 ```python
 from core.semantic_router import get_semantic_router
 
 router = get_semantic_router()
-
-# Route a query
-result = router.route(
-    query="Dieu 15 quy dinh gi?",
-    session_id="sess-123",
-    kb_name="default"
-)
-
-print(result.intent)        # "legal"
-print(result.pipeline_name) # "legal"
-print(result.response)      # "Theo Dieu 15..."
-print(result.citations)     # [{source: "...", score: 0.95}]
-
-# Classify without executing pipeline
-classification = router.classify_only("So sanh A va B?")
-
-# Get router statistics
-stats = router.get_stats()
-
-# Hot-reload config
-router.reload_config()
+result = router.route(query="Điều 15 quy định gì?", session_id="sess-123", kb_name="default")
+# result.intent, result.pipeline_name, result.response, result.citations
+classification = router.classify_only("So sánh A và B?")
+router.reload_config()   # Hot-reload
 ```
 
 ---
@@ -618,46 +541,149 @@ classifier.reload()  # Reload from disk
 
 ---
 
-## 4. Cac Module Ho Tro
+## 4. Các Module Hỗ Trợ
 
-### 4.1 `analytics.py`
+### 4.1 `ask_streaming_handler.py` - SSE Streaming Handler
 
-Tracking và phân tích usage:
+**Mục đích:** Generates Server-Sent Events for `/ask/stream`. Extracted from ask.py. 347 LOC. No routes — called by ask.py.
 
-```python
-from analytics import track_query, get_analytics
+**Key behaviors:**
+- Strips `<think>...</think>` blocks via state-machine before emitting tokens
+- Emits `time_to_first_token` on first content chunk
+- `ttft_bucket`: fast < 3s / normal < 8s / slow < 15s / critical >= 15s
+- Integrates with `ConversationManager` to persist session after stream completes
 
-track_query(query, kb, response_time, success=True)
-stats = get_analytics(period="daily")
-```
+**SSE event schema:**
 
-### 4.2 `conversation_memory.py`
+| event | key fields |
+|-------|-----------|
+| metadata | session_id, kb, question, context_length, citations_count, retrieval_time, time_to_metadata, models.{llm,embedding} |
+| content | content (token), tokens_so_far, time_to_first_token (first chunk only) |
+| complete | answer, citations[], mode, kb, metrics, session_id?, debug? |
+| error | error, session_id |
 
-Quản lý conversation history:
+---
 
-```python
-from conversation_memory import ConversationMemory
+### 4.2 `knowledge_base.py` - KB Management (13 endpoints)
 
-memory = ConversationMemory(session_id="abc")
-memory.add_turn(user="Câu hỏi", assistant="Trả lời")
-history = memory.get_history(last_n=5)
-```
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/kbs` | List all KBs |
+| GET | `/kbs/{kb_name}` | KB details |
+| POST | `/kbs` | Create new KB |
+| DELETE | `/kbs/{kb_name}` | Delete KB |
+| POST | `/build-index` | Build/rebuild index |
+| GET | `/kbs/{kb_name}/consistency` | Check embedding consistency |
+| POST | `/kbs/{kb_name}/migrate` | Migrate KB embeddings |
+| POST | `/kbs/migrate-all` | Migrate all KBs |
+| GET | `/kbs/statistics` | Aggregate KB statistics |
+| GET | `/kbs/{kb_name}/documents` | List documents |
+| DELETE | `/kbs/{kb_name}/documents` | Delete documents |
+| POST | `/kbs/{kb_name}/upload` | Upload document files |
+| GET | `/kbs/{kb_name}/documents/analyze` | Analyze document quality |
 
-### 4.3 `batch_processor.py`
+---
 
-Xử lý batch queries:
+### 4.3 `models.py` - Model Management (9 endpoints)
 
-```python
-from batch_processor import BatchProcessor
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/models` | List available models |
+| POST | `/models/change` | Hot-swap LLM model |
+| GET | `/config/models` | Get model config |
+| POST | `/config/models` | Update model config |
+| GET | `/performance/models` | All model performance stats |
+| GET | `/performance/models/{model_id}` | Single model stats |
+| POST | `/performance/compare` | Compare two models |
+| GET | `/performance/trends/{model_id}` | Performance time-series |
+| GET | `/performance/benchmark` | Run benchmark |
 
-processor = BatchProcessor(max_concurrent=4)
-results = await processor.process_batch(queries)
-```
+---
+
+### 4.4 `debug.py` - Debug Tracing (13 endpoints)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/debug/files` | List debug session files |
+| GET | `/debug/sessions` | List active sessions |
+| GET | `/debug/sessions/{session_id}` | Get session trace |
+| GET | `/debug/sessions/{session_id}/export` | Export session JSON |
+| DELETE | `/debug/sessions` | Clear all sessions |
+| GET | `/debug/traces/search` | Search traces by keyword |
+| GET | `/debug/breakpoints` | List registered breakpoints |
+| POST | `/debug/breakpoints/{name}` | Toggle breakpoint |
+| GET | `/debug/config` | Get debugger config |
+| POST | `/debug/config` | Update debugger config |
+| GET | `/debug/performance` | Performance summary |
+| GET | `/debug/errors` | Error log |
+| GET | `/debug/health` | Debugger health |
+
+---
+
+### 4.5 `system_config.py` - Config Management (9 endpoints)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/config` | Get current runtime config |
+| POST | `/config` | Update runtime config |
+| GET | `/config/ui` | Get UI config |
+| POST | `/config/ui` | Update UI config |
+| POST | `/config/reset` | Reset to defaults |
+| GET | `/config/export` | Export config JSON |
+| POST | `/config/import` | Import config JSON |
+| GET | `/config/backup` | Create config backup |
+| POST | `/config/restore` | Restore from backup |
+
+---
+
+### 4.6 `embedding_migration_routes.py` - Embedding & Migration (5 endpoints)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/embedding/consistency/check-all` | Check all KBs for embedding drift |
+| POST | `/embedding/consistency/fix-all` | Re-embed inconsistent KBs |
+| GET | `/embedding/models/compare` | Compare embedding models |
+| POST | `/embedding/models/validate` | Validate embedding model |
+| GET | `/migration/status` | Migration job status |
+
+---
+
+### 4.7 `logging_metrics_routes.py` - Logging Config (5 endpoints)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/logging/config` | Get log level/categories |
+| POST | `/logging/config` | Update log level (hot-reload) |
+| GET | `/logging/metrics` | Per-category log counters |
+| POST | `/logging/metrics/clear` | Reset log counters |
+| GET | `/logging/system` | System log tail |
+
+---
+
+### 4.8 `prompts.py` - Prompt Templates (3 endpoints)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/prompts` | List all templates (9 total) |
+| GET | `/prompts/{template_name}` | Get template detail |
+| POST | `/prompts/reload` | Hot-reload templates.yaml |
+
+---
+
+### 4.9 `system.py` - System Status (1 endpoint)
+
+| Method | Endpoint | Mô tả |
+|--------|----------|-------|
+| GET | `/system/status` | Full system status (models, KBs, config) |
+
+---
+
+**Total endpoints: 88** across 11 route modules.
 
 ---
 
 ## Tài Liệu Liên Quan
 
 - [MODULES.md](./MODULES.md) - Core modules
-- [API_REFERENCE.md](./API_REFERENCE.md) - API documentation
 - [system-architecture.md](./system-architecture.md) - Tổng quan kiến trúc
+

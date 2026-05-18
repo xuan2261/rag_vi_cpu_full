@@ -1,6 +1,6 @@
 # Documentation Index
 
-HVHQ RAG Assistant documentation organized by category.
+HVHQ RAG Assistant documentation organized by category. **Last updated: 2026-05-18**
 
 ## Core Documentation
 
@@ -10,9 +10,14 @@ HVHQ RAG Assistant documentation organized by category.
 | [INSTALLATION.md](INSTALLATION.md) | Installation & deployment |
 | [API_REFERENCE.md](API_REFERENCE.md) | API documentation |
 | [system-architecture.md](system-architecture.md) | System architecture |
+| [config-parameters-reference.md](config-parameters-reference.md) | Config parameters and RAG workflow reference |
 | [MODULES.md](MODULES.md) | Module details |
 | [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) | Developer guide |
-| [CHANGELOG.md](CHANGELOG.md) | Version history |
+| [CHANGELOG.md](CHANGELOG.md) | Version history (current) |
+| [CHANGELOG-history.md](CHANGELOG-history.md) | Version history (v2.5.0-rc2 and earlier) |
+| [codebase-summary.md](codebase-summary.md) | Codebase structure and module reference |
+| [project-overview-pdr.md](project-overview-pdr.md) | Product Development Requirements |
+| [project-roadmap.md](project-roadmap.md) | Development roadmap and version history |
 | [DASHBOARDS.md](DASHBOARDS.md) | Dashboard documentation |
 | [UPGRADE_RECOMMENDATIONS.md](UPGRADE_RECOMMENDATIONS.md) | Upgrade recommendations |
 | [API_DOCS.md](API_DOCS.md) | Legacy API docs |
@@ -47,11 +52,8 @@ Progress reports:
 - `progress-report.md` - Progress report (Vietnamese)
 - `improvement-todos.md` - Improvement TODOs
 
-### [presentations/](presentations/)
-Presentation files
-
-### [images/](images/)
-Documentation images
+### [journals/](journals/)
+Technical journal entries — session reflections, change analysis, decision documentation.
 
 ### [rag-setup-guide/](rag-setup-guide/)
 RAG setup guide

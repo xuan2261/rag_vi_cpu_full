@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Run Commands
 
 ```bash
-# Run server (default port 8686)
+# Run server (default port 8000, override via PORT env var)
 python index_and_run.py
 
 # Build/rebuild index for a knowledge base
@@ -24,7 +24,7 @@ pytest tests/test_ask_validation.py::TestAskValidation::test_valid_question -v
 ## Architecture Overview
 
 ### Entry Point
-- `index_and_run.py` - CLI parsing, startup orchestration (~491 LOC). Delegates to extracted modules:
+- `index_and_run.py` - CLI parsing, startup orchestration (~516 LOC). Delegates to extracted modules:
   - `core/app_factory.py` - FastAPI app creation, static files, router mounting
   - `core/model_initializer.py` - LLM, Embedding, Reranker loading with thread-safe caching
   - `core/pipeline_executor.py` - Hybrid search, rerank, context formatting wrappers
@@ -48,18 +48,34 @@ kb_manager = state.kb_manager
 - `core/rag_context.py` - `RAGContext` for core dependencies
 
 ### Core Modules (in `core/`)
-- `core/rag_logger.py` - Advanced logging system with hot-reload
-- `core/rag_debugger.py` - Step-by-step debugging for RAG pipeline
-- `core/kb_manager.py` - Knowledge Base CRUD & metadata management
-- `core/model_performance_tracker.py` - Model performance metrics tracking
+33 modules total. Key ones:
+- `core/config_values.py` - `RAGConfig` env-based singleton (source of truth)
+- `core/rag_context.py` - `RAGContext` dependency injection for core deps
+- `core/app_config.py` - Runtime config persistence (`app_config.json`)
+- `core/search.py` / `core/rrf_fusion.py` - Hybrid search + RRF fusion
+- `core/query.py` / `core/context.py` - Query processing & context assembly
+- `core/semantic_router.py` - Intent-based pipeline routing (5 pipelines)
+- `core/intent_classifier.py` - Intent classification engine
+- `core/prompt_manager.py` - YAML prompt template manager (hot-reloadable)
+- `core/conversation_memory.py` - Multi-turn sliding window memory
+- `core/response_validator.py` - Citation & hallucination validation
+- `core/cache.py` / `core/embedding_rerank_cache.py` - Caching layers
+- `core/crag_evaluation.py` - CRAG-style retrieval evaluation
+- `core/legal_graph.py` - Legal document relation graph
+- `core/kb_manager.py` - Knowledge Base CRUD & metadata
+- `core/rag_logger.py` - Advanced logging with hot-reload
+- `core/rag_debugger.py` - Step-by-step pipeline debugging
+- `core/model_performance_tracker.py` - Model perf metrics
+- `core/health.py` / `core/responses.py` - Health checks & response helpers
 
 ### Route Organization
-All FastAPI routers are in `routes/`:
-- `ask.py` - Main Q&A endpoints (`/ask`, `/ask/stream`)
+All FastAPI routers are in `routes/` (11 routers registered in `core/app_factory.py`):
+- `ask.py` - Main Q&A endpoints (`/ask`, `/ask/stream`, `/ask/classify`, `/ask/intents`, `/ask/clear-history`)
 - `ask_streaming_handler.py` - SSE streaming response generator (extracted from ask.py)
 - `api_v1.py` - Versioned API (`/api/v1/*`) with health checks, metrics
 - `knowledge_base.py` - KB management (`/kbs`)
 - `models.py` - Model management
+- `prompts.py` - Prompt template management (`/prompts`, `/prompts/reload`)
 - `analytics.py` - Usage analytics (`/api/analytics/*`)
 - `debug.py` - Debug tracing (`/debug/*`)
 - `system.py` - System status & dependency init
@@ -68,11 +84,20 @@ All FastAPI routers are in `routes/`:
 - `logging_metrics_routes.py` - Logging config & metrics (`/logging/*`)
 - `state.py` - Shared state (not a router)
 
+### Adapters & Pipelines
+- `adapters/` - LangChain integration (`HVHQRetriever`)
+- `pipelines/` - Intent-specific RAG pipelines (general, legal, technical, comparison, definition)
+- `prompts/templates.yaml` - 9 hot-reloadable prompt templates
+- `config/intents.yaml` - Intent definitions for semantic router
+
 ### RAG Pipeline Flow
-1. Query → `hybrid_search()` (FAISS semantic + BM25 keyword)
-2. Results → `rerank_passages()` (BGE cross-encoder)
-3. Context → `format_context_with_token_limit()`
-4. LLM → Streaming or sync response generation
+1. Query → `semantic_router.route()` (intent classification → pipeline selection)
+2. Selected pipeline → `hybrid_search()` (FAISS semantic + BM25 keyword) → `rrf_fusion()`
+3. Results → `rerank_passages()` (BGE cross-encoder)
+4. Context → `format_context_with_token_limit()` (passage compression, dedup, score-gap filter)
+5. Conversation memory → injected via `conversation_memory.get_history()`
+6. LLM → Streaming or sync response generation
+7. Response → `response_validator.validate()` (citations, hallucination detection)
 
 ### Frontend
 - `static/index.html` - Main UI
@@ -111,6 +136,7 @@ from core.responses import success_response, error_response, paginated_response
 ```
 
 ## Testing
-- 310+ tests in `tests/` directory
+- 33 test files in `tests/` directory (~500+ tests)
 - Tests use pytest fixtures
 - No external services required - all tests are self-contained
+- Phase test files (`test_optimization_phase*.py`, `test_code_review_fixes_phase*.py`, `test_quality_fixes_r*.py`) verify regression for incremental refactor phases

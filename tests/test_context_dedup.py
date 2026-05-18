@@ -148,6 +148,30 @@ class TestDeduplicateByArticleTopic:
         assert len(result) == 1
         assert result[0]["rerank_score"] == 0.9
 
+    def test_condition_query_prefers_tiep_condition_chunk(self):
+        from core.context import deduplicate_by_article_topic
+
+        items = [
+            _make_item(
+                text="Điều 23. Giảng viên chính\n1. Yêu cầu về phẩm chất và năng lực\nNội dung phẩm chất.",
+                article="Điều 23",
+                rerank_score=0.95,
+            ),
+            _make_item(
+                text="Điều 23. Giảng viên chính\n(tiếp)\n2. Điều kiện cần có\na) Bằng cấp\nCó bằng thạc sĩ.",
+                article="Điều 23",
+                rerank_score=0.50,
+            ),
+        ]
+
+        result = deduplicate_by_article_topic(
+            items,
+            query="giảng viên chính cần điều kiện gì?",
+        )
+
+        assert len(result) == 1
+        assert "2. Điều kiện cần có" in result[0]["text"]
+
     def test_article_then_topic_dedup(self):
         """Different articles, same role+rank → now KEPT (topic dedup disabled).
 

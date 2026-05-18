@@ -1,0 +1,3 @@
+# slides header
+s("// SLIDE 1")
+s('const s1=pres.addSlide();')

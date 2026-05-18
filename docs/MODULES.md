@@ -6,6 +6,7 @@ Tài liệu mô tả chi tiết các module core trong hệ thống RAG tiếng 
 
 ## Mục Lục
 
+**Documented (full detail):**
 1. [config_values.py](#1-config_valuespy---ragconfig)
 2. [rag_context.py](#2-rag_contextpy---ragcontext)
 3. [search.py](#3-searchpy---search-engine)
@@ -14,8 +15,32 @@ Tài liệu mô tả chi tiết các module core trong hệ thống RAG tiếng 
 6. [query.py](#6-querypy---query-processing)
 7. [responses.py](#7-responsespy---api-responses)
 8. [health.py](#8-healthpy---health--metrics)
-9. [async_utils.py](#9-async_utilspy---async-utilities)
-10. [prompt_manager.py](#10-prompt_managerpy---prompt-templates)
+9. [prompt_manager.py](#9-prompt_managerpy---prompt-templates)
+
+**Stub sections (public API reference):**
+10. [context.py](#10-contextpy)
+11. [pipeline_executor.py](#11-pipeline_executorpy)
+12. [model_initializer.py](#12-model_initializerpy)
+13. [response_validator.py](#13-response_validatorpy)
+14. [app_factory.py](#14-app_factorypy)
+15. [app_config.py](#15-app_configpy)
+16. [cache.py](#16-cachepy)
+17. [kb_manager.py](#17-kb_managerpy)
+18. [semantic_router.py](#18-semantic_routerpy)
+19. [intent_classifier.py](#19-intent_classifierpy)
+20. [conversation_memory.py](#20-conversation_memorypy)
+21. [rag_logger.py](#21-rag_loggerpy)
+22. [rag_debugger.py](#22-rag_debuggerpy)
+23. [rrf_fusion.py](#23-rrf_fusionpy)
+24. [async_search.py](#24-async_searchpy)
+25. [crag_evaluation.py](#25-crag_evaluationpy)
+26. [embedding_rerank_cache.py](#26-embedding_rerank_cachepy)
+27. [legal_graph.py](#27-legal_graphpy)
+28. [model_performance_tracker.py](#28-model_performance_trackerpy)
+29. [qa.py](#29-qapy)
+30. [kb_utils.py](#30-kb_utilspy)
+31. [model_loader.py](#31-model_loaderpy)
+32. [config_helpers.py](#32-config_helperspy)
 
 ---
 
@@ -184,407 +209,120 @@ RAGContext.reset()
 
 ## 3. `search.py` - Search Engine
 
-**Mục đích:** Các thuật toán tìm kiếm core của hệ thống.
+**Mục đích:** Core search algorithms — hybrid search, multi-hop, context formatting, score normalization, role-rank boost. 617 LOC.
 
-#### Functions
-
-##### `hybrid_search`
-
-Kết hợp FAISS vector search và BM25 keyword search:
-
+**Public API:**
 ```python
-from core.search import hybrid_search
+from core.search import (
+    hybrid_search,                    # FAISS + BM25 combined search
+    multi_hop_context,                # Decompose complex query → sub-searches → merge
+    reorder_context,                  # "Lost in the Middle" mitigation
+    format_context_with_token_limit,  # Format passages within token budget (3 chars/token)
+    normalize_scores,                 # Min-max score normalization
+)
+```
 
+`hybrid_search` signature:
+```python
 results = hybrid_search(
-    query="Quy định về nghỉ phép năm?",
-    kb_name="noi_quy",
-    emb_model=embedding_model,
-    index=faiss_index,
-    bm25=bm25_index,
-    metadata=doc_metadata,
-    top_k=10,
-    hybrid_pool=100,
-    alpha=0.7,  # Weight cho vector search
-    session_id="session-123"
+    query, kb_name, emb_model, index, bm25, metadata,
+    top_k=10, hybrid_pool=100, alpha=0.7, session_id=None
 )
-
-# Returns: List[Dict] với các trường:
-# - content: str - Nội dung passage
-# - score: float - Điểm kết hợp
-# - source: str - Nguồn document
-# - chunk_id: int - ID của chunk
-```
-
-##### `multi_hop_context`
-
-Xử lý câu hỏi phức tạp bằng cách phân tách thành sub-queries:
-
-```python
-from core.search import multi_hop_context
-
-results = multi_hop_context(
-    q="So sánh quy định nghỉ phép của sĩ quan và hạ sĩ quan",
-    kb="noi_quy",
-    emb_model=emb,
-    llm=llm,
-    load_index_fn=load_index,
-    decompose_query_fn=decompose_query,
-    hybrid_search_fn=hybrid_search,
-    rerank_passages_fn=rerank_passages,
-    top_k=5
-)
-```
-
-**Luồng xử lý:**
-```
-Query phức tạp
-    ↓
-[Decompose] → ["Quy định nghỉ phép sĩ quan?", 
-               "Quy định nghỉ phép hạ sĩ quan?"]
-    ↓
-[Search mỗi sub-query]
-    ↓
-[Merge + Deduplicate]
-    ↓
-[Rerank tổng hợp]
-    ↓
-Final results
-```
-
-##### `reorder_context`
-
-Sắp xếp lại context để tránh "Lost in the Middle" effect:
-
-```python
-from core.search import reorder_context
-
-# Passages quan trọng nhất ở đầu và cuối
-reordered = reorder_context(passages, strategy="edges")
-```
-
-##### `format_context_with_token_limit`
-
-Format context với giới hạn token:
-
-```python
-from core.search import format_context_with_token_limit
-
-formatted = format_context_with_token_limit(
-    passages=results,
-    max_tokens=4000,
-    tokenizer=tokenizer
-)
-# Returns: str - Context đã format
+# Returns: List[Dict] — content, score, source, chunk_id
 ```
 
 ---
 
 ## 4. `text_processing.py` - Text Utilities
 
-**Mục đích:** Xử lý văn bản tiếng Việt.
+**Mục đích:** Vietnamese text normalization, tokenization, LLM response post-processing pipeline. 1057 LOC.
 
-#### Functions
-
-##### `normalize_text`
-
-Chuẩn hóa Unicode và whitespace:
-
+**Public API:**
 ```python
-from core.text_processing import normalize_text
-
-text = normalize_text("  Xin   chào   ")
-# Returns: "Xin chào"
-```
-
-##### `tokenize_vi`
-
-Tokenize tiếng Việt:
-
-```python
-from core.text_processing import tokenize_vi
-
-tokens = tokenize_vi("Hệ thống RAG tiếng Việt")
-# Returns: ["Hệ_thống", "RAG", "tiếng_Việt"]
-```
-
-##### `clean_response_text`
-
-Làm sạch response từ LLM:
-
-```python
-from core.text_processing import clean_response_text
-
-cleaned = clean_response_text(
-    response="Theo quy định...",
-    context=original_context,
-    strict_mode=True
+from core.text_processing import (
+    normalize_text,        # Unicode + whitespace normalization
+    tokenize_vi,           # Vietnamese word tokenization
+    clean_response_text,   # Strip hallucination, fix terms, enforce context compliance
+    remove_think_blocks,   # Strip <think>...</think> via state-machine
 )
 ```
-
-**Chức năng:**
-- Loại bỏ hallucination
-- Sửa thuật ngữ sai
-- Đảm bảo compliance với context
 
 ---
 
 ## 5. `chunking.py` - Document Chunking
 
-**Mục đích:** Chia nhỏ documents thành chunks phù hợp.
+**Mục đích:** Fixed-size and legal article-based document chunking. 323 LOC.
 
-#### Functions
-
-##### `chunk_text`
-
-Chunking cơ bản theo kích thước:
-
+**Public API:**
 ```python
-from core.chunking import chunk_text
+from core.chunking import chunk_text, legal_chunk_article_based
 
-chunks = chunk_text(
-    text=long_document,
-    chunk_size=512,
-    overlap=50
-)
+chunks = chunk_text(text, chunk_size=512, overlap=50)
+chunks = legal_chunk_article_based(text, preserve_articles=True)
+# legal variant preserves điều/khoản structure, adds context headers
 ```
-
-##### `legal_chunk_article_based`
-
-Chunking đặc biệt cho văn bản pháp luật:
-
-```python
-from core.chunking import legal_chunk_article_based
-
-chunks = legal_chunk_article_based(
-    text=legal_document,
-    preserve_articles=True
-)
-```
-
-**Đặc điểm:**
-- Giữ nguyên cấu trúc điều/khoản
-- Không cắt giữa câu
-- Thêm context header
 
 ---
 
 ## 6. `query.py` - Query Processing
 
-**Mục đích:** Xử lý và mở rộng truy vấn.
+**Mục đích:** Query expansion, role/rank detection, complexity routing, query decomposition. 337 LOC.
 
-#### Functions
-
-##### `expand_query`
-
-Mở rộng query với synonyms và variants:
-
+**Public API:**
 ```python
-from core.query import expand_query
-
-expanded = expand_query(
-    query="nghỉ phép",
-    synonyms={"nghỉ phép": ["nghỉ ngơi", "ngày nghỉ"]}
+from core.query import (
+    expand_query,          # Add synonyms/variants
+    detect_query_intent,   # Returns {type, topic}
+    decompose_query,       # Split complex query → sub-queries via LLM
+    detect_role_rank,      # Detect military role/rank mentions for boost
 )
-# Returns: "nghỉ phép nghỉ ngơi ngày nghỉ"
-```
-
-##### `detect_query_intent`
-
-Phát hiện intent của query:
-
-```python
-from core.query import detect_query_intent
-
-intent = detect_query_intent("Quy định nghỉ phép như thế nào?")
-# Returns: {"type": "definition", "topic": "nghỉ phép"}
-```
-
-##### `decompose_query`
-
-Phân tách query phức tạp:
-
-```python
-from core.query import decompose_query
-
-sub_queries = decompose_query(
-    query="So sánh A và B",
-    llm=llm_model
-)
-# Returns: ["A là gì?", "B là gì?", "Điểm khác nhau?"]
 ```
 
 ---
 
 ## 7. `responses.py` - API Responses
 
-**Mục đích:** Chuẩn hóa response format và error handling cho toàn bộ API.
+**Mục đích:** Standardized JSON response format for all API endpoints. 230 LOC.
 
-#### Classes và Functions
-
+**Public API:**
 ```python
 from core.responses import (
-    # Response models
-    APIResponse,        # Generic response wrapper
-    ErrorDetail,        # Error information
-    PaginatedResponse,  # Paginated response
-    PaginationMeta,     # Pagination metadata
-    
-    # Error handling
-    APIError,           # Custom exception
-    ErrorCode,          # Standard error codes
-    
-    # Helper functions
-    success_response,   # Create success response
-    error_response,     # Create error response
-    paginate,           # Create paginated response
-    validation_error,   # Create validation error
-    not_found_error,    # Create 404 error
-    internal_error,     # Create 500 error
-    service_unavailable,# Create 503 error
+    APIResponse, ErrorDetail, PaginatedResponse,
+    APIError, ErrorCode,
+    success_response, error_response, paginate,
+    validation_error, not_found_error, internal_error,
 )
 ```
 
-#### Cách sử dụng
-
-```python
-from core.responses import success_response, paginate, APIError, ErrorCode
-
-# Success response
-@router.get("/items")
-def get_items():
-    items = fetch_items()
-    return success_response(items)
-
-# Paginated response
-@router.get("/items")
-def list_items(page: int = 1, page_size: int = 20):
-    items = fetch_all_items()
-    return paginate(items, page=page, page_size=page_size)
-
-# Error handling
-@router.get("/items/{id}")
-def get_item(id: str):
-    item = find_item(id)
-    if not item:
-        raise APIError(
-            status_code=404,
-            code=ErrorCode.NOT_FOUND,
-            message=f"Item '{id}' not found"
-        )
-    return success_response(item)
-```
-
-#### Response Format
-
-```json
-// Success
-{
-    "success": true,
-    "data": {...},
-    "error": null,
-    "timestamp": "2024-01-01T00:00:00",
-    "request_id": "optional"
-}
-
-// Error
-{
-    "success": false,
-    "data": null,
-    "error": {
-        "code": "NOT_FOUND",
-        "message": "Resource not found",
-        "field": null,
-        "details": null
-    },
-    "timestamp": "2024-01-01T00:00:00"
-}
-
-// Paginated
-{
-    "success": true,
-    "data": [...],
-    "pagination": {
-        "page": 1,
-        "page_size": 20,
-        "total_items": 100,
-        "total_pages": 5,
-        "has_next": true,
-        "has_prev": false
-    },
-    "timestamp": "2024-01-01T00:00:00"
-}
-```
+Response shapes: `{success, data, error, timestamp}` / `{success, data, pagination, timestamp}`. See [system-architecture.md](./system-architecture.md) for full JSON examples.
 
 ---
 
 ## 8. `health.py` - Health & Metrics
 
-**Mục đích:** Health monitoring và Prometheus metrics.
+**Mục đích:** Component health checks + Prometheus metrics. 328 LOC.
 
-#### Classes
-
+**Public API:**
 ```python
-from core.health import (
-    HealthChecker,       # Component health checker
-    PrometheusMetrics,   # Metrics collector
-    ComponentHealth,     # Health status model
-    HealthCheckResponse, # Full health response
-)
-```
-
-#### Health Checker
-
-```python
-from core.health import HealthChecker
+from core.health import HealthChecker, get_metrics, track_request_time
 
 checker = HealthChecker(version="2.0")
-
-# Define component checks
-def check_llm():
-    if llm_loaded:
-        return {"status": "healthy"}
-    return {"status": "unhealthy", "message": "LLM not loaded"}
-
-def check_db():
-    try:
-        db.ping()
-        return {"status": "healthy", "details": {"latency_ms": 5}}
-    except Exception as e:
-        return {"status": "unhealthy", "message": str(e)}
-
-# Run full health check
-result = checker.full_health_check({
-    "llm": check_llm,
-    "database": check_db,
-})
-
-print(result.status)      # "healthy", "degraded", or "unhealthy"
-print(result.components)  # Dict of component health
-print(result.system)     # System info (CPU, memory, disk)
+result = checker.full_health_check({"llm": check_llm_fn, "db": check_db_fn})
+# result.status: "healthy" | "degraded" | "unhealthy"
+# result.components: Dict, result.system: {cpu, memory, disk}
 ```
 
 #### Prometheus Metrics
 
 ```python
-from core.health import get_metrics, PrometheusMetrics
+from core.health import get_metrics
 
 metrics = get_metrics()
-
-# Counters
-metrics.inc_counter("rag_requests_total")
 metrics.inc_counter("rag_requests_total", labels={"status": "success"})
-
-# Gauges
 metrics.set_gauge("rag_active_sessions", 5)
-
-# Histograms
 metrics.observe_histogram("rag_latency_seconds", 0.5)
-
-# Export as Prometheus text format
-text = metrics.get_metrics_text()
-
-# Export as dict
-data = metrics.get_metrics_dict()
+text = metrics.get_metrics_text()   # Prometheus text format
+data = metrics.get_metrics_dict()   # Dict format
 ```
 
 #### Decorators
@@ -594,74 +332,12 @@ from core.health import track_request_time
 
 @track_request_time("rag_query")
 def process_query(query: str):
-    # Automatically tracks duration and success/error
     return do_processing(query)
 ```
 
 ---
 
-## 9. `async_utils.py` - Async Utilities
-
-**Mục đích:** Utilities cho async/await patterns, đặc biệt cho CPU-bound operations.
-
-#### Functions
-
-```python
-from core.async_utils import (
-    run_in_thread,       # Run sync function in thread pool
-    async_wrap,          # Decorator to wrap sync functions
-    gather_with_limit,   # Concurrent execution with limit
-    timeout_wrapper,     # Add timeout to coroutine
-    cleanup_thread_pool, # Cleanup on shutdown
-)
-
-from core.async_utils import (
-    AsyncBatchProcessor, # Batch processing
-    AsyncRetry,          # Retry decorator
-)
-```
-
-#### Cách sử dụng
-
-```python
-# Run CPU-bound operation without blocking event loop
-result = await run_in_thread(expensive_computation, arg1, arg2)
-
-# Wrap sync function for async use
-@async_wrap
-def slow_sync_function():
-    time.sleep(1)
-    return "done"
-
-result = await slow_sync_function()
-
-# Concurrent execution with limit
-results = await gather_with_limit(
-    [fetch_data(url) for url in urls],
-    limit=10
-)
-
-# Add timeout
-result = await timeout_wrapper(
-    slow_operation(),
-    timeout_seconds=5.0,
-    default="timeout"
-)
-
-# Retry decorator
-@AsyncRetry(max_attempts=3, delay=1.0, backoff=2.0)
-async def flaky_operation():
-    response = await external_api()
-    return response
-
-# Batch processing
-processor = AsyncBatchProcessor(batch_size=10, max_concurrent=3)
-results = await processor.process(items, async_process_batch)
-```
-
----
-
-## 10. `prompt_manager.py` - Prompt Templates
+## 9. `prompt_manager.py` - Prompt Templates
 
 **Mục đích:** Quản lý prompt templates với hot-reload capability.
 
@@ -776,10 +452,14 @@ templates:
 | Template | Description | Variables |
 |----------|-------------|-----------|
 | `qa_default` | Default RAG Q&A | context, question, tail |
+| `qa_legal` | Legal documents with citations | context, question, tail |
+| `qa_technical` | Technical queries | context, question, tail |
+| `qa_comparison` | Compare items | context, question, tail |
 | `qa_with_history` | Multi-turn với history | history, context, question |
 | `qa_strict` | Strict mode, chỉ trả lời khi có đủ thông tin | context, question |
 | `qa_force_vietnamese` | Buộc trả lời tiếng Việt | context, question, tail |
 | `qa_simple` | Simple streaming | context, question |
+| `qa_vi_qwen_rag` | Qwen3 Vietnamese RAG | context, question, tail |
 
 ---
 
@@ -787,3 +467,421 @@ templates:
 
 - [MODULES-routes.md](./MODULES-routes.md) - Routes, adapters, pipelines
 - [system-architecture.md](./system-architecture.md) - Tổng quan kiến trúc
+
+---
+
+## 10. `context.py`
+
+**Mục đích:** Post-retrieval context refinement — filter by intent, dedup by article/topic, adaptive passage selection, passage compression. 576 LOC.
+
+**Public API:**
+```python
+from core.context import (
+    filter_context_by_query_intent,   # Remove passages irrelevant to detected intent
+    deduplicate_by_article_topic,     # Dedup passages sharing same article/topic
+    adaptive_passage_selection,       # Dynamic passage count based on query complexity
+    compress_passages,                # Shorten individual passages to fit token budget
+)
+```
+
+---
+
+## 11. `pipeline_executor.py`
+
+**Mục đích:** Orchestrates the full retrieval pipeline — hybrid search → rerank → context format. Thin wrapper used by ask.py. 507 LOC.
+
+**Public API:**
+```python
+from core.pipeline_executor import (
+    execute_hybrid_search,            # Run FAISS+BM25 with config defaults
+    execute_rerank,                   # Run BGE reranker on candidates
+    execute_format_context,           # format_context_with_token_limit wrapper
+    get_context_budget_for_model,     # Return per-model token budget from MODEL_PROFILES
+)
+```
+
+---
+
+## 12. `model_initializer.py`
+
+**Mục đích:** Thread-safe loading of LLM, embedding, and reranker models with KV-cache quantization and warmup. 354 LOC.
+
+**Public API:**
+```python
+from core.model_initializer import (
+    load_llm,           # Load GGUF LLM; applies type_k/type_v KV quant with fallback
+    load_embedding,     # Load SentenceTransformer embedding model
+    load_reranker,      # Load BGE CrossEncoder reranker
+    warmup_model,       # Run dummy inference to pre-fill KV cache
+)
+```
+
+KV quant fallback: catches `TypeError`/`ValueError` and retries without quant params.
+
+---
+
+## 13. `response_validator.py`
+
+**Mục đích:** Validates LLM responses for citation accuracy, hallucination risk, and echo (repeating the question). Triggers retry or fallback. 430 LOC.
+
+**Pattern:** Singleton
+
+**Public API:**
+```python
+from core.response_validator import get_response_validator
+
+validator = get_response_validator()
+result = validator.validate_and_retry_response(
+    response=llm_output,
+    context=formatted_context,
+    question=user_question,
+    llm=llm_model,
+    prompt=rendered_prompt,
+)
+# Returns: validated/retried response string
+```
+
+Checks: citation presence, hallucination markers, echo detection. Retries up to `VALIDATOR_MAX_RETRIES` times; falls back to safe response on repeated failure.
+
+---
+
+## 14. `app_factory.py`
+
+**Mục đích:** Creates the FastAPI app instance, mounts static files, and registers all routers. 86 LOC.
+
+**Public API:**
+```python
+from core.app_factory import create_app, register_routers
+
+app = create_app()          # Returns configured FastAPI instance
+register_routers(app)       # Includes all route modules
+```
+
+---
+
+## 15. `app_config.py`
+
+**Mục đích:** Persistent runtime configuration stored in `app_config.json`. Separate from `RAGConfig` (env-based). 347 LOC.
+
+**Pattern:** Singleton
+
+**Public API:**
+```python
+from core.app_config import get_app_config
+
+cfg = get_app_config()
+cfg.get("ui_theme", default="dark")
+cfg.set("ui_theme", "light")
+cfg.save()          # Persist to app_config.json
+cfg.reset()         # Restore defaults
+cfg.export()        # Returns dict snapshot
+cfg.import_config(data)  # Bulk import
+```
+
+---
+
+## 16. `cache.py`
+
+**Mục đích:** Two-tier response cache — Layer 1: exact hash match (LRU, TTL 24h, 1000 entries); Layer 2: semantic similarity (embedding cosine > 0.88). 374 LOC.
+
+**Pattern:** Singleton (`RAGCache`)
+
+**Public API:**
+```python
+from core.cache import get_cache
+
+cache = get_cache()
+hit = cache.get(query, kb_name)          # Returns cached response or None
+cache.set(query, kb_name, response)      # Store response
+cache.get_stats()                        # Hit/miss counters
+cache.clear()                            # Flush all entries
+```
+
+---
+
+## 17. `kb_manager.py`
+
+**Mục đích:** Knowledge Base CRUD, metadata management, and index path resolution. 597 LOC.
+
+**Public API:**
+```python
+from core.kb_manager import get_kb_manager, KBMetadata
+
+mgr = get_kb_manager()
+mgr.list_kbs()                           # List all KB names
+mgr.get_kb(kb_name)                      # Returns KBMetadata
+mgr.create_kb(kb_name, description)      # Create new KB directory + metadata
+mgr.delete_kb(kb_name)                   # Remove KB and index files
+mgr.get_kb_stats(kb_name)               # Document count, index size, etc.
+```
+
+`KBMetadata` dataclass fields: `name`, `description`, `document_count`, `created_at`, `updated_at`, `embedding_model`.
+
+---
+
+## 18. `semantic_router.py`
+
+**Mục đích:** Routes queries to specialized pipelines (general/legal/technical/comparison/definition) based on intent. 240 LOC.
+
+**Pattern:** Singleton
+
+**Public API:**
+```python
+from core.semantic_router import get_semantic_router
+
+router = get_semantic_router()
+pipeline = router.route(query, intent=None)   # Returns BasePipeline subclass
+router.get_routes()                           # List registered route names
+```
+
+---
+
+## 19. `intent_classifier.py`
+
+**Mục đích:** Classifies query intent using keyword matching + embedding similarity. Returns intent name, confidence, matched keywords. 274 LOC.
+
+**Pattern:** Singleton
+
+**Public API:**
+```python
+from core.intent_classifier import get_intent_classifier
+
+clf = get_intent_classifier()
+result = clf.classify(query)
+# Returns: {name, confidence, matched_keywords, pipeline}
+
+clf.reload()          # Hot-reload intent definitions
+clf.get_intents()     # List all defined intents
+```
+
+---
+
+## 20. `conversation_memory.py`
+
+**Mục đích:** Multi-turn conversation history with sliding window (10 exchanges), session timeout (30 min), in-memory + disk persistence. 351 LOC.
+
+**Pattern:** Singleton (`ConversationManager`)
+
+**Public API:**
+```python
+from core.conversation_memory import get_conversation_manager
+
+mgr = get_conversation_manager()
+mgr.add_turn(session_id, question, answer)
+history = mgr.get_history(session_id)     # List[{role, content, timestamp}]
+mgr.clear_session(session_id)
+stats = mgr.get_stats()                   # Active sessions, total turns
+```
+
+---
+
+## 21. `rag_logger.py`
+
+**Mục đích:** Structured logging by category (query, search, llm, cache, system) with hot-reload of log level. 315 LOC.
+
+**Public API:**
+```python
+from core.rag_logger import get_rag_logger
+
+logger = get_rag_logger()
+logger.log_query(session_id, question, kb)
+logger.log_search(session_id, results_count, elapsed)
+logger.log_llm(session_id, tokens, elapsed)
+logger.log_cache(session_id, hit=True)
+logger.set_level("DEBUG")     # Hot-reload log level
+logger.get_metrics()          # Per-category counters
+```
+
+---
+
+## 22. `rag_debugger.py`
+
+**Mục đích:** Step-level debug tracing with named breakpoints and session capture. 707 LOC.
+
+**Public API:**
+```python
+from core.rag_debugger import rag_debugger
+
+rag_debugger.breakpoint(
+    "step_name",
+    session_id=session_id,
+    variable1=value1,
+    execution_time=elapsed,   # 0 = auto-calculate from timestamps
+)
+rag_debugger.start_session(session_id)
+rag_debugger.end_session(session_id)
+rag_debugger.get_session(session_id)    # Returns full trace
+rag_debugger.list_sessions()
+rag_debugger.clear_sessions()
+```
+
+---
+
+## 23. `rrf_fusion.py`
+
+**Mục đích:** Reciprocal Rank Fusion — merges ranked lists from multiple search variants. 221 LOC.
+
+**Public API:**
+```python
+from core.rrf_fusion import reciprocal_rank_fusion
+
+merged = reciprocal_rank_fusion(
+    ranked_lists,    # List[List[Dict]] — one list per query variant
+    k=60,            # RRF constant (config: RRF_K)
+    top_n=10,
+)
+```
+
+---
+
+## 24. `async_search.py`
+
+**Mục đích:** Parallel FAISS + BM25 search using `ThreadPoolExecutor` (4 workers). Replaces the removed `async_utils.py`. 154 LOC.
+
+**Public API:**
+```python
+from core.async_search import parallel_hybrid_search
+
+results = await parallel_hybrid_search(
+    query, kb_name, emb_model, index, bm25, metadata,
+    top_k=10, alpha=0.85,
+)
+```
+
+---
+
+## 25. `crag_evaluation.py`
+
+**Mục đích:** CRAG-lite quality evaluation — scores retrieval confidence and triggers re-retrieval when below threshold. 291 LOC.
+
+**Config:** `USE_CRAG_EVALUATION=true`, `CRAG_THRESHOLD=0.5`
+
+**Public API:**
+```python
+from core.crag_evaluation import evaluate_retrieval_quality
+
+score, should_retry = evaluate_retrieval_quality(
+    query, passages, threshold=0.5
+)
+```
+
+---
+
+## 26. `embedding_rerank_cache.py`
+
+**Mục đích:** LRU caches for embedding vectors (5000 entries) and rerank scores (10000 entries). 192 LOC.
+
+**Public API:**
+```python
+from core.embedding_rerank_cache import get_embedding_cache, get_rerank_cache
+
+emb_cache = get_embedding_cache()
+emb_cache.get(text)           # Returns cached vector or None
+emb_cache.set(text, vector)
+
+rerank_cache = get_rerank_cache()
+rerank_cache.get(query, passage)
+rerank_cache.set(query, passage, score)
+```
+
+---
+
+## 27. `legal_graph.py`
+
+**Mục đích:** Graph RAG — builds and traverses a document graph for legal texts, merging graph-traversal results with vector search. 475 LOC.
+
+**Config:** `USE_GRAPH_RAG=true`, `GRAPH_HOPS=2`, `GRAPH_TOP_K=5`
+
+**Public API:**
+```python
+from core.legal_graph import get_legal_graph
+
+graph = get_legal_graph(kb_name)
+graph.build(chunks)                          # Build graph from chunks
+results = graph.traverse(query, hops=2)      # BFS/DFS traversal
+merged = graph.merge_with_vector(query, vector_results)
+```
+
+---
+
+## 28. `model_performance_tracker.py`
+
+**Mục đích:** Tracks model load time, inference latency, token throughput per model. 472 LOC.
+
+**Pattern:** Singleton
+
+**Public API:**
+```python
+from core.model_performance_tracker import get_model_tracker
+
+tracker = get_model_tracker()
+tracker.record_load(model_id, elapsed_s)
+tracker.record_inference(model_id, tokens, elapsed_s)
+tracker.get_stats(model_id)       # avg latency, throughput, call count
+tracker.compare_models()          # Side-by-side comparison dict
+tracker.get_trends(model_id)      # Time-series data
+```
+
+---
+
+## 29. `qa.py`
+
+**Mục đích:** Canonical QA via embedding similarity — finds the best matching Q&A pair from a curated set. 40 LOC.
+
+**Public API:**
+```python
+from core.qa import find_canonical_answer
+
+answer, score = find_canonical_answer(query, qa_pairs, emb_model, threshold=0.85)
+# Returns (answer_str, similarity_score) or (None, 0.0) if below threshold
+```
+
+---
+
+## 30. `kb_utils.py`
+
+**Mục đích:** KB path and index helper utilities — resolves file paths for FAISS/BM25 index files and metadata. 193 LOC.
+
+**Public API:**
+```python
+from core.kb_utils import (
+    get_kb_index_path,       # Returns Path to FAISS index file
+    get_kb_bm25_path,        # Returns Path to BM25 pickle
+    get_kb_metadata_path,    # Returns Path to metadata JSON
+    kb_exists,               # bool check
+    list_kb_names,           # List all KB dirs under INDEX_DIR
+)
+```
+
+---
+
+## 31. `model_loader.py`
+
+**Mục đích:** Embedding model path normalization — resolves model name to local path or HuggingFace ID. 39 LOC.
+
+**Public API:**
+```python
+from core.model_loader import resolve_embedding_model_path
+
+path = resolve_embedding_model_path(model_name_or_path)
+# Returns: str — local path if exists, else HF model ID
+```
+
+---
+
+## 32. `config_helpers.py`
+
+**Mục đích:** Safe type-coercion helpers for reading environment variables. Used exclusively by `config_values.py`. 65 LOC.
+
+**Public API:**
+```python
+from core.config_helpers import (
+    safe_int,           # int(env_var) with default + inline comment strip
+    safe_float,         # float(env_var) with default
+    safe_float_range,   # float clamped to [min_val, max_val]
+    safe_bool,          # "true"/"1"/"yes" → True
+    safe_str,           # str with default
+    load_text_file,     # Read text file, return "" on missing
+)
+```
+

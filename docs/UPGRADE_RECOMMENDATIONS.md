@@ -9,10 +9,10 @@ Tài liệu phân tích và đề xuất cải tiến cho hệ thống RAG tiế
 | Metric | Giá trị | Đánh giá |
 |--------|---------|----------|
 | Tổng dòng code `index_and_run.py` | 1,350 | Tốt (đã giảm từ 4,300) |
-| Số file Python | ~30 files | Trung bình |
+| Số file Python | ~45+ files (33 trong `core/` + 14 trong `routes/`) | Tốt |
 | Số `except Exception` | 231 occurrences | Cần cải thiện |
 | Số async functions | 4 | Ít - cần tăng |
-| Test coverage | 5 test files | Cần mở rộng |
+| Test coverage | ~500 tests, 20+ test files | Tốt |
 
 ---
 
@@ -24,9 +24,8 @@ Tài liệu phân tích và đề xuất cải tiến cho hệ thống RAG tiế
 
 **File ảnh hưởng:**
 - `index_and_run.py`: 16 occurrences
-- `server_integration.py`: 21 occurrences  
-- `enhanced_features.py`: 18 occurrences
 - `routes/system.py`: 22 occurrences
+- (Lưu ý: `server_integration.py` và `enhanced_features.py` đã được chuyển sang `_archive/`, không còn active)
 
 **Đề xuất:**
 ```python
@@ -105,14 +104,14 @@ def hybrid_search(
 
 ### 2.1 Test Coverage Thấp
 
-**Hiện tại:** 5 test files
-- `test_compliance.py`
-- `test_config_values.py`
-- `test_rag_context.py`
-- `test_retrieval.py`
-- `test_role_rank.py`
+**Hiện tại:** ~500 tests, 20+ test files bao gồm:
+- `test_compliance.py`, `test_config_values.py`, `test_rag_context.py`
+- `test_search.py`, `test_context_dedup.py`, `test_role_rank.py`
+- `test_ask_validation.py`, `test_streaming_final_render.py`
+- `test_rag_accuracy_phase3.py`, `test_quality_fixes_r3.py`
+- `test_code_review_fixes_phase{1,2,3}.py`
 
-**Thiếu tests cho:**
+**Còn thiếu tests cho:**
 
 | Module | Priority | Lý do |
 |--------|----------|-------|
@@ -173,6 +172,11 @@ class TestEndToEndRAG:
 ### 3.1 Async/Await Usage
 
 **Vấn đề:** Chỉ có 4 async functions, hầu hết endpoints là synchronous.
+
+**Candidates cho async conversion:**
+- `routes/ask.py` — main endpoint
+- `core/model_loader.py` — model loading
+- `core/async_search.py` — đã có async search (RAG Fusion)
 
 **Đề xuất:**
 ```python
@@ -452,24 +456,27 @@ services:
 
 **Đề xuất:**
 ```python
+from routes.state import get_app_state
+
 @router.get("/health")
 def health_check():
     """Comprehensive health check"""
+    state = get_app_state()
     checks = {
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat(),
         "checks": {
-            "llm_loaded": _llm_cache is not None,
-            "emb_loaded": _emb_cache is not None,
-            "kb_available": len(list_kbs()) > 0,
+            "llm_loaded": state.llm_loader() is not None,
+            "emb_loaded": state.emb_loader() is not None,
+            "kb_available": len(state.kb_manager.list_kbs()) > 0,
             "disk_space_ok": check_disk_space(),
             "memory_ok": check_memory()
         }
     }
-    
+
     if not all(checks["checks"].values()):
         checks["status"] = "degraded"
-        
+
     return checks
 ```
 
@@ -515,9 +522,10 @@ def metrics():
 
 ---
 
-## Roadmap Đề Xuất
+### Roadmap Đề Xuất
 
 ### Phase 1 - Critical (1-2 tuần)
+- [x] Safe cleanup: di chuyển file backup/obsolete sang `_archive/`
 - [ ] Cải thiện exception handling (specific exceptions)
 - [ ] Thêm tests cho `routes/ask.py`
 - [ ] Thêm tests cho `core/search.py`

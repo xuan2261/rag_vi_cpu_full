@@ -1,6 +1,6 @@
 # Product Development Requirements (PDR) - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
+**Phiên bản:** 2.5.x | **Cập nhật:** 2026-05-18
 
 ---
 
@@ -90,8 +90,8 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | F022 | Input Validation | P0 | Done |
 | F023 | XSS Protection | P1 | Done |
 | F024 | Offline Libraries | P1 | Done |
-| F025 | Authentication | P1 | Planned |
-| F026 | Rate Limiting | P2 | Planned |
+| F025 | Authentication | P1 | Planned v2.6 |
+| F026 | Rate Limiting | P2 | Planned v2.6 |
 
 ---
 
@@ -162,11 +162,11 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | Layer | Components | LOC |
 |-------|------------|-----|
 | Entry Point | index_and_run.py | ~491 (refactored) |
-| Core Engine | core/ (30 modules) | ~10,455 |
-| Routes | routes/ (14 modules) | ~4,428 (~80 endpoints) |
+| Core Engine | core/ (33 modules) | ~10,455+ |
+| Routes | routes/ (14 modules) | ~4,428 (88 endpoints) |
 | Adapters | adapters/ (2 modules) | ~393 |
 | Pipelines | pipelines/ (7 modules) | ~309 |
-| Tests | tests/ (19 files) | ~5,019 |
+| Tests | tests/ (31 files) | ~5,019+ |
 | **Total** | | **~20,000+** |
 
 ### 4.3 Key Design Patterns
@@ -196,7 +196,11 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | Models | 5 | `/models/` |
 | Debug | 10 | `/debug/` |
 | System | 6 | `/system/` |
-| **Total** | **66** | |
+| Config | 8 | `/config/` |
+| Embedding/Migration | 10 | `/embedding/`, `/migration/` |
+| Logging | 4 | `/logging/` |
+| Static | 5 | `/` |
+| **Total** | **88** | |
 
 ### 5.2 Core Endpoints
 
@@ -255,9 +259,9 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | Model | Path | Format |
 |-------|------|--------|
 | LLM (default) | models/model/Qwen2.5-3B-Instruct-Q5_K_M.gguf | GGUF |
-| LLM (legal) | models/model/Gemma-4-E2B-it-Q4_K_M.gguf | GGUF |
+| LLM (alt) | models/model/Gemma-4-E2B-it-Q4_K_M.gguf | GGUF |
 | Embedding | models/embedding/bge-m3 | SentenceTransformer |
-| Reranker | models/reranker/bge-reranker-v2-m3 | CrossEncoder |
+| Reranker | models/bge-reranker-v2-m3 | CrossEncoder |
 
 ---
 
@@ -281,10 +285,11 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | conversation_memory | 18 | 85% |
 | langchain_adapter | 15 | 85% |
 | semantic_router | 20 | 90% |
-| intent_classifier | - | - |
-| response_validator | - | - |
-| **Total** | **~311+** | **~88%** |
-| **Test Files** | **19** | **~5,019 LOC** |
+| intent_classifier | 20+ | 85% |
+| response_validator | 20+ | 85% |
+| streaming/quality (Apr-May 2026) | 100+ | 85% |
+| **Total** | **~500+** | **~88%** |
+| **Test Files** | **31** | |
 
 ### 7.2 Test Commands
 
@@ -336,6 +341,10 @@ docker-compose --profile monitoring up -d      # With monitoring
 | AC003 | Streaming mode displays real-time response | Pass |
 | AC004 | Multiple knowledge bases supported | Pass |
 | AC005 | Analytics dashboard shows usage stats | Pass |
+| AC006 | Prompt templates hot-reloadable without restart (9 templates) | Pass |
+| AC007 | Conversation memory persists multi-turn sessions (sliding window 10) | Pass |
+| AC008 | Semantic router routes queries to correct pipeline | Pass |
+| AC009 | Streaming final render stable: no citation artifacts, no answer regression, wrong-KB returns not-found | Pass |
 
 ### 9.2 Non-Functional
 
@@ -345,7 +354,7 @@ docker-compose --profile monitoring up -d      # With monitoring
 | AC011 | System runs on CPU only | Pass |
 | AC012 | No external network required | Pass |
 | AC013 | Docker deployment works | Pass |
-| AC014 | All ~311 tests pass | Pass |
+| AC014 | All ~500+ tests pass | Pass |
 
 ---
 

@@ -21,6 +21,7 @@ def _normalize_vi(text: str) -> str:
     'giàng viên' → 'giang vien', 'giảng viên' → 'giang vien'
     Handles all Vietnamese tone marks (sắc, huyền, hỏi, ngã, nặng).
     """
+    text = (text or "").replace("đ", "d").replace("Đ", "D")
     nfd = unicodedata.normalize('NFD', text)
     return ''.join(c for c in nfd if unicodedata.category(c) != 'Mn').lower()
 
@@ -44,30 +45,11 @@ def filter_context_by_query_intent(
     query_ascii = _normalize_vi(query)  # diacritic-free for fuzzy match
 
     # Detect expected role and rank
-    expected_role = None
-    expected_rank = None
+    from utils.legal_utils import detect_role_and_rank_from_query
+    expected_role, expected_rank = detect_role_and_rank_from_query(query)
     # Track if query specifically says "giảng viên" (not "giáo viên")
     query_says_giang_vien = "giảng viên" in query_lower or "giang vien" in query_ascii
     query_says_giao_vien = "giáo viên" in query_lower or "giao vien" in query_ascii
-
-    # Role detection — accept both diacriticed and ASCII input
-    if "giảng viên" in query_lower or "giang vien" in query_ascii:
-        expected_role = "giang_vien"
-    elif "giáo viên" in query_lower or "giao vien" in query_ascii:
-        expected_role = "giang_vien"  # Same role but we track exact term above
-    elif "nghiên cứu viên" in query_lower or "nghien cuu vien" in query_ascii:
-        expected_role = "nghien_cuu"
-    elif "kỹ sư" in query_lower or "ky su" in query_ascii:
-        expected_role = "ky_su"
-
-    # Rank detection - IMPORTANT: Check "cao cấp" before "chính" before "khởi đầu"
-    if "cao cấp" in query_lower or "cao cap" in query_ascii:
-        expected_rank = "cao_cap"
-    elif ("chính" in query_lower or "chinh" in query_ascii) and "cao cấp" not in query_lower and "cao cap" not in query_ascii:
-        expected_rank = "chinh"
-    elif ("khởi đầu" in query_lower or "khời đầu" in query_lower
-          or "khoi dau" in query_ascii or "khoi dau" in query_ascii):
-        expected_rank = "khoi_dau"
 
     # If no specific role/rank detected, return all items
     if expected_role is None and expected_rank is None:
@@ -165,7 +147,10 @@ def filter_context_by_query_intent(
     return filtered_items, warnings
 
 
-def deduplicate_by_article_topic(ctx_items: List[Dict]) -> List[Dict]:
+def deduplicate_by_article_topic(
+    ctx_items: List[Dict],
+    query: Optional[str] = None,
+) -> List[Dict]:
     """Deduplicate context items by article number AND by role+rank topic.
 
     Two-phase dedup:
@@ -196,6 +181,20 @@ def deduplicate_by_article_topic(ctx_items: List[Dict]) -> List[Dict]:
         else:
             no_article_indices.append(idx)
 
+    query_norm = _normalize_vi(query or "")
+    prefers_condition_chunk = any(
+        term in query_norm
+        for term in ("dieu kien", "can co", "yeu cau gi", "tieu chuan")
+    )
+
+    def article_candidate_score(index: int) -> float:
+        item = ctx_items[index]
+        score = float(item.get("rerank_score", 0.0) or 0.0)
+        text_norm = _normalize_vi(item.get("text", ""))
+        if prefers_condition_chunk and "2. dieu kien can co" in text_norm:
+            score += 10.0
+        return score
+
     # Pick best chunk per article group
     keep_indices = set(no_article_indices)
     for _art_num, indices in article_groups.items():
@@ -204,7 +203,7 @@ def deduplicate_by_article_topic(ctx_items: List[Dict]) -> List[Dict]:
         else:
             best_idx = max(
                 indices,
-                key=lambda i: ctx_items[i].get("rerank_score", 0.0),
+                key=article_candidate_score,
             )
             keep_indices.add(best_idx)
 
@@ -362,38 +361,6 @@ def validate_citations_against_query(
     return answer, warnings
 
 
-def reorder_context_by_relevance(ctx_items: List[Dict], query: str) -> List[Dict]:
-    """
-    Reorder context items to put most relevant first.
-    Uses Lost in the Middle strategy - important items at start and end.
-
-    Args:
-        ctx_items: List of context items
-        query: User query
-
-    Returns:
-        Reordered context items
-    """
-    if len(ctx_items) <= 2:
-        return ctx_items
-
-    # Split into chunks for reordering
-    n = len(ctx_items)
-
-    # Put best items at start and end (Lost in the Middle)
-    reordered = []
-
-    # First half of high-scoring items
-    reordered.extend(ctx_items[: n // 3])
-
-    # Middle (lower priority items)
-    reordered.extend(ctx_items[2 * n // 3 :])
-
-    # Last third (also important due to recency bias)
-    reordered.extend(ctx_items[n // 3 : 2 * n // 3])
-
-    return reordered
-
 
 # =============================================================================
 #                    CONTEXT COMPRESSION (Phase 4)
@@ -439,7 +406,7 @@ def _find_structured_section(text: str) -> int:
     return best_pos
 
 
-def compress_passage(text: str, max_chars: int = 3000) -> str:
+def compress_passage(text: str, max_chars: int = 800) -> str:
     """Compress a passage while preserving structured/enumerated content.
 
     Uses smart compression: if passage contains structured sections
@@ -468,14 +435,15 @@ def compress_passage(text: str, max_chars: int = 3000) -> str:
         header = text[:first_newline + 1] if first_newline > 0 else ""
         header_len = len(header)
 
-        # Budget for structured content
-        struct_budget = max_chars - header_len - 10  # 10 for "[...]\n"
+        # Budget for structured content. Do not add visible omission markers
+        # such as "[...]" because small LLMs tend to copy them into answers.
+        struct_budget = max_chars - header_len
 
         structured_content = text[struct_pos:].strip()
 
         if len(structured_content) <= struct_budget:
             # Structured section fits entirely
-            return f"{header.strip()}\n[...]\n{structured_content}"
+            return f"{header.strip()}\n{structured_content}".strip()
         else:
             # Structured section too long - keep from start of it
             truncated = structured_content[:struct_budget]
@@ -483,7 +451,7 @@ def compress_passage(text: str, max_chars: int = 3000) -> str:
             last_nl = truncated.rfind("\n")
             if last_nl > struct_budget * 0.6:
                 truncated = truncated[:last_nl]
-            return f"{header.strip()}\n[...]\n{truncated.strip()}"
+            return f"{header.strip()}\n{truncated.strip()}".strip()
 
     # Fallback: classic 60/30 compression for narrative passages
     start_chars = int(max_chars * 0.6)
@@ -510,7 +478,7 @@ def compress_passage(text: str, max_chars: int = 3000) -> str:
     if first_period < end_chars * 0.3 and first_period > 0:
         end_portion = end_portion[first_period + 1 :]
 
-    return f"{start_portion.strip()} [...] {end_portion.strip()}"
+    return f"{start_portion.strip()}\n{end_portion.strip()}".strip()
 
 
 def compress_context_items(

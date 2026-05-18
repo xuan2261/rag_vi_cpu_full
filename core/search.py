@@ -2,6 +2,8 @@
 Search và retrieval utilities cho hệ thống RAG tiếng Việt
 """
 
+import re
+import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .config_values import get_config
@@ -42,8 +44,263 @@ def _extract_institution_label(item: Dict) -> str:
     return ""
 
 
+def _strip_pham_chat_section(text: str) -> str:
+    """Strip '1. Yêu cầu về phẩm chất và năng lực' section from passage.
+
+    When user asks about 'điều kiện', the phẩm chất narrative wastes token
+    budget. This strips it, keeping only the conditions section.
+    """
+    import re
+    # Find "2. Điều kiện cần có" marker
+    m = re.search(r'\n\s*2\.\s*Điều kiện cần có', text)
+    if m:
+        # Keep article header (first line) + conditions section
+        first_nl = text.find('\n')
+        header = text[:first_nl + 1] if first_nl > 0 else ""
+        return header.strip() + "\n" + text[m.start():].strip()
+    return text
+
+
+def _normalize_query_for_match(text: str) -> str:
+    """Lowercase and strip Vietnamese marks for intent keywords."""
+    text = (text or "").replace("đ", "d").replace("Đ", "D")
+    nfd = unicodedata.normalize("NFD", text)
+    return "".join(c for c in nfd if unicodedata.category(c) != "Mn").lower()
+
+
+def _keep_numbered_section(text: str, section_pattern: str) -> str:
+    """Keep article header plus one numbered section matching section_pattern."""
+    match = re.search(section_pattern, text, flags=re.IGNORECASE)
+    if not match:
+        return text
+
+    section_start = match.start()
+    if text[section_start:section_start + 1] == "\n":
+        section_start += 1
+
+    section_text = text[section_start:]
+    next_match = re.search(r"\n\s*\d+\.\s+", section_text[1:])
+    if next_match:
+        section_text = section_text[: next_match.start() + 1]
+
+    first_nl = text.find("\n")
+    header = text[:first_nl].strip() if first_nl > 0 else ""
+    if header and section_start > first_nl:
+        return f"{header}\n{section_text.strip()}"
+    return section_text.strip()
+
+
+def _keep_lettered_item_in_numbered_section(
+    text: str,
+    section_pattern: str,
+    letter: str,
+) -> str:
+    """Keep article header, section heading, and one lettered item."""
+    section = _keep_numbered_section(text, section_pattern)
+    if section == text:
+        return text
+
+    letter_match = re.search(
+        rf"(?:^|\n)\s*{re.escape(letter)}\)\s+",
+        section,
+        flags=re.IGNORECASE,
+    )
+    if not letter_match:
+        return section
+
+    next_letter = re.search(
+        r"\n\s*[a-zđ]\)\s+",
+        section[letter_match.end():],
+        flags=re.IGNORECASE,
+    )
+    item_end = (
+        letter_match.end() + next_letter.start()
+        if next_letter
+        else len(section)
+    )
+    section_prefix = section[: letter_match.start()].strip()
+    item_text = section[letter_match.start(): item_end].strip()
+    return f"{section_prefix}\n{item_text}".strip()
+
+
+def _compact_condition_subsections(text: str, max_chars: int) -> str:
+    """Preserve a/b/c/d condition headings within tight Qwen3 context budgets."""
+    marker = re.search(r"(?:^|\n)\s*2\.\s*Điều kiện cần có\b", text, flags=re.IGNORECASE)
+    if not marker or len(text) <= max_chars:
+        return text
+
+    first_nl = text.find("\n")
+    header = text[:first_nl].strip() if first_nl > 0 else ""
+    condition_text = text[marker.start():].strip()
+    section_matches = list(
+        re.finditer(r"(?m)^\s*([a-dđ])\)\s+.*$", condition_text, flags=re.IGNORECASE)
+    )
+    if not section_matches:
+        return text
+
+    header_budget = len(header) + 32
+    per_section = max(220, min(520, (max_chars - header_budget) // max(1, len(section_matches))))
+    compact_parts = []
+    for idx, match in enumerate(section_matches):
+        start = match.start()
+        end = section_matches[idx + 1].start() if idx + 1 < len(section_matches) else len(condition_text)
+        section = condition_text[start:end].strip()
+        if len(section) > per_section:
+            truncated = section[:per_section]
+            breakpoints = [
+                truncated.rfind("\n"),
+                truncated.rfind(";"),
+                truncated.rfind("."),
+            ]
+            cut = max(breakpoints)
+            if cut > per_section * 0.45:
+                truncated = truncated[: cut + 1]
+            section = truncated.rstrip(" ,;")
+        compact_parts.append(section)
+
+    prefix = f"{header}\n2. Điều kiện cần có" if header else "2. Điều kiện cần có"
+    return prefix + "\n" + "\n".join(compact_parts)
+
+
+def _select_relevant_subsection(text: str, query: str) -> str:
+    """Narrow mixed legal articles to the subsection requested by the query."""
+    if not query or not text:
+        return text
+
+    q = _normalize_query_for_match(query)
+    asks_cntt = any(term in q for term in ("cong nghe thong tin", "cntt", "tin hoc"))
+    asks_foreign = "ngoai ngu" in q
+    asks_task = "nhiem vu" in q
+    asks_giang_vien = "giang vien" in q and "hoc vien" not in q
+    asks_hoc_vien = "hoc vien" in q
+    asks_truong_khoa = "truong khoa" in q
+    asks_retake = "thi lai" in q
+    asks_exam_eligibility = (
+        "khong du dieu kien" in q
+        and "du thi ket thuc hoc phan" in q
+    )
+
+    if asks_cntt and not asks_foreign:
+        return _keep_numbered_section(
+            text,
+            r"(?:^|\n)\s*2\.\s*Các trường hợp được miễn điều kiện về công nghệ thông tin\b",
+        )
+
+    if asks_foreign and not asks_cntt:
+        return _keep_numbered_section(
+            text,
+            r"(?:^|\n)\s*1\.\s*Các trường hợp được miễn điều kiện về ngoại ngữ\b",
+        )
+
+    if asks_task and asks_giang_vien:
+        return _keep_numbered_section(text, r"(?:^|\n)\s*1\.\s*Giảng viên\b")
+
+    if asks_task and asks_hoc_vien:
+        return _keep_numbered_section(text, r"(?:^|\n)\s*2\.\s*Học viên\b")
+
+    if asks_truong_khoa:
+        return _keep_numbered_section(text, r"(?:^|\n)\s*\d+\.\s*Các khoa giảng viên\b")
+
+    if asks_retake:
+        return _keep_numbered_section(
+            text,
+            r"(?:^|\n)\s*2\.\s*Sau khi học xong mỗi học phần\b",
+        )
+
+    if asks_exam_eligibility:
+        return _keep_lettered_item_in_numbered_section(
+            text,
+            r"(?:^|\n)\s*3\.\s*Điều kiện dự thi kết thúc học phần\b",
+            "a",
+        )
+
+    return text
+
+
+def _should_skip_for_query(text: str, query: str) -> bool:
+    """Drop clearly unrelated passages for exact high-noise query classes."""
+    if not query or not text:
+        return False
+
+    q = _normalize_query_for_match(query)
+    body = _normalize_query_for_match(text)
+    asks_cntt = any(term in q for term in ("cong nghe thong tin", "cntt", "tin hoc"))
+    asks_foreign = "ngoai ngu" in q
+    asks_exemption = (
+        ("mien" in q and "dieu kien" in q)
+        or (
+            "khong can" in q
+            and "dieu kien" in q
+            and (asks_cntt or asks_foreign)
+        )
+    )
+
+    asks_giang_vien = "giang vien" in q and "giao vien" not in q
+    if asks_giang_vien and "giao vien" in body and "giang vien" not in body:
+        return True
+
+    if asks_exemption and asks_cntt and not asks_foreign:
+        return "mien dieu kien ve cong nghe thong tin" not in body
+    if asks_exemption and asks_foreign and not asks_cntt:
+        return "mien dieu kien ve ngoai ngu" not in body
+
+    asks_retake = "thi lai" in q
+    asks_voluntary_study = any(
+        term in q for term in ("tu nguyen", "hoc bu", "hoc tang cuong", "le phi")
+    )
+    if asks_retake and not asks_voluntary_study:
+        if not any(
+            term in body for term in (
+                "sau khi hoc xong moi hoc phan",
+                "du thi hai lan",
+                "lan thu hai la thi lai",
+                "diem thi lai duoi 5,0",
+            )
+        ):
+            return True
+        noisy_voluntary = any(
+            term in body for term in (
+                "hoc bu",
+                "hoc tang cuong",
+                "dang ki tu nguyen",
+                "nop le phi",
+                "lay thu bu chi",
+            )
+        )
+        if noisy_voluntary:
+            return True
+
+    asks_exam_eligibility = (
+        "khong du dieu kien" in q
+        and "du thi ket thuc hoc phan" in q
+    )
+    if asks_exam_eligibility:
+        if not (
+            "tham gia hoc tap tren lop tu 80%" in body
+            and "du so lan kiem tra" in body
+            and "diem trung binh danh gia qua trinh" in body
+        ):
+            return True
+        unrelated_exam_policy = any(
+            term in body for term in (
+                "xu li vi pham",
+                "thi tot nghiep",
+                "khoa luan tot nghiep",
+            )
+        )
+        has_course_exam_condition = "du thi ket thuc hoc phan" in body
+        if unrelated_exam_policy and not has_course_exam_condition:
+            return True
+
+    asks_truong_khoa = "truong khoa" in q and "nhiem vu" in q
+    if asks_truong_khoa and "cac khoa giang vien" not in body:
+        return True
+    return False
+
+
 def format_context_with_token_limit(
-    items: List[Dict], max_tokens: int = None, logger=None, max_passages: int = None
+    items: List[Dict], max_tokens: int = None, logger=None,
+    max_passages: int = None, query: str = None,
 ) -> str:
     """
     Format context with token limit to prevent context window overflow.
@@ -55,6 +312,7 @@ def format_context_with_token_limit(
         max_tokens: Maximum number of tokens allowed (uses config if None)
         logger: Optional logger for debugging
         max_passages: Maximum passages to include (applied before formatting)
+        query: Original user query for intent-aware compression
 
     Returns:
         Formatted context string
@@ -63,6 +321,14 @@ def format_context_with_token_limit(
     if max_tokens is None:
         max_tokens = getattr(config, "MAX_CONTEXT_TOKENS", 2048)
     max_passage_chars = getattr(config, "MAX_PASSAGE_CHARS", 800)
+
+    # Detect if query asks about conditions — strip phẩm chất if so
+    query_asks_conditions = False
+    if query:
+        q_lower = query.lower()
+        query_asks_conditions = any(
+            kw in q_lower for kw in ("điều kiện", "cần có", "yêu cầu gì", "tiêu chuẩn")
+        )
 
     # Apply passage cap BEFORE formatting
     if max_passages is not None and len(items) > max_passages:
@@ -73,13 +339,16 @@ def format_context_with_token_limit(
         items = items[:max_passages]
 
     # Dynamic sizing: derive per-passage budget from actual token limit.
-    # ~4 chars/token for Vietnamese → total_char_budget = max_tokens * 4.
-    # Floor at 2000 to preserve structured content (a/b/c/d conditions).
+    # ~3 chars/token for Vietnamese → total_char_budget = max_tokens * 3.
+    # Floor at 1000 to preserve structured content (a/b/c/d conditions).
     n_items = len(items) if items else 1
     if n_items > 1:
-        total_char_budget = max_tokens * 4  # approximate
-        dynamic_budget = max(2000, total_char_budget // n_items)
-        max_passage_chars = min(max_passage_chars, dynamic_budget)
+        total_char_budget = max_tokens * 3
+        if query_asks_conditions:
+            dynamic_budget = max(750, total_char_budget // (n_items + 1))
+        else:
+            dynamic_budget = max(1000, total_char_budget // n_items)
+        max_passage_chars = dynamic_budget
 
     lines = []
     total_tokens = 0
@@ -89,15 +358,33 @@ def format_context_with_token_limit(
         src = it["meta"]["source"]
         title = nice_title(src)
 
+        # Query-aware pre-strip: remove phẩm chất section when asking about conditions
+        raw_text = it["text"]
+        if _should_skip_for_query(raw_text, query):
+            if logger:
+                logger.step_debugging(
+                    f"Skipped unrelated exemption passage at item {i}"
+                )
+            continue
+        if query_asks_conditions:
+            raw_text = _strip_pham_chat_section(raw_text)
+        raw_text = _select_relevant_subsection(raw_text, query)
+        if query_asks_conditions:
+            raw_text = _compact_condition_subsections(raw_text, max_passage_chars)
+
         # Compress passage to remove boilerplate before formatting
-        passage_text = compress_passage(it["text"], max_passage_chars)
+        passage_text = compress_passage(raw_text, max_passage_chars)
 
         # Add institution label for disambiguation between school types
         institution = _extract_institution_label(it)
-        label = f" ({institution})" if institution else ""
+        # Use PROMINENT label that small LLMs can't miss
+        if institution:
+            label_line = f"=== {institution.upper()} ===\n"
+        else:
+            label_line = ""
 
         # Format this item
-        item_text = f"[{i}] {art}{label} {title}\n{passage_text}\n"
+        item_text = f"[{i}] {art} {title}\n{label_line}{passage_text}\n"
         item_tokens = estimate_tokens(item_text)
 
         # Check if adding this item would exceed token limit
@@ -147,6 +434,21 @@ def reorder_context(items: List[Dict], logger=None) -> List[Dict]:
     return sorted_items
 
 
+def normalize_scores(d: Dict[int, float]) -> Dict[int, float]:
+    """
+    Min-max normalization with division by zero protection.
+    """
+    if not d:
+        return {}
+    vals = list(d.values())
+    if not vals:
+        return {}
+    mn, mx = min(vals), max(vals)
+    if mx - mn < 1e-9:
+        return {k: 1.0 for k in d}
+    return {k: (v - mn) / (mx - mn) for k, v in d.items()}
+
+
 def calculate_hybrid_score(
     faiss_scores: Dict[int, float],
     bm25_scores: Dict[int, float],
@@ -166,19 +468,9 @@ def calculate_hybrid_score(
         Dict mapping chunk_id -> hybrid score
     """
 
-    def normalize(d: Dict[int, float]) -> Dict[int, float]:
-        if not d:
-            return {}
-        vals = list(d.values())
-        if not vals:
-            return {}
-        mn, mx = min(vals), max(vals)
-        if mx - mn < 1e-9:
-            return {k: 1.0 for k in d}
-        return {k: (v - mn) / (mx - mn) for k, v in d.items()}
 
-    fa = normalize(faiss_scores)
-    bm = normalize(bm25_scores)
+    fa = normalize_scores(faiss_scores)
+    bm = normalize_scores(bm25_scores)
     ids = set(list(fa.keys()) + list(bm.keys()))
 
     scores = {
@@ -209,7 +501,7 @@ def apply_role_rank_boost(
     Returns:
         Dict mapping chunk_id -> adjusted score
     """
-    if not expected_role:
+    if not expected_role and not expected_rank:
         return scores
 
     adjusted_scores = {}
@@ -222,38 +514,44 @@ def apply_role_rank_boost(
             # Score adjustment multipliers
             score_multiplier = 1.0
 
-            # Perfect match: role + rank
-            if (
-                chunk_role == expected_role
-                and expected_rank
-                and chunk_rank == expected_rank
-            ):
-                score_multiplier = 3.0  # Strong boost for perfect match
-                if logger:
-                    logger.step_debugging(
-                        f"  Perfect match chunk {cid}: role={chunk_role}, rank={chunk_rank}, boost=3.0x"
-                    )
+            # Both role and rank specified
+            if expected_role and expected_rank:
+                if chunk_role == expected_role and chunk_rank == expected_rank:
+                    score_multiplier = 3.0  # Strong boost for perfect match
+                    if logger:
+                        logger.step_debugging(
+                            f"  Perfect match chunk {cid}: role={chunk_role}, rank={chunk_rank}, boost=3.0x"
+                        )
+                elif chunk_role == expected_role and chunk_rank and chunk_rank != expected_rank:
+                    score_multiplier = 0.2  # Heavy penalty for wrong rank
+                    if logger:
+                        logger.step_debugging(
+                            f"  Wrong rank penalty chunk {cid}: expected={expected_rank}, got={chunk_rank}, penalty=0.2x"
+                        )
+                elif chunk_role != expected_role:
+                    score_multiplier = 0.5  # Penalty for wrong role
 
-            # Role match only (no rank specified or rank matches)
-            elif chunk_role == expected_role and not expected_rank:
-                score_multiplier = 1.8  # Moderate boost for role match
+            # Only role specified
+            elif expected_role and not expected_rank:
+                if chunk_role == expected_role:
+                    score_multiplier = 1.8  # Moderate boost for role match
+                else:
+                    score_multiplier = 0.5  # Penalty for wrong role
 
-            # Wrong rank penalty (role matches but rank is different)
-            elif (
-                chunk_role == expected_role
-                and expected_rank
-                and chunk_rank != expected_rank
-                and chunk_rank
-            ):
-                score_multiplier = 0.2  # Heavy penalty for wrong rank
-                if logger:
-                    logger.step_debugging(
-                        f"  Wrong rank penalty chunk {cid}: expected={expected_rank}, got={chunk_rank}, penalty=0.2x"
-                    )
-
-            # Role doesn't match
-            elif chunk_role != expected_role:
-                score_multiplier = 0.5  # Penalty for wrong role
+            # Only rank specified (e.g. typo without role)
+            elif not expected_role and expected_rank:
+                if chunk_rank == expected_rank:
+                    score_multiplier = 2.0  # Boost for matching rank
+                    if logger:
+                        logger.step_debugging(
+                            f"  Rank match chunk {cid}: rank={chunk_rank}, boost=2.0x"
+                        )
+                elif chunk_rank and chunk_rank != expected_rank:
+                    score_multiplier = 0.2  # Penalty for wrong rank
+                    if logger:
+                        logger.step_debugging(
+                            f"  Wrong rank penalty chunk {cid}: expected={expected_rank}, got={chunk_rank}, penalty=0.2x"
+                        )
 
             adjusted_scores[cid] = score * score_multiplier
         else:

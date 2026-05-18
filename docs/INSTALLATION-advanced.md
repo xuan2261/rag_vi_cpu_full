@@ -135,7 +135,7 @@ llm = Llama(
 
 ### 2.1 RAG Fusion
 
-RAG Fusion sử dụng **Reciprocal Rank Fusion (RRF)** để kết hợp kết quả từ nhiều query variants.
+RAG Fusion sử dụng **Reciprocal Rank Fusion (RRF)** để kết hợp kết quả từ nhiều query variants. Implementation: `core/async_search.py` + `core/rrf_fusion.py`.
 
 ```env
 # Bật RAG Fusion
@@ -209,13 +209,17 @@ USE_GRAPH_RAG=false
 
 ### 3.1 Prometheus Metrics
 
-Metrics tại `/api/v1/metrics`:
+Metrics tại `/api/v1/metrics` (text/plain) và `/api/v1/metrics/json` (JSON):
 
 | Metric | Type | Mô tả |
 |--------|------|-------|
 | `rag_uptime_seconds` | Gauge | Thời gian chạy |
-| `rag_requests_total` | Counter | Tổng requests |
-| `rag_request_duration_seconds` | Histogram | Latency |
+| `rag_requests_total` | Counter | Tổng requests (label: `status`) |
+| `rag_request_duration_seconds` | Histogram | Latency phân bổ |
+| `rag_cpu_percent` | Gauge | CPU usage |
+| `rag_memory_used_percent` | Gauge | Memory usage |
+
+Xem thêm: `routes/logging_metrics_routes.py`, `routes/api_v1.py`.
 
 ### 3.2 Chạy Monitoring Stack
 
@@ -294,7 +298,7 @@ User=www-data
 Group=www-data
 WorkingDirectory=/opt/hvhq-rag
 Environment="PATH=/opt/hvhq-rag/.venv/bin"
-ExecStart=/opt/hvhq-rag/.venv/bin/uvicorn index_and_run:app --host 0.0.0.0 --port 8686 --workers 4
+ExecStart=/opt/hvhq-rag/.venv/bin/uvicorn index_and_run:app --host 0.0.0.0 --port 8686 --workers 1
 Restart=always
 RestartSec=5
 
@@ -431,9 +435,9 @@ rm -rf rag_vi_cpu_full
 #### Lỗi: "No module named 'llama_cpp'"
 
 ```bash
-# Cài đặt lại với cmake
+# Cài đặt lại với cmake (flag đúng cho llama.cpp hiện tại)
 pip uninstall llama-cpp-python
-CMAKE_ARGS="-DLLAMA_BLAS=ON" pip install llama-cpp-python
+CMAKE_ARGS="-DGGML_BLAS=ON" pip install llama-cpp-python
 ```
 
 #### Lỗi: "FAISS not found"

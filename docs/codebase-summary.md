@@ -1,6 +1,6 @@
 # Tổng Quan Codebase - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
+**Phiên bản:** 2.5.x | **Cập nhật:** 2026-05-18
 
 ---
 
@@ -9,9 +9,9 @@
 | Metric | Giá trị |
 |--------|---------|
 | Tổng LOC | ~20,000+ |
-| Modules Python | 47 |
-| Unit Tests | ~311+ (19 test files, ~5,019 LOC) |
-| API Endpoints | ~80 |
+| Modules Python | 47+ |
+| Unit Tests | ~500+ (31 test files) |
+| API Endpoints | 88 |
 
 ---
 
@@ -20,19 +20,14 @@
 ```
 rag_vi_cpu_full/
 ├── index_and_run.py      # Entry point (~491 LOC) - CLI, startup orchestration
-├── app_config.py         # UI settings + model paths persistence
-├── kb_manager.py         # Knowledge base manager
-├── model_performance_tracker.py # Model performance tracking
-├── rag_debugger.py       # Debug tracing
-├── rag_logger.py         # Logging
-├── core/                 # Core engine (30 modules, ~7569 LOC)
-├── routes/               # API routes (11 modules, ~4293 LOC)
+├── core/                 # Core engine (33 modules)
+├── routes/               # API routes (14 modules, 88 endpoints)
 ├── adapters/             # LangChain integration (2 modules, ~395 LOC)
 ├── pipelines/            # RAG pipelines (7 modules, ~325 LOC)
-├── prompts/              # Prompt templates YAML
+├── prompts/              # Prompt templates YAML (9 templates)
 ├── config/               # Intent configuration YAML
 ├── static/               # Frontend (~10,300 LOC)
-├── tests/                # Unit tests (18 files, ~311+ tests)
+├── tests/                # Unit tests (31 files, ~500+ tests)
 ├── _archive/             # Archived dead code (9 files)
 └── docs/                 # Documentation
 ```
@@ -45,59 +40,61 @@ rag_vi_cpu_full/
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `config_values.py` | 167 | RAGConfig singleton - nguồn sự thật duy nhất cho toàn bộ config |
+| `config_values.py` | 304 | RAGConfig singleton - nguồn sự thật duy nhất cho toàn bộ config; model profiles (arcee-vylinh, vi-qwen2, qwen3) |
 | `config_helpers.py` | 65 | DRY safe_* functions (safe_int, safe_float, safe_bool, safe_str, load_text_file) |
-| `rag_context.py` | 350 | RAGContext DI container |
-| `constants.py` | 50 | Constants (regex, keywords) |
+| `rag_context.py` | 427 | RAGContext DI container |
 
 ### Search & Retrieval
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `search.py` | 267 | Hybrid search, multi-hop, reranking |
+| `search.py` | 617 | Hybrid search, multi-hop, reranking |
 | `async_search.py` | 154 | Parallel FAISS+BM25 search (v2.3) |
 | `rrf_fusion.py` | 221 | RRF Fusion multi-query (v2.3) |
 | `crag_evaluation.py` | 291 | CRAG-lite evaluation (v2.3) |
 | `legal_graph.py` | 473 | Graph RAG cho legal docs (v2.3) |
-| `cache.py` | 541 | Multi-tier caching (Exact, Semantic, Embedding, Rerank) |
+| `cache.py` | 374 | Multi-tier caching (Exact, Semantic, Embedding, Rerank) |
 
 ### RAG v2.5 Modules
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `prompt_manager.py` | 238 | Hot-reloadable prompt templates |
+| `prompt_manager.py` | 233 | Hot-reloadable prompt templates |
 | `conversation_memory.py` | 351 | Multi-turn chat, sliding window |
 | `semantic_router.py` | 239 | Intent-based query routing |
 | `intent_classifier.py` | 274 | Intent classification logic |
-| `response_validator.py` | 210 | Response quality validation (citations, format, hallucination) |
+| `response_validator.py` | 430 | Response quality validation (citations, format, hallucination) |
 
 ### Text Processing
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `text_processing.py` | 208 | Unicode normalize, tokenize, clean |
-| `chunking.py` | 265 | Legal document chunking |
-| `query.py` | 323 | Query expansion, role detection |
-| `context.py` | 362 | Context filtering by intent |
+| `text_processing.py` | 1057 | Unicode normalize, tokenize, clean |
+| `chunking.py` | 323 | Legal document chunking |
+| `query.py` | 337 | Query expansion, role detection |
+| `context.py` | 576 | Context filtering, token budget (3 chars/token) |
 | `qa.py` | 40 | Canonical Q&A matching |
-| `detection.py` | 137 | Intent detection |
 
 ### Application Bootstrap
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
 | `app_factory.py` | 85 | FastAPI app creation, static files, router mounting |
-| `model_initializer.py` | 291 | LLM, Embedding, Reranker loading with caching |
-| `pipeline_executor.py` | 416 | Hybrid search, rerank, context formatting wrappers |
+| `model_initializer.py` | 354 | LLM, Embedding, Reranker loading with caching |
+| `pipeline_executor.py` | 507 | Hybrid search, rerank, context formatting wrappers |
 
 ### Infrastructure
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `responses.py` | 225 | Standard API responses, pagination |
+| `responses.py` | 230 | Standard API responses, pagination |
 | `health.py` | 328 | Health checks, Prometheus metrics |
-| `async_utils.py` | 190 | Async utilities, retry, batch |
-| `model_loader.py` | 183 | Model path normalization |
+| `rag_logger.py` | 315 | Advanced logging system with hot-reload |
+| `rag_debugger.py` | 707 | Step-by-step debugging for RAG pipeline |
+| `kb_manager.py` | 597 | Knowledge Base CRUD & metadata management |
+| `model_performance_tracker.py` | 472 | Model performance metrics tracking |
+| `async_utils.py` | (deprecated) | Replaced by `async_search.py` |
+| `model_loader.py` | 39 | Model path normalization |
 | `kb_utils.py` | 193 | KB metadata, quality metrics |
 
 ---
@@ -106,16 +103,19 @@ rag_vi_cpu_full/
 
 | Module | Endpoints | LOC | Mô tả |
 |--------|-----------|-----|-------|
-| `ask.py` | `/ask`, `/ask/stream` | 625 | Main RAG Q&A |
-| `ask_streaming_handler.py` | - | 322 | SSE streaming response generator |
-| `api_v1.py` | `/api/v1/*` | 526 | Versioned API, health, metrics |
+| `ask.py` | `/ask`, `/ask/stream` | 888 | Main RAG Q&A |
+| `ask_streaming_handler.py` | - | 347 | SSE streaming response generator |
+| `api_v1.py` | `/api/v1/*` | 530 | Versioned API, health, metrics |
 | `analytics.py` | `/api/analytics/*` | 315 | Usage analytics |
-| `knowledge_base.py` | `/kbs/*` | 474 | KB management |
-| `models.py` | `/models/*` | 319 | Model management |
-| `debug.py` | `/debug/*` | 455 | Debug sessions, tracing |
-| `system.py` | `/system/*` | 724 | System info |
-| `state.py` | - | 414 | AppState singleton (không phải router) |
+| `knowledge_base.py` | `/kbs/*` | 493 | KB management |
+| `models.py` | `/models/*` | 330 | Model management |
+| `debug.py` | `/debug/*` | 468 | Debug sessions, tracing |
+| `system.py` | `/system/*` | 110 | System info |
+| `system_config.py` | `/config/*` | 238 | Config management |
+| `embedding_migration_routes.py` | `/embedding/*`, `/migration/*` | 353 | Embedding consistency & migration |
+| `logging_metrics_routes.py` | `/logging/*` | 100 | Logging config & metrics |
 | `prompts.py` | `/prompts/*` | 93 | Prompt template management (v2.5) |
+| `state.py` | - | 424 | AppState singleton (không phải router) |
 
 ---
 
@@ -160,9 +160,21 @@ rag_vi_cpu_full/
 | `test_conversation_memory.py` | 18 | Conversation memory (v2.5) |
 | `test_langchain_adapter.py` | 15 | LangChain adapter (v2.5) |
 | `test_semantic_router.py` | 20 | Semantic router (v2.5) |
-| `test_intent_classifier.py` | - | Intent classifier (v2.5) |
-| `test_response_validator.py` | - | Response validator (v2.5) |
-| **Total** | **~311+** | |
+| `test_intent_classifier.py` | 20+ | Intent classifier (v2.5) |
+| `test_response_validator.py` | 20+ | Response validator (v2.5) |
+| `test_cache.py` | - | Cache layer |
+| `test_score_gap_filter.py` | - | Score gap filter |
+| `test_context_dedup.py` | - | Context deduplication |
+| `test_streaming_final_render.py` | - | Streaming render stability (Apr 2026) |
+| `test_quality_fixes_r2.py` | - | Answer quality fixes r2 |
+| `test_quality_fixes_r3.py` | - | Answer quality fixes r3 |
+| `test_debug_quality_fixes.py` | - | Debug quality fixes |
+| `test_rag_accuracy_phase3.py` | - | RAG accuracy (Apr 2026) |
+| `test_code_review_fixes_phase1.py` | - | Code review fixes phase 1 |
+| `test_code_review_fixes_phase2.py` | - | Code review fixes phase 2 |
+| `test_code_review_fixes_phase3.py` | - | Code review fixes phase 3 |
+| `test_optimization_phase*.py` | - | Optimization phases 1-5 |
+| **Total** | **~500+** | **31 test files** |
 
 ---
 
@@ -207,7 +219,7 @@ rag_vi_cpu_full/
 
 | Key | Default | Mô tả |
 |-----|---------|-------|
-| `PORT` | 8686 | Server port |
+| `PORT` | 8000 | Server port (thường override qua .env thành 8686) |
 | `HOST` | 0.0.0.0 | Server host |
 
 ### LLM
@@ -271,14 +283,28 @@ rag_vi_cpu_full/
 | Models | 5 | `/models/` |
 | Debug | 10 | `/debug/` |
 | System | 6 | `/system/` |
+| Config | 8 | `/config/` |
+| Embedding/Migration | 10 | `/embedding/`, `/migration/` |
+| Logging | 4 | `/logging/` |
 | Static | 5 | `/` |
-| **Total** | **66** | |
+| **Total** | **88** | |
 
 ---
 
-## Recent Changes (v2.5.1)
+## Recent Changes
 
-### Model Integration (Feb 13, 2025)
+### Apr-May 2026 - Answer Quality & Render Hardening
+
+- **Token budget unified**: 3 chars/token end-to-end (`core/context.py`, `core/pipeline_executor.py`)
+- **Streaming final render stability**: backend tracks raw/cleaned/final separately; frontend rejects worse final replacements; out-of-range citation clamping; question-echo heading strip
+- **Qwen3 answer quality**: removed placeholder citations `[n]`/`[n1]`; backend normalization for malformed citations; tightened retrieval for CNTT/ngoại ngữ/thi lại/dự thi queries
+- **Answer render polish**: institution group `=== HEADER ===` separation; condition-line list rendering; DOM-safe term highlighting; citation card preservation; `thi lại`/`trưởng khoa` query expansion
+- **New observability flags**: `raw_to_clean_changed`, `clean_to_final_changed`, `time_to_first_token` (ttft_bucket: fast/normal/slow/critical)
+- **Model profiles** in `config_values.py`: arcee-vylinh, vi-qwen2, qwen3 (per-model temperature, max_tokens, repeat_penalty, strip_thinking, context_budget)
+- **Frontend pipeline order fixed**: Markdown parse → citation decoration (was reversed)
+- **Test suite expanded**: 31 test files, ~500+ passing
+
+### v2.5.1 - Model Integration (Feb 2025)
 - **Gemma-4-E2B GGUF** (2.9GB) added to `models/model/`
 - `scripts/benchmark_models.py` updated with Gemma 4 benchmark entry
 - `llama-cpp-python` upgraded 0.3.16 → 0.3.20 for improved GGUF support
@@ -322,13 +348,13 @@ rag_vi_cpu_full/
 - `RERANKER_MAX_CANDIDATES`: 6 -> 4 -> 10
 
 ### Phase 4: LLM Optimization
-- `LLM_N_BATCH`: 512
+- `LLM_N_BATCH`: 4096
 - `LLM_USE_MMAP`: true
 - `CTX_LEN`: 16384 -> 8192
 
 ### Phase 5: Parallel Search
 - `USE_PARALLEL_SEARCH`: true
-- `PARALLEL_SEARCH_WORKERS`: 2
+- `PARALLEL_SEARCH_WORKERS`: 4
 
 ---
 

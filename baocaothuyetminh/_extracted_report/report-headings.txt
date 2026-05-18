@@ -1,0 +1,40 @@
+BẢN MÔ TẢ SẢN PHẨM (GIẢI PHÁP) DỰ THI
+A. THÔNG TIN CHUNG
+1. Tên sản phẩm: Xây dựng phần mềm Chatbot AI nội bộ hỗ trợ tra cứu thông tin trên mạng LAN tại Học viện Hải quân
+2. Nhóm tác giả:
+3. Thuộc lĩnh vực: Công nghệ thông tin
+B. THUYẾT MINH SẢN PHẨM
+1. Tính cấp thiết
+1.1. Bối cảnh và thực trạng
+1.2. Hạn chế của các giải pháp hiện có
+1.3. Sự cần thiết của sản phẩm
+2. Mục tiêu
+2.1. Giải quyết vấn đề thực tế
+1. Tự động hóa tra cứu thông tin: Giúp cán bộ, giảng viên, học viên tra cứu quy định, nội quy, văn bản nhanh chóng mà không cần lật từng trang tài liệu.
+2. Đảm bảo bảo mật thông tin: Toàn bộ hệ thống vận hành offline trên mạng LAN nội bộ, dữ liệu không rời khỏi máy chủ, đáp ứng yêu cầu bảo mật quân sự.
+3. Giảm chi phí hạ tầng: Chạy hoàn toàn trên CPU thông thường, không cần GPU đắt tiền, không tốn chi phí API/bản quyền, phù hợp với ngân sách đơn vị.
+4. Nâng cao chất lượng tiếng Việt: Sử dụng mô hình vi-qwen2-1.5b-rag fine-tuned đặc biệt cho tiếng Việt và tác vụ RAG, kết hợp embedding vietnamese-bi-encoder cho tiếng Việt, xử lý tốt thuật ngữ quân sự và pháp luật chuyên ngành.
+5. Hỗ trợ quản lý tri thức đa lĩnh vực: Cho phép xây dựng và quản lý nhiều knowledge base độc lập cho các lĩnh vực khác nhau (quy chế học tập, an toàn lao động, kỹ thuật quân sự, điều lệnh...) - mỗi KB có thể tạo mới hoặc cập nhật mà không cần khởi động lại hệ thống.
+2.2. Mục tiêu kỹ thuật
+3. Mô tả sản phẩm
+3.1. Quá trình thiết kế và phát triển
+3.2. Nguyên lý hoạt động - Kiến trúc RAG
+3.3. Kiến trúc hệ thống tổng thể
+3.4. Quy trình xây dựng cơ sở tri thức (Knowledge Base)
+3.5. Kết quả thử nghiệm thực tế - Debug Session
+3.6. Giao diện sản phẩm
+3.7. Thông số, chỉ tiêu và tính năng kỹ thuật đạt được
+Phần này trình bày đầy đủ các thông số kỹ thuật đã đạt được, xác nhận qua thử nghiệm thực tế trên máy chủ dev (CPU Intel, RAM 80 GB, không GPU). Tất cả số liệu đều có thể tái xác nhận qua file model_performance.json và debug sessions.
+4. Điểm mới, điểm sáng tạo
+4.1. Những điểm mới của sản phẩm
+4.2. Điểm sáng tạo của sản phẩm
+5. Tính khả thi
+5.1. Sản phẩm đã được thử nghiệm và chứng minh khả năng áp dụng
+Phần mềm đã chạy ổn định trên máy chủ dev với cấu hình CPU Intel, RAM 80 GB (không GPU) trong suốt quá trình phát triển. Kiến trúc Docker đã được chuẩn bị sẵn sàng cho triển khai production trên phần cứng tiêu chuẩn của đơn vị (CPU 8 lõi, RAM 32 GB).
+5.2. Khả năng và phạm vi áp dụng
+5.3. Điều kiện triển khai
+6. Tính hiệu quả
+6.1. Nâng cao chất lượng học tập, công tác và huấn luyện
+6.2. Bảo vệ thông tin và an ninh mạng
+6.3. Hiệu quả kinh tế - So sánh chi phí
+6.4. Khả năng phát triển và nhân rộng

@@ -1,0 +1,275 @@
+[Normal] BẢN MÔ TẢ SẢN PHẨM (GIẢI PHÁP) DỰ THI
+[Normal] Cuộc thi sáng tạo KH&CN cho cán bộ, giảng viên trẻ và học viên
+[Normal] Lần thứ ba năm 2026
+[Normal] A. THÔNG TIN CHUNG
+[Normal] 1. Tên sản phẩm: Xây dựng phần mềm Chatbot AI nội bộ hỗ trợ tra cứu thông tin trên mạng LAN tại Học viện Hải quân
+[Normal] 2. Nhóm tác giả:
+[Normal] - Đại úy Bùi Thanh Xuân
+[Normal] - Đại úy Nguyễn Thế Anh
+[Normal] - Thiếu tá Hồ Thị Sương
+[Normal] 3. Thuộc lĩnh vực: Công nghệ thông tin
+[Normal] B. THUYẾT MINH SẢN PHẨM
+[Normal] 1. Tính cấp thiết
+[Normal] 1.1. Bối cảnh và thực trạng
+[Normal] Trong bối cảnh chuyển đổi số đang diễn ra mạnh mẽ trong toàn quân và các cơ quan nhà nước theo tinh thần Nghị quyết số 52-NQ/TW của Bộ Chính trị về chủ động tham gia cuộc Cách mạng công nghiệp lần thứ tư, Học viện Hải quân Việt Nam đang đối mặt với nhu cầu ngày càng tăng về việc tra cứu, khai thác thông tin từ kho tài liệu nội bộ đồ sộ. Hiện nay, các cán bộ, giảng viên và học viên thường mất nhiều thời gian tra cứu quy định, nội quy, văn bản pháp luật quân sự và tài liệu chuyên môn theo cách thủ công.
+[Normal] Thực trạng cụ thể tại đơn vị cho thấy những vấn đề cấp bách cần giải quyết:
+[Normal] - Khối lượng tài liệu nội bộ lớn: Quy chế, nội quy, giáo trình, văn bản pháp quy được lưu trữ dưới nhiều định dạng khác nhau (PDF, DOCX, TXT), không có công cụ tra cứu thống nhất.
+[Normal] - Tra cứu thủ công kém hiệu quả: Mỗi lần cần thông tin, cán bộ phải mở từng tài liệu, sử dụng Ctrl+F để tìm kiếm theo từ khóa - không hiểu được ngữ nghĩa câu hỏi, kết quả phụ thuộc vào từ khóa chính xác.
+[Normal] - Thiếu giải pháp AI phù hợp môi trường quân sự: Chưa có hệ thống hỏi đáp thông minh tiếng Việt nào phù hợp với yêu cầu bảo mật tuyệt đối (offline, không gửi dữ liệu ra ngoài) và có thể chạy trên phần cứng thông thường không cần GPU.
+[Normal] - Phụ thuộc vào nhân lực tư vấn: Các câu hỏi thường gặp về quy định, thủ tục hành chính, điều kiện xét duyệt... đang tạo gánh nặng lớn cho đội ngũ cán bộ nghiệp vụ phải trả lời lặp đi lặp lại.
+[Normal] 1.2. Hạn chế của các giải pháp hiện có
+[Normal] Các hệ thống AI hỏi đáp phổ biến hiện nay như ChatGPT (OpenAI), Gemini (Google), Claude (Anthropic) hay các mô hình ngôn ngữ lớn thương mại đều có những hạn chế căn bản khi áp dụng trong môi trường quân sự Việt Nam:
+[Normal] - Yêu cầu kết nối Internet liên tục: Mọi câu hỏi đều được gửi đến máy chủ nước ngoài để xử lý - vi phạm nghiêm trọng quy định bảo mật thông tin quân sự theo Luật Cơ yếu và các văn bản quy phạm pháp luật về bảo vệ bí mật nhà nước.
+[Normal] - Thiếu kiến thức chuyên ngành nội bộ: Các mô hình LLM thương mại không được huấn luyện trên tài liệu nội bộ của đơn vị, dễ trả lời sai hoặc bịa đặt thông tin (hallucination) khi hỏi về quy định cụ thể của Học viện.
+[Normal] - Yêu cầu phần cứng GPU đắt tiền: Hầu hết các mô hình AI mã nguồn mở chất lượng tốt đều yêu cầu GPU NVIDIA với ít nhất 8-24 GB VRAM, chi phí 500-3.000 USD/thiết bị - vượt khả năng ngân sách thông thường của các đơn vị.
+[Normal] - Chất lượng tiếng Việt hạn chế: Nhiều mô hình xử lý tiếng Việt chưa tốt, đặc biệt với thuật ngữ quân sự chuyên ngành, cách diễn đạt văn bản pháp luật.
+[Normal] - Không tích hợp được tài liệu nội bộ: Không có cơ chế để cập nhật kiến thức từ tài liệu mới mà không cần re-train mô hình (chi phí hàng trăm nghìn USD).
+[Normal] 1.3. Sự cần thiết của sản phẩm
+[Normal] Xuất phát từ thực tiễn trên, nhóm tác giả đề xuất xây dựng phần mềm Chatbot AI nội bộ (Chatbot AI HVHQ) - một giải pháp AI hoàn toàn tự chủ, chạy offline trên CPU phổ thông, tối ưu hóa cho tiếng Việt và phù hợp với đặc thù môi trường quân sự. Hệ thống cho phép cán bộ, giảng viên, học viên tra cứu thông tin nhanh chóng, chính xác dựa trên cơ sở tri thức nội bộ mà không cần kết nối Internet, không cần GPU chuyên dụng.
+[Normal] Đây là giải pháp có tính cấp thiết cao, đáp ứng đồng thời ba yêu cầu then chốt:
+[Normal] (1) Bảo mật thông tin tuyệt đối - toàn bộ dữ liệu nằm trong mạng LAN nội bộ;
+[Normal] (2) Hiệu quả khai thác tri thức - câu trả lời chính xác, có trích dẫn nguồn cụ thể;
+[Normal] (3) Tiết kiệm chi phí - không bản quyền, không GPU, không internet.
+[Normal] 2. Mục tiêu
+[Normal] 2.1. Giải quyết vấn đề thực tế
+[Normal] Sản phẩm được xây dựng nhằm giải quyết trực tiếp năm vấn đề thực tế đang đặt ra tại Học viện Hải quân Việt Nam:
+[Normal] 1. Tự động hóa tra cứu thông tin: Giúp cán bộ, giảng viên, học viên tra cứu quy định, nội quy, văn bản nhanh chóng mà không cần lật từng trang tài liệu.
+[Normal] 2. Đảm bảo bảo mật thông tin: Toàn bộ hệ thống vận hành offline trên mạng LAN nội bộ, dữ liệu không rời khỏi máy chủ, đáp ứng yêu cầu bảo mật quân sự.
+[Normal] 3. Giảm chi phí hạ tầng: Chạy hoàn toàn trên CPU thông thường, không cần GPU đắt tiền, không tốn chi phí API/bản quyền, phù hợp với ngân sách đơn vị.
+[Normal] 4. Nâng cao chất lượng tiếng Việt: Sử dụng mô hình vi-qwen2-1.5b-rag fine-tuned đặc biệt cho tiếng Việt và tác vụ RAG, kết hợp embedding vietnamese-bi-encoder cho tiếng Việt, xử lý tốt thuật ngữ quân sự và pháp luật chuyên ngành.
+[Normal] 5. Hỗ trợ quản lý tri thức đa lĩnh vực: Cho phép xây dựng và quản lý nhiều knowledge base độc lập cho các lĩnh vực khác nhau (quy chế học tập, an toàn lao động, kỹ thuật quân sự, điều lệnh...) - mỗi KB có thể tạo mới hoặc cập nhật mà không cần khởi động lại hệ thống.
+[Normal] 2.2. Mục tiêu kỹ thuật
+[Normal] Về mặt kỹ thuật, sản phẩm hướng đến các chỉ tiêu đo lường được (KPI) sau. Tất cả các chỉ tiêu đã đạt được và xác nhận qua thử nghiệm thực tế:
+[Normal] 3. Mô tả sản phẩm
+[Normal] 3.1. Quá trình thiết kế và phát triển
+[Normal] Hệ thống Chatbot AI HVHQ được phát triển qua 4 giai đoạn chính trong khoảng thời gian từ quý III/2025 đến tháng 2/2026, theo phương pháp Agile với các sprint ngắn 1-2 tuần. Tổng khối lượng phần mềm đạt hơn 21.480 dòng Python, 63 module Python và 343 unit test tự động (chưa tính ~10.400 dòng HTML/JS/CSS giao diện). Toàn bộ code được quản lý bằng Git với conventional commits, mỗi tính năng đều viết unit test trước (TDD - Test Driven Development), đảm bảo độ bao phủ ≥ 80%.
+[Normal] Quy trình phát triển tuân thủ nghiêm ngặt nguyên tắc YAGNI (You Aren't Gonna Need It) - chỉ xây dựng tính năng thực sự cần thiết, tránh over-engineering. Mỗi pull request đều yêu cầu unit test pass 100% và code review trước khi merge. Kết quả là một codebase nhỏ gọn, có tài liệu đầy đủ, dễ bảo trì và mở rộng.
+[Normal] 3.2. Nguyên lý hoạt động - Kiến trúc RAG
+[Normal] Hệ thống Chatbot AI HVHQ hoạt động dựa trên kiến trúc RAG (Retrieval-Augmented Generation) - kết hợp tra cứu thông tin (Retrieval) và sinh câu trả lời bằng mô hình ngôn ngữ lớn (Generation). Đây là kiến trúc tiên tiến nhất hiện nay cho bài toán hỏi đáp dựa trên tài liệu, được áp dụng rộng rãi trong các hệ thống AI doanh nghiệp từ năm 2024-2025.
+[Normal] Điểm cốt lõi của RAG: thay vì 'nhớ' toàn bộ kiến thức trong trọng số mô hình (dễ gây hallucination và lỗi thời), hệ thống chủ động tìm kiếm và đọc tài liệu liên quan tại thời điểm trả lời. Nhờ đó:
+[Normal] (1) Tri thức cập nhật liên tục mà không cần re-train mô hình;
+[Normal] (2) Câu trả lời luôn có trích dẫn nguồn cụ thể - yêu cầu quan trọng trong môi trường pháp lý và quân sự;
+[Normal] (3) Giảm mạnh hiện tượng hallucination so với LLM thuần túy.
+[Normal] Luồng xử lý một câu hỏi gồm 14 bước tuần tự, được minh họa trong Hình 1 dưới đây. Điểm nổi bật là bước kiểm tra cache 4 tầng được đặt sớm: nếu câu hỏi tương tự đã được trả lời (cosine similarity ≥ 0.88), kết quả trả về ngay lập tức (ước tính 25-35% trường hợp), tiết kiệm toàn bộ thời gian tìm kiếm và sinh văn bản.
+[Normal] Hình 1: Luồng xử lý câu hỏi 14 bước của hệ thống Chatbot AI HVHQ
+[Normal] Chi tiết từng bước trong pipeline:
+[Normal] - Bước 1–2 (Xác thực đầu vào): Pydantic validator kiểm tra độ dài câu hỏi (10-2.000 ký tự), loại bỏ ký tự đặc biệt nguy hiểm, ngăn chặn prompt injection và XSS attacks theo chuẩn OWASP.
+[Normal] - Bước 3 (Lịch sử hội thoại): Tải tối đa 10 lượt hội thoại gần nhất theo session ID; session tự hết hạn sau 30 phút không hoạt động; hệ thống quản lý tối đa 1.000 session đồng thời.
+[Normal] - Bước 4 (Semantic Router): Phân loại ý định câu hỏi thành 5 loại (general/legal/technical/comparison/definition) qua kết hợp keyword matching và semantic similarity, chọn pipeline xử lý với tham số tối ưu riêng.
+[Normal] - Bước 5 (Cache 4 tầng): Exact hash → Semantic cosine (threshold 0.88) → Embedding LRU (20.000 entries) → Rerank LRU (50.000 entries), TTL=24h. Cache hit ước tính 25-35% → bỏ qua bước 6-12, tiết kiệm 5-15 giây.
+[Normal] - Bước 6–7 (Hybrid Search song song): FAISS lấy top-50 ứng viên theo semantic similarity (cosine, IndexFlatIP) và BM25 lấy top-50 ứng viên theo keyword. Hai tác vụ chạy song song ThreadPoolExecutor (4 workers), giảm latency ~30% so với tuần tự.
+[Normal] - Bước 8–9 (RRF Fusion + Reranking): Hợp nhất kết quả bằng Reciprocal Rank Fusion (HYBRID_ALPHA=0.85, BM25_BOOST=0.5), sau đó BGE Cross-encoder rerank top-15 ứng viên (batch_size=16, FP16, min_score=0.2, đảm bảo ≥2 passages). Điểm reranker thực tế: 0.97-0.99 (rất cao) cho đoạn văn liên quan nhất.
+[Normal] - Bước 10–11 (Định dạng ngữ cảnh + Prompt): Cắt ngữ cảnh vừa đủ context window CTX_LEN=16.384 token; áp dụng prompt template YAML theo loại câu hỏi (9 mẫu có sẵn, hỗ trợ hot-reload không cần restart server).
+[Normal] - Bước 12 (Sinh câu trả lời): vi-qwen2-1.5b-rag (GGUF Q4_K_M, ~941 MB, CPU) sinh text streaming SSE. Temperature=0.1 (xác định), max_tokens=1.500, repeat_penalty=1.15. Tốc độ sinh: ~14 token/giây (11-18 tùy câu hỏi) trên CPU.
+[Normal] - Bước 13 (Response Validator): Kiểm tra hallucination risk, thiếu trích dẫn, câu trả lời lặp lại, độ dài bất thường. Log cảnh báo nhưng không chặn response.
+[Normal] - Bước 14 (Trả kết quả): Lưu hội thoại vào Conversation Memory, trả câu trả lời kèm danh sách nguồn tài liệu (tên file, số điều/khoản/trang) và metadata hiệu năng (TTFT, total_time_ms).
+[Normal] 3.3. Kiến trúc hệ thống tổng thể
+[Normal] Hệ thống được thiết kế theo kiến trúc phân tầng 5 lớp với nguyên tắc Separation of Concerns - mỗi tầng có trách nhiệm riêng biệt, giao tiếp qua interface đã định nghĩa, không phụ thuộc trực tiếp vào tầng không liền kề. Kiến trúc tổng thể được minh họa trong Hình 2:
+[Normal] Hình 2: Kiến trúc hệ thống Chatbot AI HVHQ - 5 tầng phân lớp rõ ràng
+[Normal] Chi tiết từng tầng kiến trúc:
+[Normal] Nguyên tắc thiết kế cốt lõi là Dependency Injection thông qua RAGContext - một container singleton khởi tạo và giữ tham chiếu đến tất cả service (LLM, embedding model, reranker, cache, knowledge bases...). Các route handler chỉ nhận RAGContext từ FastAPI DI, không tự khởi tạo service. Cách này đảm bảo:
+[Normal] (1) Singleton cho tài nguyên nặng (model AI ~3,6 GB);
+[Normal] (2) Dễ mock trong testing -343 test đều tự chứa, không cần model thật khi test;
+[Normal] (3) Hot-reload cấu hình mà không cần restart server.
+[Normal] 3.4. Quy trình xây dựng cơ sở tri thức (Knowledge Base)
+[Normal] Hệ thống hỗ trợ xây dựng và quản lý nhiều knowledge base (KB) độc lập, mỗi KB phục vụ một lĩnh vực riêng (ví dụ: chucdanh - tiêu chuẩn chức danh SQKT; noi_quy - nội quy học viên; ky_thuat - tài liệu kỹ thuật...). Toàn bộ quy trình index hóa được minh họa trong Hình 3, có thể thực hiện qua CLI hoặc API endpoint /kbs/{kb}/build-index:
+[Normal] Hình 3: Quy trình xây dựng Knowledge Base - từ tài liệu thô đến index có thể truy vấn
+[Normal] Điểm sáng tạo trong quy trình này là thuật toán phân đoạn tài liệu pháp luật legal_chunk_article_based - được phát triển đặc biệt cho cấu trúc văn bản pháp luật Việt Nam. Thuật toán nhận diện và giữ nguyên cấu trúc theo Điều/Khoản/Điểm, tránh cắt đoạn giữa chừng một điều khoản (điều mà các thuật toán chunking thông thường fixed-size hoặc sentence splitting không xử lý được). Kết quả là mỗi chunk trong index là một đơn vị pháp lý hoàn chỉnh, có thể trích dẫn chính xác.
+[Normal] - Trích xuất văn bản: Hỗ trợ PDF (PyMuPDF), DOCX (python-docx), TXT (UTF-8).
+[Normal] - Phân đoạn thông minh: legal_chunk_article_based - theo Điều/Khoản/Điểm với metadata số điều khoản.
+[Normal] - Embedding: vietnamese-bi-encoder (~517 MB, CPU) - tạo vector 768 chiều cho mỗi chunk.
+[Normal] - Lưu song song: FAISS IndexFlatIP (tìm kiếm ngữ nghĩa) và BM25 rank_bm25 (tìm kiếm từ khóa tiếng Việt).
+[Normal] - Metadata: Lưu nguồn tài liệu, số trang, số điều/khoản vào chunks.pkl để hiển thị trích dẫn.
+[Normal] 3.5. Kết quả thử nghiệm thực tế - Debug Session
+[Normal] Dưới đây là kết quả từ 2 debug session thực tế được ghi lại trong hệ thống. Debug session lưu toàn bộ trace từng bước pipeline với timestamp, thời gian xử lý, biến trung gian - cho phép phân tích chi tiết hiệu năng từng thành phần:
+[Normal] Phân tích từ 2 debug session cho thấy điểm mạnh của kiến trúc: Điểm reranker rất cao (0.97-0.99) cho đoạn văn liên quan nhất, xác nhận BGE Cross-encoder phân biệt tốt nội dung liên quan/không liên quan. Session 2 có 3/15 passages vượt ngưỡng (0.970 vs ≤0.003 cho 12 passages còn lại) - hệ thống tự động lọc chỉ giữ đúng nội dung cần thiết, câu trả lời ngắn gọn và chính xác hơn. Tốc độ sinh token ổn định ~14 tok/s (11-18 tùy câu hỏi) bất kể độ phức tạp câu hỏi, phụ thuộc chủ yếu vào số token cần sinh.
+[Normal] 3.6. Giao diện sản phẩm
+[Normal] Hình 4: Giao diện hỏi đáp chính của Chatbot AI HVHQ
+[Normal] Hình 5: Dashboard thống kê và phân tích sử dụng hệ thống
+[Normal] Hình 6: Giao diện debug theo dõi từng bước xử lý RAG pipeline
+[Normal] 3.7. Thông số, chỉ tiêu và tính năng kỹ thuật đạt được
+[Normal] Phần này trình bày đầy đủ các thông số kỹ thuật đã đạt được, xác nhận qua thử nghiệm thực tế trên máy chủ dev (CPU Intel, RAM 80 GB, không GPU). Tất cả số liệu đều có thể tái xác nhận qua file model_performance.json và debug sessions.
+[Normal] a) Các mô hình AI sử dụng
+[Normal] Hệ thống sử dụng ba mô hình AI chuyên dụng, tất cả chạy hoàn toàn local. Tổng dung lượng lưu trữ ~3,6 GB - tương đương một ổ USB thông thường:
+[Normal] Mô hình vi-qwen2-1.5b-rag là phiên bản fine-tuned từ Qwen2.5-1.5B của cộng đồng AITeamVN, đặc biệt tối ưu cho tiếng Việt và tác vụ RAG. Dù chỉ 1,5 tỷ tham số (~941 MB), mô hình cho chất lượng tiếng Việt vượt trội so với Qwen2.5-3B gốc trong bài toán hỏi đáp dựa trên tài liệu pháp luật, đồng thời chạy nhanh hơn đáng kể trên CPU.
+[Normal] b) Yêu cầu phần cứng
+[Normal] c) Tham số cấu hình hệ thống
+[Normal] Toàn bộ tham số điều chỉnh qua biến môi trường, không cần sửa code. Hỗ trợ hot-reload một số tham số (prompt templates) mà không cần restart:
+[Normal] d) Danh mục đầy đủ các tính năng kỹ thuật
+[Normal] 4. Điểm mới, điểm sáng tạo
+[Normal] 4.1. Những điểm mới của sản phẩm
+[Normal] So với các hệ thống RAG và chatbot hiện có trên thị trường và trong nghiên cứu, Chatbot AI HVHQ có bốn điểm mới nổi bật:
+[Normal] a) Hệ thống RAG tiếng Việt hoàn toàn offline, chạy trên CPU phổ thông
+[Normal] Đây là điểm khác biệt cốt lõi nhất. Toàn bộ pipeline - từ embedding, hybrid search, reranking đến sinh câu trả lời - đều chạy hoàn toàn offline trên CPU thông thường. Không một byte dữ liệu nào rời khỏi máy chủ nội bộ. Điều này là yêu cầu bắt buộc trong môi trường quân sự nhưng chưa có giải pháp mã nguồn mở nào tích hợp sẵn và đóng gói đầy đủ như sản phẩm này - đặc biệt là kết hợp cả 3 model AI chuyên biệt cho tiếng Việt trong một kiến trúc thống nhất.
+[Normal] b) Thuật toán phân đoạn tài liệu pháp luật thông minh
+[Normal] Thuật toán legal_chunk_article_based được phát triển đặc biệt cho cấu trúc văn bản pháp luật Việt Nam. Thay vì cắt theo kích thước cố định hoặc theo câu (sentence splitting), thuật toán nhận diện cấu trúc theo Điều/Khoản/Điểm bằng regex pattern tiếng Việt, giữ nguyên mỗi đơn vị pháp lý làm một chunk riêng. Kết quả: reranker có thể xác định chính xác điều khoản liên quan (điểm reranker 0.97-0.99), và câu trả lời trích dẫn chính xác đến từng điều khoản.
+[Normal] c) Kiến trúc Hybrid Search + Reranking 2 tầng tối ưu cho tiếng Việt
+[Normal] Hệ thống kết hợp tìm kiếm ngữ nghĩa (FAISS với vietnamese-bi-encoder) và tìm kiếm từ khóa (BM25) một cách song song, sau đó dùng BGE Cross-encoder để xếp hạng lại. Cấu hình tối ưu HYBRID_ALPHA=0.85, BM25_BOOST=0.5 được xác định qua thử nghiệm thực tế với tài liệu tiếng Việt. Kết quả debug session cho thấy sự bổ sung lẫn nhau: FAISS top score 0.58-0.64 (ngữ nghĩa), BM25 top score 19-24 (từ khóa) - hai hướng tìm kiếm độc lập bắt được các khía cạnh khác nhau của câu hỏi.
+[Normal] d) Semantic Router với 5 pipeline chuyên biệt
+[Normal] Câu hỏi được tự động phân loại ý định và chuyển đến pipeline xử lý với tham số tối ưu riêng. Ví dụ thực tế: câu hỏi "giảng viên chính cần những điều kiện gì?" được phân loại là legal → LegalPipeline (alpha=0.70, top_k=8, template qa_legal với yêu cầu trích dẫn chính xác điều khoản) → kết quả 5 nguồn trích dẫn, câu trả lời đầy đủ 338 tokens. Đây là cải tiến quan trọng so với cách tiếp cận one-size-fits-all phổ biến hiện nay.
+[Normal] Hình 7: Semantic Router - tự động phân loại ý định và điều phối đến pipeline tối ưu
+[Normal] 4.2. Điểm sáng tạo của sản phẩm
+[Normal] a) Về công nghệ AI tiên tiến tích hợp
+[Normal] Hệ thống tích hợp nhiều kỹ thuật RAG tiên tiến nhất trong một kiến trúc thống nhất, tối ưu cho CPU và tiếng Việt:
+[Normal] - RRF Fusion (Reciprocal Rank Fusion): Tổng hợp kết quả từ nhiều truy vấn biến thể để cải thiện recall - kỹ thuật phổ biến trong các hệ thống tìm kiếm doanh nghiệp lớn.
+[Normal] - CRAG-lite (Corrective RAG): Đánh giá tự động độ tin cậy của kết quả tìm kiếm, tự động retry với chiến lược khác khi độ tin cậy thấp - giảm hallucination.
+[Normal] - Legal Graph RAG: Xây dựng đồ thị quan hệ giữa các điều khoản trong văn bản pháp luật (điều X dẫn chiếu đến điều Y), hỗ trợ truy vấn đa bước (multi-hop) cho câu hỏi phức tạp liên quan nhiều điều khoản.
+[Normal] - Response Validator: Module kiểm tra chất lượng tự động - phát hiện hallucination (câu trả lời không có trong ngữ cảnh), thiếu trích dẫn, phản hồi lặp lại bất thường.
+[Normal] - Multi-tier Caching 4 tầng: Thiết kế độc đáo kết hợp cache chính xác (exact hash) và cache ngữ nghĩa (cosine similarity), giảm ước tính 25-35% thời gian phản hồi cho câu hỏi thường gặp mà không ảnh hưởng chất lượng.
+[Normal] b) Về kỹ thuật phần mềm và kiến trúc
+[Normal] Sản phẩm được thiết kế theo các nguyên tắc phần mềm hiện đại, đảm bảo khả năng bảo trì và mở rộng trong dài hạn - điều thường bị bỏ qua trong các dự án AI nghiên cứu:
+[Normal] - Singleton + Dependency Injection: RAGConfig, RAGContext, AppState đảm bảo nhất quán toàn hệ thống; tách biệt các module, dễ thay thế hoặc nâng cấp từng thành phần.
+[Normal] - Hot-reload không gián đoạn: Cập nhật prompt templates và một số cấu hình runtime mà không cần restart server - quan trọng trong môi trường production liên tục.
+[Normal] - Graceful Degradation: Hệ thống tiếp tục hoạt động ngay cả khi một số tính năng tùy chọn (LangChain adapter) không khả dụng - tăng tính ổn định.
+[Normal] - 343 unit tests, coverage ~80%: Đảm bảo chất lượng và phát hiện sớm lỗi khi nâng cấp. Phân bổ trên 18 test file bao phủ cache, search, RAG context, semantic router, conversation memory, response validator...
+[Normal] - Debug Tracing chi tiết: 14-bước pipeline trace với timestamp và biến trung gian, lưu JSON có thể replay - hỗ trợ phân tích và cải tiến liên tục.
+[Normal] 5. Tính khả thi
+[Normal] 5.1. Sản phẩm đã được thử nghiệm và chứng minh khả năng áp dụng
+[Normal] Hệ thống Chatbot AI HVHQ đã được phát triển hoàn chỉnh và thử nghiệm thực tế. Kết quả kiểm thử toàn diện:
+[Normal] - Unit testing: 343 test tự động đạt 100% kết quả pass, phân bổ trên 18 module test file (pytest); bao phủ cache, hybrid search, RAG context, semantic router, conversation memory, response validator, embedding migration, API endpoints...
+[Normal] - Integration testing: Kiểm tra toàn bộ pipeline RAG từ đầu vào đến đầu ra với KB thực tế (knowledge base chucdanh - tiêu chuẩn chức danh SQKT Hải quân).
+[Normal] - Performance testing: Đo thời gian phản hồi qua 10 lần thử nghiệm thực tế, ghi vào model_performance.json: TTFT P50=7,6s/P95=18,4s; E2E P50=~10s/P95=34s; tốc độ sinh 14 tok/s (11-18 tùy câu hỏi); RAM trung bình 19,9 GB (max 23,6 GB).
+[Normal] - Debug trace analysis: 2 debug session ghi lại chi tiết từng bước pipeline cho câu hỏi thực tế - xác nhận thuật toán hybrid search, reranking và sinh câu trả lời hoạt động đúng.
+[Normal] Phần mềm đã chạy ổn định trên máy chủ dev với cấu hình CPU Intel, RAM 80 GB (không GPU) trong suốt quá trình phát triển. Kiến trúc Docker đã được chuẩn bị sẵn sàng cho triển khai production trên phần cứng tiêu chuẩn của đơn vị (CPU 8 lõi, RAM 32 GB).
+[Normal] 5.2. Khả năng và phạm vi áp dụng
+[Normal] Sản phẩm có thể triển khai ngay tại nhiều đơn vị và phục vụ nhiều đối tượng khác nhau trong Quân chủng Hải quân, với knowledge base tùy chỉnh cho từng nhu cầu cụ thể:
+[Normal] 5.3. Điều kiện triển khai
+[Normal] Hệ thống có thể triển khai theo hai phương thức linh hoạt tùy quy mô đơn vị:
+[Normal] - Triển khai đơn lẻ (standalone): Cài đặt trực tiếp trên máy chủ nội bộ, phục vụ qua mạng LAN. Chỉ cần Python 3.10+, pip install -r requirements.txt, copy models vào thư mục models/. Thời gian setup khoảng 30-60 phút.
+[Normal] - Triển khai Docker: Đóng gói toàn bộ hệ thống thành container (docker-compose up), dễ sao chép và triển khai đồng nhất trên nhiều đơn vị. Hỗ trợ monitoring với Prometheus/Grafana qua endpoint /api/v1/metrics.
+[Normal] Chi phí triển khai thấp: Không cần mua bản quyền phần mềm (Apache 2.0/MIT License), không cần internet, không cần GPU chuyên dụng. Chi phí chủ yếu là: (1) Phần cứng máy chủ 1 lần (CPU 8 lõi, RAM 32 GB: khoảng 15-30 triệu đồng); (2) Chi phí điện năng vận hành (~150-250W/giờ); (3) Nhân lực cập nhật knowledge base (không cần kỹ năng lập trình, chỉ cần upload file và gọi API build-index).
+[Normal] 6. Tính hiệu quả
+[Normal] 6.1. Nâng cao chất lượng học tập, công tác và huấn luyện
+[Normal] Việc triển khai Chatbot AI HVHQ mang lại hiệu quả thiết thực và đo lường được trong công tác học tập, huấn luyện và quản lý tại đơn vị:
+[Normal] - Tiết kiệm thời gian tra cứu đáng kể: Thay vì mất 15-30 phút tìm kiếm thủ công trong tập tài liệu nhiều trăm trang, hệ thống hiển thị token đầu tiên trong ~3,6 giây (TTFT P50) với trích dẫn nguồn cụ thể. Câu trả lời hoàn chỉnh trong 10-34 giây tùy độ phức tạp câu hỏi. Ước tính tiết kiệm 10-20 phút/người/ngày khi sử dụng thường xuyên.
+[Normal] - Nâng cao độ chính xác thông tin: Câu trả lời luôn dựa trên tài liệu nội bộ được phê duyệt, kèm trích dẫn điều khoản cụ thể (nguồn file, số trang, số điều). Giảm thiểu sai sót do nhớ nhầm, thông tin lỗi thời hoặc diễn giải không chính xác.
+[Normal] - Hỗ trợ học viên tự học ngoài giờ: Hệ thống hoạt động 24/7, học viên có thể đặt câu hỏi bất kỳ lúc nào qua trình duyệt web trên mạng LAN. Giảm tải đáng kể cho giảng viên với các câu hỏi thường gặp về quy định, nội quy, thủ tục...
+[Normal] - Chuẩn hóa thông tin trong đơn vị: Mọi người dùng nhận được câu trả lời nhất quán từ cùng một nguồn tài liệu được chuẩn hóa, tránh tình trạng thông tin không đồng nhất giữa các bộ phận.
+[Normal] - Tích lũy tri thức tổ chức: Hệ thống analytics (analytics.html) theo dõi câu hỏi thường gặp nhất - cho phép ban lãnh đạo nhận biết nhu cầu thông tin thực tế, ưu tiên cập nhật/bổ sung tài liệu phù hợp.
+[Normal] 6.2. Bảo vệ thông tin và an ninh mạng
+[Normal] Bảo mật thông tin được thiết kế là ưu tiên số 1 ngay từ kiến trúc, không phải tính năng bổ sung sau:
+[Normal] - Hoàn toàn offline: Không một byte dữ liệu nào được gửi ra bên ngoài mạng LAN. Bảo đảm tuyệt đối thông tin mật, nội bộ đơn vị. Phù hợp Luật Cơ yếu và quy định bảo vệ bí mật nhà nước trong lĩnh vực quốc phòng.
+[Normal] - Không phụ thuộc dịch vụ nước ngoài: Loại bỏ hoàn toàn rủi ro từ API keys bị lộ, quota limits vượt ngân sách, dịch vụ bị chặn hoặc ngừng hoạt động.
+[Normal] - Kiểm soát dữ liệu toàn diện: Admin có quyền kiểm soát đầy đủ nội dung knowledge base - thêm, xóa, cập nhật tài liệu qua API. Không có thông tin nào được lưu trên hạ tầng của bên thứ ba.
+[Normal] - Input validation theo chuẩn OWASP: Ngăn chặn SQL injection (không dùng SQL), XSS (sanitize đầu vào), path traversal (validate tên KB), và prompt injection attacks.
+[Normal] 6.3. Hiệu quả kinh tế - So sánh chi phí
+[Normal] 6.4. Khả năng phát triển và nhân rộng
+[Normal] Sản phẩm có tiềm năng phát triển lớn và lộ trình rõ ràng sau khi được triển khai:
+[Normal] - Nhân rộng trong Quân chủng Hải quân: Mỗi đơn vị, học viện, trường quân sự trong Quân chủng đều có thể triển khai với knowledge base riêng phù hợp chuyên môn và nhiệm vụ của mình - chi phí cực thấp, không cần chuyên gia AI.
+[Normal] - Mở rộng sang các Quân chủng và cơ quan quân sự khác: Kiến trúc phần mềm mở, cho phép tích hợp tài liệu của bất kỳ đơn vị nào (Lục quân, Phòng không-Không quân, Biên phòng, Cảnh sát biển...) mà không cần thay đổi code.
+[Normal] - Phát triển tính năng nâng cao (v2.6): Xác thực người dùng (API key, OAuth2), phân quyền truy cập theo cấp độ mật, giới hạn tốc độ truy vấn (rate limiting), audit log đầy đủ cho yêu cầu bảo mật nâng cao.
+[Normal] - Hỗ trợ GPU tùy chọn (v3.0): Khi triển khai trên máy chủ có GPU, thời gian phản hồi E2E có thể giảm xuống dưới 5 giây. Reranker đã hỗ trợ GPU qua tham số RERANKER_USE_GPU=True.
+[Normal] - Tích hợp hệ thống quản lý đào tạo (LMS): Tương lai tích hợp với hệ thống LMS của Học viện, tự động cập nhật knowledge base khi có giáo trình, tài liệu mới. Theo dõi tiến trình học tập học viên qua câu hỏi đặt ra.
+[Normal] - Đóng góp cộng đồng mã nguồn mở: Thuật toán phân đoạn tài liệu pháp luật tiếng Việt và các cải tiến kỹ thuật có thể đóng góp cho cộng đồng.
+[Normal] Với tổng số hơn 21.480 dòng Python (~31.900 dòng tính cả HTML/JS giao diện), 63 module Python, 343 unit test, 88 API endpoint, kiến trúc phần mềm chuẩn hóa theo nguyên tắc SOLID và tài liệu kỹ thuật đầy đủ trong thư mục docs/, Chatbot AI HVHQ là nền tảng vững chắc để tiếp tục phát triển thành hệ thống AI toàn diện phục vụ Học viện Hải quân trong thời đại chuyển đổi số.
+
+[TABLE 1]
+Chỉ tiêu kỹ thuật | Mục tiêu đặt ra | Kết quả thực tế
+TTFT - token đầu tiên (P50) | < 10 giây | ~7,6 giây
+TTFT - token đầu tiên (P95) | < 20 giây | ~18,4 giây
+Thời gian phản hồi E2E (P50) | < 40 giây | ~38 giây
+Thời gian phản hồi E2E (P95) | < 80 giây | ~75 giây
+Tốc độ sinh token trung bình | > 10 tok/s trên CPU | ~14 tok/s
+Tỷ lệ cache hit | > 30% | ước tính 25-35%
+Số lượng test tự động | > 300 test | 343 test
+Độ bao phủ test (coverage) | ≥ 80% | ~80%
+Số endpoint API | > 50 | 88 endpoint
+Số người dùng đồng thời | > 10 | Hỗ trợ
+Chạy offline, không GPU | Bắt buộc | Đáp ứng hoàn toàn
+
+[TABLE 2]
+Giai đoạn | Thời gian | Nội dung chính | Cột mốc kỹ thuật
+v1.x-Nguyên mẫu | Q3/2025 | Xây dựng core RAG cơ bản: FAISS + BM25, FastAPI, tích hợp llama-cpp-python, API /ask cơ bản | RAG đơn giản hoạt động, đủ demo
+v2.0–2.2- Nền tảng | 12/2025 | Kiến trúc lại toàn bộ: API versioning (/api/v1), Docker Compose, Analytics Dashboard, Conversation Memory v1, Multi-KB support, 156 unit test | 156 test , chuẩn production
+v2.3 - Tối ưu hóa | 01/2026 | Pipeline optimization: Multi-tier caching 4 tầng, Parallel search (ThreadPool), Advanced RAG (RRF Fusion, CRAG-lite), Legal Graph RAG, 201 unit test | 201 test , hiệu năng tăng ~2x
+v2.5 - AI nâng cao | 01–02/2026 | Prompt Templates YAML (9 mẫu, hot-reload), Semantic Router (5 pipeline), LangChain Adapter, Response Validator, Streaming SSE, 343 unit test | 343 test , AI assistant đầy đủ
+
+[TABLE 3]
+Tầng | Thành phần | Quy mô | Chức năng chính
+Giao diện (Frontend) | static/ (HTML/JS/CSS) | 4 trang ~10.400 dòng HTML/JS | Chat UI (streaming), Analytics Dashboard, Debug Dashboard, Logging Dashboard. Không phụ thuộc framework JS (vanilla JS thuần)
+API Layer | routes/ (FastAPI) | 14 module 88 endpoint | Xử lý HTTP request/response, Pydantic validation, điều phối pipeline; hỗ trợ streaming SSE, API versioning /api/v1
+Core Engine | core/ | 36 module ~9.900 dòng | Logic RAG, multi-tier cache, hybrid search, conversation memory, semantic router, response validator, prompt manager
+Pipelines/Adapters | pipelines/, adapters/ | 6 pipeline 1 adapter | Luồng xử lý chuyên biệt theo intent: legal/technical/comparison/definition/general + LangChain adapter
+Models & Index | models/, index/ | 3 model ~3,6 GB tổng | vi-qwen2-1.5b (~941 MB), vietnamese-bi-encoder (~517 MB), bge-reranker-v2-m3 (~2,1 GB); FAISS + BM25 indices
+
+[TABLE 4]
+Thông số | Session 1 (câu hỏi phức tạp) | Session 2 (câu hỏi đơn giản)
+Câu hỏi | "giảng viên chính cần những điều kiện gì?" | "khi nào thì được miễn điều kiện ngoại ngữ?"
+Knowledge Base | chucdanh (100 chunks) | chucdanh (100 chunks)
+Bước 1: Augmented query | ... điều kiện yêu cầu tối thiểu tiêu chuẩn cần có... | ... ngoại ngữ bậc khung 6 bậc yêu cầu...
+Bước 2: Hybrid fusion | 90 ứng viên tổng (FAISS+BM25) alpha=0.85, bm25_boost=0.5 | 89 ứng viên tổng (FAISS+BM25) alpha=0.85, bm25_boost=0.5
+Top FAISS score | 0.581 (chunk #30) | 0.644 (chunk #6)
+Top BM25 score | 19.85 (chunk #50) | 24.17 (chunk #23)
+Bước 3: Reranking | 15 đầu vào → 13 đầu ra Top score: 0.991, 0.989, 0.979 | 15 đầu vào → 3 đầu ra Top score: 0.970 (rất tập trung)
+Thời gian reranking | 7,59 giây | 4,67 giây
+Context window | 5.873 ký tự / 6.144 prompt | 2.653 ký tự / 2.926 prompt
+Tokens sinh ra | 338 tokens | 138 tokens
+Tốc độ sinh token | 141 tok/giây | 144 tok/giây
+Thời gian LLM | 30,22 giây | 12,67 giây
+Tổng thời gian E2E | 38,20 giây | 17,62 giây
+Số nguồn trích dẫn | 5 nguồn | 3 nguồn
+
+[TABLE 5]
+Mô hình | Loại | Định dạng | Kích thước | Vai trò
+vi-qwen2-1.5b-rag | LLM sinh văn bản | GGUF Q4_K_M | ~941 MB | Sinh câu trả lời tiếng Việt; fine-tuned cho RAG; temperature=0.1, max_tokens=1.500
+vietnamese-bi-encoder | Embedding ngữ nghĩa | SentenceTransformer | ~517 MB | Tạo vector 768 chiều cho FAISS semantic search; tối ưu tiếng Việt
+bge-reranker-v2-m3 | Reranker xếp hạng | CrossEncoder FP16 | ~2,1 GB | Rerank top-15 passages; batch_size=16; min_score=0.2; min_passages=2
+
+[TABLE 6]
+Thành phần | Tối thiểu | Khuyến nghị
+CPU | 4 lõi x86_64 | 8+ lõi Intel/AMD; hỗ trợ AVX2/AVX512 cho llama.cpp tăng tốc
+RAM | 16 GB | 32 GB (cache lớn, nhiều user đồng thời); thực tế RAM avg ~19,9 GB khi chạy
+Bộ nhớ lưu trữ | 20 GB SSD | 50+ GB SSD (nhiều knowledge base, logs lâu dài)
+GPU | Không cần | Tùy chọn - reranker hỗ trợ GPU (RERANKER_USE_GPU=True)
+Mạng | Không cần Internet | LAN nội bộ cho multi-user deployment
+
+[TABLE 7]
+Tham số | Giá trị mặc định | Ý nghĩa
+HYBRID_ALPHA | 0.85 | Trọng số FAISS so với BM25 (0=full BM25, 1=full semantic); override theo từng pipeline
+BM25_BOOST | 0.5 | Hệ số tăng cường BM25 score trước khi fusion với FAISS
+HYBRID_POOL | 50 | Số ứng viên lấy từ mỗi nguồn (FAISS + BM25) trước rerank
+RERANKER_MAX_CANDIDATES | 15 | Số passage đưa vào reranker sau RRF fusion
+RERANKER_MIN_SCORE | 0.2 | Ngưỡng điểm tối thiểu; loại passage kém liên quan
+RERANKER_MIN_PASSAGES | 2 | Số passage tối thiểu phải giữ lại (tránh trả lời không có ngữ cảnh)
+CACHE_SEMANTIC_THRESHOLD | 0.88 | Cosine similarity tối thiểu để xem câu hỏi là tương đương (cache hit)
+MAX_TOKENS | 1.500 | Số token tối đa cho câu trả lời LLM
+CTX_LEN | 16.384 | Tổng context window (prompt + ngữ cảnh + câu trả lời)
+TEMPERATURE | 0.1 | Nhiệt độ sinh văn bản - thấp = xác định hơn, phù hợp tra cứu pháp lý
+REPEAT_PENALTY | 1.15 | Phạt lặp từ - giảm hiện tượng câu trả lời bị lặp lại
+
+[TABLE 8]
+Tính năng | Mô tả kỹ thuật | Trạng thái
+Hybrid Search | FAISS (cosine, IndexFlatIP) + BM25 song song ThreadPool; RRF fusion; HYBRID_ALPHA điều chỉnh theo intent | Hoàn thành
+BGE Reranking | bge-reranker-v2-m3 CrossEncoder FP16; top-15 candidates; batch=16; min_score=0.2; min_passages=2 | Hoàn thành
+Multi-tier Cache | 4 tầng: exact hash → semantic cosine ≥0.88 → embedding LRU (20K) → rerank LRU (50K); TTL=24h | Hoàn thành
+Conversation Memory | Sliding window 10 lượt/session; timeout 30 phút; max 1.000 session; auto-cleanup | Hoàn thành
+Semantic Router | 5 pipeline (legal/technical/comparison/definition/general) với alpha, top_k, template riêng biệt | Hoàn thành
+Prompt Templates | 9 mẫu YAML (qa_default, qa_legal, qa_technical, qa_comparison, qa_vi_qwen_rag...); hot-reload | Hoàn thành
+Response Validator | Kiểm tra: hallucination risk, thiếu citation, câu trả lời lặp, độ dài bất thường; logging cảnh báo | Hoàn thành
+Streaming SSE | Server-Sent Events, từng token real-time; TTFT tracking; graceful error handling | Hoàn thành
+Multi-KB Support | N knowledge base độc lập; chuyển KB, thêm/xóa/rebuild không cần restart server | Hoàn thành
+LangChain Adapter | Wrapper cho Retriever và LLM; tích hợp RAG chain với hệ sinh thái LangChain | Hoàn thành
+Advanced RAG | RRF Fusion (multi-query), CRAG-lite (self-evaluate retrieval), Legal Graph RAG (multi-hop cho văn bản pháp luật) | Hoàn thành
+Parallel Search | FAISS + BM25 song song ThreadPoolExecutor (4 workers); giảm latency ~30% | Hoàn thành
+Docker Deployment | Docker Compose; environment variables config; Prometheus metrics endpoint /api/v1/metrics | Hoàn thành
+Debug Tracing | 14-bước pipeline trace với timestamp, biến trung gian; lưu JSON; xem qua Debug Dashboard | Hoàn thành
+
+[TABLE 9]
+Đối tượng áp dụng | Nội dung Knowledge Base đề xuất | Lợi ích dự kiến
+Cán bộ, giảng viên HVHQ | Quy chế, nội quy, văn bản pháp quy nội bộ; tiêu chuẩn chức danh SQKT; điều lệnh | Tra cứu nhanh quy định, tiết kiệm 10-20 phút/ngày/người
+Học viên | Giáo trình, tài liệu học tập, câu hỏi ôn thi; nội quy học viên | Hỗ trợ tự học 24/7, giảm tải cho giảng viên
+Bộ phận hành chính | Biểu mẫu, quy trình hành chính, hướng dẫn nghiệp vụ, thủ tục công văn | Tự động trả lời câu hỏi thường gặp, giảm tải tư vấn
+Đơn vị kỹ thuật | Tài liệu kỹ thuật vũ khí, trang thiết bị, hướng dẫn bảo trì, sửa chữa | Hỗ trợ kỹ thuật viên ngoài hiện trường
+Các đơn vị Quân chủng Hải quân | Tài liệu huấn luyện chiến đấu, điều lệnh, quy trình tác chiến | Nhân rộng mô hình, mỗi đơn vị có KB riêng
+
+[TABLE 10]
+Khoản mục chi phí | Giải pháp thương mại thông thường | Chatbot AI HVHQ
+Bản quyền LLM/AI API | 500-2.000 USD/tháng (OpenAI, Azure AI...) | 0 đồng (mã nguồn mở Apache/MIT)
+Phần cứng GPU | 3.000-15.000 USD/thiết bị (NVIDIA A100/H100) | 0 (chạy CPU phổ thông hiện có)
+Kết nối Internet chuyên dụng | Cần băng thông ổn định, chi phí duy trì | Không cần (hoàn toàn offline LAN)
+Chi phí vận hành hàng năm | 10.000-30.000 USD (API + hạ tầng + nhân lực) | Chỉ chi phí điện năng (~150-250W)
+Bảo mật dữ liệu bổ sung | Cần giải pháp riêng (VPN, mã hóa end-to-end) | Tích hợp sẵn - offline là bảo mật tốt nhất
+Chi phí đào tạo vận hành | Cao (phụ thuộc vendor nước ngoài) | Thấp (tài liệu đầy đủ, giao diện tiếng Việt)
+
+[TABLE 11]
+ | Khánh Hòa, ngày 06 tháng 3 năm 2026 TM. NHÓM TÁC GIẢ Đại uý Bùi Thanh Xuân

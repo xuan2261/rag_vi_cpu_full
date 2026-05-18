@@ -251,6 +251,27 @@ class TestExactPatterns:
         assert cao_cap_key in EXACT_ROLE_RANK_PATTERNS
         assert chinh_key in EXACT_ROLE_RANK_PATTERNS
 
+class TestQueryRoleRankDetection:
+    """Test suite for detect_role_and_rank_from_query including typo handling"""
+
+    def test_detect_typo_khoi_dau(self):
+        """Test detection of 'khởi đầu' with common typos"""
+        from utils.legal_utils import detect_role_and_rank_from_query
+
+        # Correct spelling
+        role, rank = detect_role_and_rank_from_query("Giảng viên khởi đầu cần gì?")
+        assert rank == "khoi_dau"
+
+        # Typos
+        typos = ["khời đầu", "khơi đầu", "khỏi đầu"]
+        for typo in typos:
+            role, rank = detect_role_and_rank_from_query(f"Giảng viên {typo} cần điều kiện gì?")
+            assert rank == "khoi_dau", f"Failed to detect rank 'khoi_dau' for typo: {typo}"
+            
+        # Typo without role
+        role, rank = detect_role_and_rank_from_query("khỏi đầu")
+        assert role is None
+        assert rank == "khoi_dau"
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])

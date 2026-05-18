@@ -8,12 +8,26 @@ import time
 from typing import Dict, Iterator, List
 
 from core.config_values import get_config
-from core.response_validator import validate_and_retry_response
+from core.text_processing import normalize_streaming_answer_text
 from .state import get_app_state
+
+
+def _collect_context_article_evidence(ctx_items: List[Dict]) -> List[str]:
+    evidence = []
+    for item in ctx_items:
+        meta = item.get("meta", {}) if isinstance(item, dict) else {}
+        for key in ("article", "article_full"):
+            value = meta.get(key, "")
+            if value:
+                evidence.append(str(value))
+        text = str(item.get("text", "")) if isinstance(item, dict) else ""
+        evidence.extend(re.findall(r"[^\n]*(?:Điều\s+\d+)[^\n]*", text))
+    return evidence
 
 
 def create_streaming_response_generator(
     req,
+    pipe_cfg: Dict,
     debug_session_id: str,
     emb_model,
     llm,
@@ -82,6 +96,7 @@ def create_streaming_response_generator(
         gen_params = get_config().get_generation_params(
             req.llm_model or current_llm_path or ""
         )
+        max_tokens = min(gen_params["max_tokens"], pipe_cfg.get("max_tokens", gen_params["max_tokens"]))
 
         chat_kwargs = {
             "messages": [
@@ -89,7 +104,7 @@ def create_streaming_response_generator(
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": gen_params["temperature"],
-            "max_tokens": gen_params["max_tokens"],
+            "max_tokens": max_tokens,
             "top_p": gen_params.get("top_p", get_config().TOP_P),
             "repeat_penalty": gen_params.get("repeat_penalty", get_config().REPEAT_PENALTY),
             "stream": True,
@@ -102,6 +117,8 @@ def create_streaming_response_generator(
 
         full_answer = ""
         tokens_count = 0
+        is_thinking = False
+        buffer = ""
 
         for chunk in stream:
             if chunk and "choices" in chunk and len(chunk["choices"]) > 0:
@@ -114,15 +131,54 @@ def create_streaming_response_generator(
                         rag_logger.info("STREAMING", f"Time to first token: {time_to_first_token*1000:.1f}ms")
 
                     full_answer += content
-                    tokens_count += 1
+                    buffer += content
 
-                    chunk_data = {
-                        "type": "content",
-                        "data": {"content": content, "tokens_so_far": tokens_count},
-                    }
-                    if tokens_count == 1:
-                        chunk_data["data"]["time_to_first_token"] = time_to_first_token
-                    yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+                    while buffer:
+                        if not is_thinking:
+                            think_idx = buffer.find("<think>")
+                            if think_idx != -1:
+                                if think_idx > 0:
+                                    pre_think = buffer[:think_idx]
+                                    tokens_count += 1
+                                    chunk_data = {"type": "content", "data": {"content": pre_think, "tokens_so_far": tokens_count}}
+                                    if tokens_count == 1: chunk_data["data"]["time_to_first_token"] = time_to_first_token
+                                    yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+
+                                is_thinking = True
+                                buffer = buffer[think_idx + len("<think>"):]
+                            else:
+                                partial = False
+                                for i in range(1, len("<think>")):
+                                    if buffer.endswith("<think>"[:i]):
+                                        safe_part = buffer[:-i]
+                                        if safe_part:
+                                            tokens_count += 1
+                                            chunk_data = {"type": "content", "data": {"content": safe_part, "tokens_so_far": tokens_count}}
+                                            if tokens_count == 1: chunk_data["data"]["time_to_first_token"] = time_to_first_token
+                                            yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+                                        buffer = buffer[-i:]
+                                        partial = True
+                                        break
+
+                                if not partial:
+                                    tokens_count += 1
+                                    chunk_data = {"type": "content", "data": {"content": buffer, "tokens_so_far": tokens_count}}
+                                    if tokens_count == 1: chunk_data["data"]["time_to_first_token"] = time_to_first_token
+                                    yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+                                    buffer = ""
+                                else:
+                                    break
+                        else:
+                            end_idx = buffer.find("</think>")
+                            if end_idx != -1:
+                                is_thinking = False
+                                buffer = buffer[end_idx + len("</think>"):]
+                                if buffer.startswith("\n"):
+                                    buffer = buffer[1:]
+                                if buffer.startswith("\n"):
+                                    buffer = buffer[1:]
+                            else:
+                                break
 
         try:
             generation_time = rag_logger.end_timer("llm_generation", log_result=False)
@@ -130,15 +186,21 @@ def create_streaming_response_generator(
             rag_logger.debug("STREAMING", "Non-critical: failed to end llm_generation timer")
             generation_time = 0.0
 
-        ctx_articles = [item.get("meta", {}).get("article", "") for item in ctx_items]
-        ans = clean_response_text(full_answer, question=req.question, ctx_articles=ctx_articles)
-
-        # Validate response quality — retry/fallback if echo or false not-found
-        ans = validate_and_retry_response(
-            ans=ans, context=context, question=req.question,
-            ctx_items=ctx_items, llm=llm, config=get_config(),
-            clean_response_text=clean_response_text, nice_title=nice_title,
+        raw_stream_answer = full_answer
+        ctx_articles = _collect_context_article_evidence(ctx_items)
+        cleaned_answer = clean_response_text(
+            raw_stream_answer,
+            question=req.question,
+            ctx_articles=ctx_articles,
         )
+        ans, normalization_actions = normalize_streaming_answer_text(
+            cleaned_answer,
+            question=req.question,
+            context=context,
+            num_passages=len(ctx_items),
+        )
+        raw_to_clean_changed = raw_stream_answer.strip() != cleaned_answer.strip()
+        clean_to_final_changed = cleaned_answer.strip() != ans.strip()
 
         total_time = time.perf_counter() - request_start_time
         tokens_per_second = tokens_count / generation_time if generation_time > 0 else 0
@@ -200,6 +262,12 @@ def create_streaming_response_generator(
             temperature=gen_params["temperature"],
             max_tokens=gen_params["max_tokens"],
             time_to_first_token=time_to_first_token or 0,
+            raw_stream_answer=raw_stream_answer,
+            cleaned_answer=cleaned_answer,
+            final_answer=ans,
+            raw_to_clean_changed=raw_to_clean_changed,
+            clean_to_final_changed=clean_to_final_changed,
+            normalization_actions=normalization_actions,
             answer_preview=ans[:200] + "..." if ans and len(ans) > 200 else ans,
         )
         rag_debugger.breakpoint(
@@ -209,6 +277,12 @@ def create_streaming_response_generator(
             retrieval_time=retrieval_time, tokens_used=tokens_count,
             tokens_per_second=tokens_per_second, context_length=len(context),
             context_passages_count=len(re.findall(r'^\[\d+\]', context, re.MULTILINE)),
+            raw_stream_answer=raw_stream_answer,
+            cleaned_answer=cleaned_answer,
+            final_answer=ans,
+            raw_to_clean_changed=raw_to_clean_changed,
+            clean_to_final_changed=clean_to_final_changed,
+            normalization_actions=normalization_actions,
             llm_model_used=req.llm_model or current_llm_path,
             emb_model_used=req.emb_model or current_emb_path,
             reranker_used=req.use_reranker, hybrid_search_used=req.use_hybrid,
@@ -256,6 +330,8 @@ def create_streaming_response_generator(
             final_data["data"]["debug"] = {
                 "session_id": debug_session_id,
                 "summary": debug_summary.summary if debug_summary else None,
+                "raw_to_clean_changed": raw_to_clean_changed,
+                "clean_to_final_changed": clean_to_final_changed,
             }
         else:
             rag_debugger.end_session(debug_session_id)

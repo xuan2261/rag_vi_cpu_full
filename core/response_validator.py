@@ -362,7 +362,7 @@ def validate_and_retry_response(
                 {"role": "user", "content": retry_prompt},
             ],
             temperature=0.05,
-            max_tokens=config.MAX_TOKENS,
+            max_tokens=min(512, config.MAX_TOKENS),
             top_p=config.TOP_P,
             repeat_penalty=1.15,
         )

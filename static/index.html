@@ -832,6 +832,7 @@
             .answer-content {
                 font-size: 15px;
                 line-height: 1.7;
+                color: var(--text-primary);
             }
 
             /* Table styling for markdown tables */
@@ -909,16 +910,17 @@
             }
 
             .answer-list {
-                margin: 12px 0;
-                padding-left: 8px;
+                margin: 6px 0;
+                padding-left: 4px;
                 list-style: none;
             }
 
             .answer-list > li {
-                margin-bottom: 10px;
-                line-height: 1.7;
-                padding-left: 20px;
+                margin-bottom: 5px;
+                line-height: 1.55;
+                padding-left: 16px;
                 position: relative;
+                color: var(--text-primary);
             }
 
             .answer-list > li::before {
@@ -927,8 +929,13 @@
                 left: 0;
                 color: var(--accent);
                 font-weight: bold;
-                font-size: 18px;
-                line-height: 1.4;
+                font-size: 14px;
+                line-height: 1.55;
+            }
+
+            .answer-list > li > p {
+                margin: 0;
+                text-align: left;
             }
 
             .answer-list > li > strong:first-child {
@@ -936,15 +943,15 @@
             }
 
             .answer-numbered-list {
-                margin: 16px 0;
+                margin: 8px 0;
                 padding-left: 8px;
                 list-style: none;
                 counter-reset: numbered-item var(--start-num, 0);
             }
 
             .answer-numbered-list > li {
-                margin-bottom: 16px;
-                line-height: 1.7;
+                margin-bottom: 8px;
+                line-height: 1.55;
                 position: relative;
                 padding-left: 36px;
                 counter-increment: numbered-item;
@@ -1262,8 +1269,8 @@
 
             /* Enhanced typography for answers */
             .answer-content p {
-                margin-bottom: 12px;
-                text-align: justify;
+                margin-bottom: 8px;
+                text-align: left;
             }
 
             .answer-content p:last-child {
@@ -1273,6 +1280,18 @@
             .answer-content strong {
                 color: var(--accent);
                 font-weight: 600;
+            }
+
+            .answer-content h3 {
+                color: var(--accent);
+                font-size: 16px;
+                margin: 16px 0 8px;
+                padding-bottom: 4px;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .answer-content h3:first-child {
+                margin-top: 0;
             }
 
             .answer-content ul li::marker {
@@ -2222,6 +2241,439 @@
                 messagesContainer.scrollTop = messagesContainer.scrollHeight;
             }
 
+            function getCitationNumber(citation, fallbackIndex) {
+                const rawNumber =
+                    citation && typeof citation === "object"
+                        ? citation.citation_number
+                        : null;
+                const parsed = Number(rawNumber);
+                return Number.isFinite(parsed) && parsed > 0
+                    ? parsed
+                    : fallbackIndex + 1;
+            }
+
+            function getUsedCitationNumbers(content) {
+                const used = new Set();
+                const normalized = normalizeCitationPlaceholdersForDisplay(
+                    content,
+                );
+                const matches = normalized.matchAll(/\[(\d+)\]/g);
+                for (const match of matches) {
+                    used.add(Number(match[1]));
+                }
+                return used;
+            }
+
+            function filterCitationsForAnswer(content, citations) {
+                return getVisibleCitationEntries(content, citations).map(
+                    (entry) => entry.citation,
+                );
+            }
+
+            function getVisibleCitationEntries(content, citations) {
+                if (!Array.isArray(citations) || citations.length === 0) {
+                    return [];
+                }
+                const used = getUsedCitationNumbers(content);
+                if (used.size === 0) return [];
+                return citations
+                    .map((citation, index) => {
+                        const originalCitationNumber = getCitationNumber(
+                            citation,
+                            index,
+                        );
+                        return { citation, originalCitationNumber };
+                    })
+                    .filter((entry) => used.has(entry.originalCitationNumber));
+            }
+
+            function renderCitationCards(entries) {
+                if (!Array.isArray(entries) || entries.length === 0) return "";
+                return entries
+                    .map((entry) => {
+                        const citationNumber = entry.originalCitationNumber;
+                        const citationText = getCitationDisplayText(
+                            entry.citation,
+                            citationNumber,
+                        );
+                        const shortText =
+                            citationText.length > 60
+                                ? citationText.substring(0, 60) + "..."
+                                : citationText;
+                        return `<span class="citation" data-citation-id="${citationNumber}" title="${escapeHtml(citationText)}">${escapeHtml(shortText)}</span>`;
+                    })
+                    .join("");
+            }
+
+            function getAvailableCitationNumbers(citations) {
+                const available = new Set();
+                if (!Array.isArray(citations)) return available;
+                citations.forEach((citation, index) => {
+                    available.add(getCitationNumber(citation, index));
+                });
+                return available;
+            }
+
+            function getCitationDisplayText(citation, citationNumber) {
+                if (typeof citation === "string") {
+                    return `[${citationNumber}] ${citation}`;
+                }
+
+                const fileName = (
+                    citation?.source ||
+                    citation?.title ||
+                    "Tài liệu"
+                )
+                    .split(/[/\\]/)
+                    .pop()
+                    .replace(/\.[^/.]+$/, "");
+                const articleInfo = (citation?.article || "").trim();
+                return articleInfo
+                    ? `[${citationNumber}] ${articleInfo} · ${fileName}`
+                    : `[${citationNumber}] ${fileName}`;
+            }
+
+            function hasCitationPlaceholders(content) {
+                return /\[(?:n|N)\d*\]|(^|\n)\s*(?:n|N)\s+\[\d+\]/.test(
+                    String(content || ""),
+                );
+            }
+
+            function normalizeCitationPlaceholdersForDisplay(
+                content,
+                citations = null,
+            ) {
+                let text = String(content || "");
+                const maxCitation = Array.isArray(citations)
+                    ? citations.length
+                    : 0;
+
+                text = text.replace(/\[(?:n|N)(\d+)\]/g, (_, rawNum) => {
+                    const ref = Number(rawNum);
+                    if (!Number.isFinite(ref) || ref < 1) return "";
+                    if (maxCitation > 0 && ref > maxCitation) return "";
+                    return `[${ref}]`;
+                });
+                text = text.replace(/\[(?:n|N)\]\s*(\[\d+\])/g, "$1");
+                text = text.replace(/(\[\d+\])\s*\[(?:n|N)\]/g, "$1");
+                text = text.replace(
+                    /(^|\n)\s*(?:n|N)\s*(\[\d+\])/g,
+                    "$1$2",
+                );
+                text = text.replace(/\[(?:n|N)\]/g, "");
+                return text.replace(/[ \t]+([,.;:])/g, "$1");
+            }
+
+            function decorateCitationRefsInHtml(htmlContent, citations = null) {
+                if (!htmlContent || typeof document === "undefined") {
+                    return htmlContent || "";
+                }
+
+                const decorateAll =
+                    !Array.isArray(citations) || citations.length === 0;
+                const available = getAvailableCitationNumbers(citations);
+                const citationMap = new Map();
+                if (Array.isArray(citations)) {
+                    citations.forEach((citation, index) => {
+                        citationMap.set(
+                            getCitationNumber(citation, index),
+                            citation,
+                        );
+                    });
+                }
+
+                const template = document.createElement("template");
+                template.innerHTML = htmlContent;
+                const walker = document.createTreeWalker(
+                    template.content,
+                    NodeFilter.SHOW_TEXT,
+                );
+                const textNodes = [];
+                while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    const parentTag = node.parentElement?.tagName;
+                    if (parentTag === "CODE" || parentTag === "PRE") continue;
+                    if (/\[(\d+)\]/.test(node.nodeValue || "")) {
+                        textNodes.push(node);
+                    }
+                }
+
+                textNodes.forEach((node) => {
+                    const text = node.nodeValue || "";
+                    const fragment = document.createDocumentFragment();
+                    let lastIndex = 0;
+                    let changed = false;
+                    text.replace(/\[(\d+)\]/g, (match, rawNum, offset) => {
+                        const citationNum = Number(rawNum);
+                        fragment.appendChild(
+                            document.createTextNode(
+                                text.slice(lastIndex, offset),
+                            ),
+                        );
+
+                        if (decorateAll || available.has(citationNum)) {
+                            const span = document.createElement("span");
+                            const citation = citationMap.get(citationNum);
+                            span.className = "citation-ref";
+                            span.textContent = `[${citationNum}]`;
+                            span.setAttribute(
+                                "data-citation-ref",
+                                String(citationNum),
+                            );
+                            span.title =
+                                citation?.title ||
+                                `Nguồn tham khảo ${citationNum}`;
+                            span.setAttribute(
+                                "onclick",
+                                `highlightCitation(${citationNum})`,
+                            );
+                            fragment.appendChild(span);
+                            changed = true;
+                        } else {
+                            fragment.appendChild(
+                                document.createTextNode(match),
+                            );
+                        }
+                        lastIndex = offset + match.length;
+                        return match;
+                    });
+                    fragment.appendChild(
+                        document.createTextNode(text.slice(lastIndex)),
+                    );
+                    if (changed) {
+                        node.parentNode.replaceChild(fragment, node);
+                    }
+                });
+
+                return template.innerHTML;
+            }
+
+            function normalizeSourceTextForCompare(text) {
+                return String(text || "")
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .replace(/đ/g, "d")
+                    .replace(/Đ/g, "D")
+                    .toLowerCase()
+                    .replace(/\[\d+\]/g, " ")
+                    .replace(/[^\w\s]+/g, " ")
+                    .replace(/\s+/g, " ")
+                    .trim();
+            }
+
+            function getCitationTitleNeedles(citations) {
+                if (!Array.isArray(citations)) return [];
+                return citations
+                    .map((citation) => citation?.title || citation?.source || "")
+                    .map((value) => {
+                        const basename = String(value).split(/[\\/]/).pop() || "";
+                        return normalizeSourceTextForCompare(
+                            basename.replace(/\.[^.]+$/, ""),
+                        );
+                    })
+                    .filter((value) => value.length >= 6);
+            }
+
+            function isSourceOnlyCitationText(text, citations = null) {
+                const raw = String(text || "").trim();
+                if (/^\[\d+\]$/.test(raw)) return true;
+                if (!/\[\d+\]\s*$/.test(raw)) return false;
+                if (!/^Điều\s+\d+\./i.test(raw)) return false;
+
+                const normalized = normalizeSourceTextForCompare(raw);
+                const titleNeedles = getCitationTitleNeedles(citations);
+                return titleNeedles.some((needle) =>
+                    normalized.includes(needle),
+                );
+            }
+
+            function removeOrphanCitationParagraphsInHtml(
+                htmlContent,
+                citations = null,
+            ) {
+                if (!htmlContent || typeof document === "undefined") {
+                    return htmlContent || "";
+                }
+                const template = document.createElement("template");
+                template.innerHTML = htmlContent;
+                template.content
+                    .querySelectorAll("p, li")
+                    .forEach((element) => {
+                        const text = (element.textContent || "").trim();
+                        if (!isSourceOnlyCitationText(text, citations)) {
+                            return;
+                        }
+                        const removable =
+                            element.tagName === "P"
+                                ? element.closest("li") || element
+                                : element;
+                        removable.remove();
+                    });
+                template.content.querySelectorAll("ul, ol").forEach((list) => {
+                    if (!list.textContent.trim()) {
+                        list.remove();
+                    }
+                });
+                return template.innerHTML;
+            }
+
+            function normalizeAnswerMarkdownStructure(content) {
+                const headingPattern = /^(?:[-*•]\s*)?\*\*((?:TRƯỜNG SQ\/ĐH|HV CHUYÊN NGÀNH|TRƯỜNG CĐ|TRƯỜNG TC))\*\*\s*$/i;
+                const institutionHeadingPattern =
+                    /^(?:[-*•]\s*)?\*\*([^*]{3,140})\*\*\s*$/;
+                const isInstitutionHeading = (text) => {
+                    const normalized = normalizeSourceTextForCompare(text);
+                    return (
+                        normalized.includes("truong si quan") ||
+                        normalized.includes("truong dai hoc") ||
+                        normalized.includes("hoc vien chuyen nganh") ||
+                        normalized.includes("truong cao dang") ||
+                        normalized.includes("truong trung cap") ||
+                        normalized === "truong sq dh" ||
+                        normalized === "hv chuyen nganh" ||
+                        normalized === "truong cd" ||
+                        normalized === "truong tc"
+                    );
+                };
+                return String(content || "")
+                    .split("\n")
+                    .map((line) => {
+                        const trimmed = line.trim();
+                        const heading = trimmed.match(headingPattern);
+                        if (heading) {
+                            return `### ${heading[1].toUpperCase()}`;
+                        }
+                        const institutionHeading = trimmed.match(
+                            institutionHeadingPattern,
+                        );
+                        if (
+                            institutionHeading &&
+                            isInstitutionHeading(institutionHeading[1])
+                        ) {
+                            return `### ${institutionHeading[1].trim()}`;
+                        }
+                        const alpha = trimmed.match(/^([a-h])\)\s*([^:]{1,80}):\s*(.+)$/i);
+                        if (alpha) {
+                            return `- **${alpha[2].trim()}:** ${alpha[3].trim()}`;
+                        }
+                        return line;
+                    })
+                    .join("\n");
+            }
+
+            function decorateTermsInHtml(htmlContent) {
+                if (!htmlContent || typeof document === "undefined") {
+                    return htmlContent || "";
+                }
+
+                const terms = [
+                    "Học viện Hải quân",
+                    "Giảng viên cao cấp",
+                    "Giảng viên chính",
+                    "Giảng viên",
+                    "Phó giáo sư",
+                    "Giáo sư",
+                    "Tiến sĩ",
+                    "Thạc sĩ",
+                ];
+                const pattern = new RegExp(
+                    `(${terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
+                    "gi",
+                );
+                const template = document.createElement("template");
+                template.innerHTML = htmlContent;
+                const walker = document.createTreeWalker(
+                    template.content,
+                    NodeFilter.SHOW_TEXT,
+                );
+                const textNodes = [];
+                while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    const parent = node.parentElement;
+                    if (!parent || !pattern.test(node.nodeValue || "")) {
+                        pattern.lastIndex = 0;
+                        continue;
+                    }
+                    pattern.lastIndex = 0;
+                    if (
+                        parent.closest(
+                            ".citation-ref, .regulation-ref, .highlight-term, code, pre",
+                        )
+                    ) {
+                        continue;
+                    }
+                    textNodes.push(node);
+                }
+
+                textNodes.forEach((node) => {
+                    const text = node.nodeValue || "";
+                    const fragment = document.createDocumentFragment();
+                    let lastIndex = 0;
+                    text.replace(pattern, (match, _term, offset) => {
+                        fragment.appendChild(
+                            document.createTextNode(text.slice(lastIndex, offset)),
+                        );
+                        const span = document.createElement("span");
+                        span.className = "highlight-term";
+                        span.textContent = match;
+                        fragment.appendChild(span);
+                        lastIndex = offset + match.length;
+                        return match;
+                    });
+                    fragment.appendChild(
+                        document.createTextNode(text.slice(lastIndex)),
+                    );
+                    node.parentNode.replaceChild(fragment, node);
+                });
+
+                return template.innerHTML;
+            }
+
+            function answerStructureScore(content) {
+                const text = String(content || "");
+                return {
+                    length: text.trim().length,
+                    listMarkers: (
+                        text.match(/(^|\n)\s*(?:[-*•]|\d+[.)])\s+/g) || []
+                    ).length,
+                    newlines: (text.match(/\n/g) || []).length,
+                    semicolonGlue: (
+                        text.match(/:;\s+|;\s+(?=[A-ZÀ-ỴĐ])/g) || []
+                    ).length,
+                };
+            }
+
+            function shouldReplaceStreamingAnswer(currentAnswer, finalAnswer) {
+                const current = answerStructureScore(currentAnswer);
+                const final = answerStructureScore(finalAnswer);
+                if (!current.length) return Boolean(final.length);
+                if (!final.length) return false;
+                if (hasCitationPlaceholders(finalAnswer)) {
+                    return false;
+                }
+                if (
+                    current.listMarkers >= 2 &&
+                    final.listMarkers === 0 &&
+                    final.newlines < current.newlines
+                ) {
+                    return false;
+                }
+                if (
+                    final.semicolonGlue >= 2 &&
+                    final.semicolonGlue > current.semicolonGlue &&
+                    final.newlines < current.newlines
+                ) {
+                    return false;
+                }
+                if (
+                    current.length > 300 &&
+                    final.length < current.length * 0.55
+                ) {
+                    return false;
+                }
+                return true;
+            }
+
             function createMessage(
                 type,
                 content,
@@ -2243,6 +2695,10 @@
                 bubble.className = "message-bubble";
 
                 // Enhanced formatting for assistant messages
+                const visibleCitationEntries =
+                    type === "assistant"
+                        ? getVisibleCitationEntries(content, citations)
+                        : [];
                 if (type === "assistant") {
                     bubble.innerHTML = formatAssistantAnswer(
                         content,
@@ -2259,31 +2715,31 @@
                 contentDiv.appendChild(bubble);
 
                 // Add citations for assistant messages
-                if (type === "assistant" && citations && citations.length > 0) {
+                if (
+                    type === "assistant" &&
+                    visibleCitationEntries &&
+                    visibleCitationEntries.length > 0
+                ) {
                     const citationsDiv = document.createElement("div");
                     citationsDiv.className = "citations";
 
-                    citations.forEach((c, index) => {
+                    visibleCitationEntries.forEach((entry) => {
+                        const c = entry.citation;
+                        const citationNumber = entry.originalCitationNumber;
                         const citation = document.createElement("span");
                         citation.className = "citation";
-                        citation.setAttribute("data-citation-id", index + 1);
+                        citation.setAttribute(
+                            "data-citation-id",
+                            citationNumber,
+                        );
 
-                        // Extract just the filename from the full path
-                        const fileName = (c.source || c.title || "Tài liệu")
-                            .split(/[/\\]/)
-                            .pop()
-                            .replace(/\.[^/.]+$/, "");
-
-                        // Build citation text with article info if available
-                        const articleInfo = (c.article || "").trim();
-                        const displayText = articleInfo
-                            ? `[${index + 1}] ${articleInfo} · ${fileName}`
-                            : `[${index + 1}] ${fileName}`;
+                        const displayText = getCitationDisplayText(
+                            c,
+                            citationNumber,
+                        );
 
                         citation.textContent = displayText;
-                        citation.title = articleInfo
-                            ? `${articleInfo} - ${fileName}`
-                            : fileName; // Tooltip: only filename, no long path
+                        citation.title = displayText;
 
                         citation.onclick = () => {
                             if (navigator.clipboard) {
@@ -2326,41 +2782,23 @@
                 processedContent = processedContent
                     .replace(/\r\n/g, "\n")
                     .replace(/\r/g, "\n");
+                processedContent = normalizeCitationPlaceholdersForDisplay(
+                    processedContent,
+                    citations,
+                );
+                processedContent = normalizeAnswerMarkdownStructure(
+                    processedContent,
+                );
 
                 // Configure marked options for better rendering
                 if (typeof marked !== "undefined") {
                     marked.setOptions({
-                        breaks: true, // Convert \n to <br>
+                        breaks: false, // Keep markdown lists/paragraphs compact
                         gfm: true, // GitHub Flavored Markdown
                         tables: true, // Enable GFM tables
                         headerIds: false, // Don't add IDs to headers
                         mangle: false, // Don't escape autolinks
                     });
-
-                    // Pre-process: Format citations [n] before markdown parsing
-                    if (
-                        citations &&
-                        Array.isArray(citations) &&
-                        citations.length > 0
-                    ) {
-                        citations.forEach((citation, index) => {
-                            const citationNum = index + 1;
-                            const citationPattern = new RegExp(
-                                `\\[${citationNum}\\]`,
-                                "g",
-                            );
-                            processedContent = processedContent.replace(
-                                citationPattern,
-                                `<span class="citation-ref" onclick="highlightCitation(${citationNum})" title="${citation.title || "Nguồn tham khảo"}">[${citationNum}]</span>`,
-                            );
-                        });
-                    } else {
-                        // Handle citations without detailed info
-                        processedContent = processedContent.replace(
-                            /\[(\d+)\]/g,
-                            '<span class="citation-ref" onclick="highlightCitation($1)" title="Nguồn tham khảo $1">[$1]</span>',
-                        );
-                    }
 
                     // --- AUTO-FIX FORMATTING (ALWAYS RUN) ---
                     // Detect and fix list items that are stuck together
@@ -2373,15 +2811,10 @@
                         ":\n- ",
                     );
 
-                    // Fix numbered lists that might be stuck
-                    processedContent = processedContent.replace(
-                        /(\d+\.)\s/g,
-                        "\n$1 ",
-                    );
 
-                    // Fix bullet points that are stuck to text
+                    // Fix bullet points that are stuck to text (only split after : or ;)
                     processedContent = processedContent.replace(
-                        /([^\n])\s+-\s/g,
+                        /([:;])\s+-\s/g,
                         "$1\n- ",
                     );
 
@@ -2466,33 +2899,29 @@
                         '<ol class="answer-numbered-list">',
                     );
 
-                    // Highlight Vietnamese terms
-                    const importantTerms = [
-                        /(Giảng viên(?: chính| cao cấp)?)/gi,
-                        /(Phó giáo sư)/gi,
-                        /(Giáo sư)/gi,
-                        /(Tiến sĩ)/gi,
-                        /(Thạc sĩ)/gi,
-                        /(Học viện Hải quân)/gi,
-                    ];
-                    importantTerms.forEach((pattern) => {
-                        htmlContent = htmlContent.replace(
-                            pattern,
-                            '<span class="highlight-term">$1</span>',
-                        );
-                    });
-
                     // Format legal references
                     htmlContent = htmlContent.replace(
                         /(Điều\s+\d+)/gi,
                         '<span class="regulation-ref">$1</span>',
                     );
 
+                    htmlContent = decorateTermsInHtml(htmlContent);
+
+                    htmlContent = decorateCitationRefsInHtml(
+                        htmlContent,
+                        citations,
+                    );
+                    htmlContent =
+                        removeOrphanCitationParagraphsInHtml(
+                            htmlContent,
+                            citations,
+                        );
+
                     return `<div class="answer-content">${htmlContent}</div>`;
                 }
 
                 // Fallback: Simple formatting if marked.js not loaded
-                return `<div class="answer-content"><p>${processedContent.replace(/\n/g, "<br>")}</p></div>`;
+                return `<div class="answer-content"><p>${escapeHtml(processedContent).replace(/\n/g, "<br>")}</p></div>`;
             }
 
             // Helper function to format inline content (bold, citations, etc.)
@@ -2518,7 +2947,10 @@
                     citations.length > 0
                 ) {
                     citations.forEach((citation, index) => {
-                        const citationNum = index + 1;
+                        const citationNum = getCitationNumber(
+                            citation,
+                            index,
+                        );
                         const citationPattern = new RegExp(
                             `\\[${citationNum}\\]`,
                             "g",
@@ -3363,14 +3795,34 @@
                                             messagesContainer.scrollHeight;
                                     }
 
+                                    if (
+                                        data.type === "content" &&
+                                        data.data?.content
+                                    ) {
+                                        fullAnswer += data.data.content;
+                                        streamingContent.innerHTML =
+                                            formatAssistantAnswer(fullAnswer) +
+                                            '<span class="streaming-cursor">▊</span>';
+                                        messagesContainer.scrollTop =
+                                            messagesContainer.scrollHeight;
+                                    }
+
                                     if (data.citations) {
                                         citations = data.citations;
                                     }
 
                                     if (data.done) {
                                         // Streaming complete
+                                        const visibleCitationEntries =
+                                            getVisibleCitationEntries(
+                                                fullAnswer,
+                                                citations,
+                                            );
                                         streamingContent.innerHTML =
-                                            formatAssistantAnswer(fullAnswer);
+                                            formatAssistantAnswer(
+                                                fullAnswer,
+                                                citations,
+                                            );
                                         streamingMeta.textContent = `${timestamp} • KB: ${kb}`;
 
                                         if (data.stats) {
@@ -3388,10 +3840,27 @@
 
                                     // Handle complete response (non-streaming format)
                                     if (data.type === "complete" && data.data) {
-                                        fullAnswer = data.data.answer || "";
+                                        const finalAnswer =
+                                            data.data.answer || "";
                                         citations = data.data.citations || [];
+                                        if (
+                                            shouldReplaceStreamingAnswer(
+                                                fullAnswer,
+                                                finalAnswer,
+                                            )
+                                        ) {
+                                            fullAnswer = finalAnswer;
+                                        }
+                                        const visibleCitationEntries =
+                                            getVisibleCitationEntries(
+                                                fullAnswer,
+                                                citations,
+                                            );
                                         streamingContent.innerHTML =
-                                            formatAssistantAnswer(fullAnswer);
+                                            formatAssistantAnswer(
+                                                fullAnswer,
+                                                citations,
+                                            );
                                         streamingMeta.textContent = `${timestamp} • KB: ${kb}`;
 
                                         // Save session_id for multi-turn conversations
@@ -3407,29 +3876,16 @@
                     }
 
                     // Render citations if available
-                    if (citations && citations.length > 0) {
-                        streamingCitations.innerHTML = citations
-                            .map((c, i) => {
-                                // Handle both string and object citations
-                                let citationText = "";
-                                if (typeof c === "string") {
-                                    citationText = c;
-                                } else if (c && typeof c === "object") {
-                                    citationText =
-                                        c.title ||
-                                        c.text ||
-                                        c.source ||
-                                        JSON.stringify(c);
-                                } else {
-                                    citationText = String(c || "");
-                                }
-                                const shortText =
-                                    citationText.length > 60
-                                        ? citationText.substring(0, 60) + "..."
-                                        : citationText;
-                                return `<span class="citation" data-citation-id="${i + 1}" title="${escapeHtml(citationText)}">[${i + 1}] ${escapeHtml(shortText)}</span>`;
-                            })
-                            .join("");
+                    const visibleCitationEntries = getVisibleCitationEntries(
+                        fullAnswer,
+                        citations,
+                    );
+                    if (visibleCitationEntries && visibleCitationEntries.length > 0) {
+                        streamingCitations.innerHTML = renderCitationCards(
+                            visibleCitationEntries,
+                        );
+                    } else {
+                        streamingCitations.innerHTML = "";
                     }
 
                     // Add to chat history

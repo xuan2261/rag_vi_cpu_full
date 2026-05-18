@@ -127,9 +127,9 @@ class RAGConfig:
                 "max_tokens": 1500,
                 "system_prompt_file": "system_prompt_qwen3.txt",
                 "strip_thinking": True,   # Strip <think>...</think> block
-                # Context budget — target TTFT < 6s tren CPU
-                "max_context_tokens": 1200,   # ~5K chars, TTFT < 6s
-                "max_passages": 3,            # Hard cap: 3 passages (debug shows >4 causes TTFT > 6s)
+                # Context budget — balance TTFT vs accuracy
+                "max_context_tokens": 1200,   # keep Qwen3 prompt/context compact; subsection filter preserves key clauses
+                "max_passages": 3,            # Hard cap: 3 passages
             },
         }
 

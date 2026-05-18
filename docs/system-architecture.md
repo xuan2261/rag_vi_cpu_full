@@ -1,6 +1,6 @@
 # Kiến Trúc Hệ Thống - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.1 | **Cập nhật:** 2025-02-13
+**Phiên bản:** 2.6.0 | **Cập nhật:** 2026-05-18
 
 ---
 
@@ -19,7 +19,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 │                     FastAPI Application                          │
 │              (index_and_run.py → core/app_factory.py)           │
 ├─────────────────────────────────────────────────────────────────┤
-│  routes/           │  Các API endpoints (66 total)              │
+│  routes/           │  Các API endpoints (88 total)              │
 │  ├── ask.py        │  /ask, /ask/stream - Hỏi đáp RAG          │
 │  ├── ask_streaming │  SSE streaming response handler            │
 │  │   _handler.py   │                                            │
@@ -36,7 +36,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
                     ▼           ▼           ▼
 ┌──────────────────────┐ ┌──────────────┐ ┌──────────────────────┐
 │  Core Engine (core/) │ │ Pipelines    │ │ Adapters             │
-│  30 modules          │ │ (pipelines/) │ │ (adapters/)          │
+│  33 modules          │ │ (pipelines/) │ │ (adapters/)          │
 ├──────────────────────┤ ├──────────────┤ ├──────────────────────┤
 │  config_values.py    │ │ base_pipeline│ │ langchain_adapter.py │
 │  rag_context.py      │ │ general      │ │ HVHQRetriever        │
@@ -98,21 +98,24 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 
 | Step | Component | Mô tả |
 |------|-----------|-------|
-| 1 | Request Validation | Pydantic validators (AskReq) |
-| 2 | Session Memory | Load conversation history (v2.5) |
-| 3 | Intent Classification | Classify query intent (v2.5) |
-| 4 | Pipeline Selection | Route to specialized pipeline (v2.5) |
+| 1 | Request Validation | Pydantic validators (AskReq + session_id) |
+| 2 | Session Memory | Load conversation history |
+| 3 | Intent Classification | Classify query intent → pick prompt template |
+| 4 | Pipeline Selection | Route to specialized pipeline |
 | 5 | Cache Check | Exact match + Semantic similarity |
-| 6 | Query Processing | Normalize, expand, detect intent |
-| 7 | Hybrid Search | FAISS (semantic) + BM25 (keyword) |
+| 6 | Query Processing | Normalize, expand, detect role/rank |
+| 7 | Hybrid Search | FAISS (semantic) + BM25 (keyword) parallel |
 | 8 | Role/Rank Boost | Boost theo role metadata |
 | 9 | Reranking | BGE cross-encoder rerank |
-| 10 | Context Format | Token limit, dedup |
-| 11 | Prompt Render | Apply prompt template (v2.5) |
-| 12 | LLM Generation | Generate answer with context |
-| 13 | Response Clean | Clean, validate response |
-| 13b | Response Validation | Validate citations, format, hallucination risk (v2.5) |
-| 14 | Save Session | Store to conversation memory (v2.5) |
+| 10 | Intent Filter | filter_context_by_query_intent |
+| 11 | Dedup | deduplicate_by_article_topic |
+| 12 | Adaptive Select | adaptive_passage_selection (ADAPTIVE_RETRIEVAL=true) |
+| 13 | Context Format | format_context_with_token_limit (3 chars/token) |
+| 14 | Prompt Render | Apply template (Qwen3 → system_prompt_qwen3.txt) |
+| 15 | LLM Generation | Generate answer with context |
+| 16 | Response Clean | clean_response_text, strip &lt;think&gt; blocks |
+| 17 | Response Validation | validate_and_retry_response: citations/hallucination/echo |
+| 18 | Save Session | Store to conversation memory |
 
 ---
 
@@ -157,7 +160,7 @@ Hot-reloadable prompt management system.
 ┌─────────────────────────────────────────────────────────────────┐
 │                      PromptManager                               │
 ├─────────────────────────────────────────────────────────────────┤
-│  templates.yaml      │  8 YAML templates                        │
+│  templates.yaml      │  9 YAML templates                        │
 │  get_prompt_manager()│  Singleton access                        │
 │  render()            │  Variable substitution                   │
 │  reload()            │  Hot-reload without restart              │
@@ -175,6 +178,7 @@ Hot-reloadable prompt management system.
 | qa_strict | Strict factual answers |
 | qa_force_vietnamese | Force Vietnamese output |
 | qa_simple | Simple/short answers |
+| qa_vi_qwen_rag | Qwen3 Vietnamese RAG |
 
 ### Conversation Memory (`core/conversation_memory.py`)
 
@@ -224,24 +228,11 @@ Query ──▶ IntentClassifier ──▶ SemanticRouter ──▶ Pipeline
 
 ### LangChain Adapter (`adapters/langchain_adapter.py`)
 
-External RAG integration via LangChain.
+External RAG integration via LangChain. See [MODULES-routes.md](./MODULES-routes.md) for full API.
 
 ```python
-from adapters.langchain_adapter import HVHQRetriever, HVHQRetrieverSimple
-
-# Full retriever with reranking
-retriever = HVHQRetriever(
-    base_url="http://localhost:8000",
-    kb="default",
-    top_k=5
-)
-
-# Simple retriever (faster)
-simple = HVHQRetrieverSimple(base_url="http://localhost:8000")
-
-# Use in LangChain
-from langchain.chains import RetrievalQA
-chain = RetrievalQA.from_chain_type(llm=llm, retriever=retriever)
+from adapters.langchain_adapter import HVHQRetriever
+retriever = HVHQRetriever(base_url="http://localhost:8686", kb="default", top_k=5)
 ```
 
 ---
@@ -325,8 +316,6 @@ Singleton class — **nguồn sự thật duy nhất** cho toàn bộ config. He
 
 Dependency Injection container.
 
-**Dependencies:**
-
 | Category | Properties |
 |----------|------------|
 | Loaders | `llm_loader`, `emb_loader`, `index_loader`, `reranker_loader` |
@@ -355,15 +344,18 @@ llm = state.llm_loader()
 
 | Prefix | Router | Endpoints |
 |--------|--------|-----------|
-| `/ask` | ask.py | 8 (sync, stream, classify, intents, sessions) |
+| `/ask` | ask.py | 9 (sync, stream, classify, intents, sessions) |
 | `/prompts` | prompts.py | 3 (list, get, reload) |
-| `/api/v1/` | api_v1.py | 15 (health, metrics, KBs) |
-| `/api/analytics/` | analytics.py | 6 (stats, timeseries) |
-| `/kbs/` | knowledge_base.py | 8 (CRUD, build) |
-| `/models/` | models.py | 5 (list, load) |
-| `/debug/` | debug.py | 10 (sessions, trace) |
-| `/system/` | system.py | 6 (config, status) |
-| `/` | static | 5 (HTML, assets) |
+| `/api/v1/` | api_v1.py | 13 (health, metrics, KBs, cache) |
+| `/api/analytics/` | analytics.py | 8 (stats, timeseries, export) |
+| `/kbs/` | knowledge_base.py | 13 (CRUD, build, migrate, upload) |
+| `/models/` | models.py | 9 (list, load, performance) |
+| `/debug/` | debug.py | 13 (sessions, trace, breakpoints) |
+| `/config/` | system_config.py | 9 (get, set, backup, restore) |
+| `/embedding/` `/migration/` | embedding_migration_routes.py | 5 |
+| `/logging/` | logging_metrics_routes.py | 5 |
+| `/system/` | system.py | 1 (status) |
+| `/` | static | 5 HTML dashboards |
 
 ### Response Format
 
@@ -404,37 +396,48 @@ llm = state.llm_loader()
 }
 ```
 
+## Frontend Architecture
+
+### Static Dashboards (5)
+
+| File | Purpose |
+|------|---------|
+| index.html | Main chat UI |
+| analytics.html | Usage analytics dashboard |
+| logging_dashboard.html | Log viewer |
+| rag_debug_dashboard.html | RAG debug viewer |
+| enhanced_debug_dashboard.html | Enhanced debug session viewer |
+
+**Offline JS deps:** `static/libs/marked.min.js` (Markdown parse), `static/libs/purify.min.js` (XSS sanitize). No CDN dependency.
+
+### SSE Streaming Flow (`/ask/stream`)
+
+```
+Client                          Server (ask_streaming_handler.py)
+  │                                        │
+  │──── POST /ask/stream ─────────────────▶│
+  │                                        │
+  │◀─── event: metadata ───────────────────│  session_id, kb, context_length,
+  │     (session_id, models, timing)       │  citations_count, retrieval_time
+  │                                        │
+  │◀─── event: content (×N) ──────────────│  token chunks; first chunk has
+  │     (content, tokens_so_far)           │  time_to_first_token
+  │                                        │
+  │◀─── event: complete ───────────────────│  answer, citations[], mode,
+  │     (answer, citations, metrics)       │  session_id, debug (optional)
+  │                                        │
+  │  [on error] event: error ─────────────│  error, session_id
+```
+
+**Frontend render order:** Markdown parse (marked.js) → citation decoration → DOMPurify sanitize.
+
+`<think>...</think>` blocks stripped server-side via state-machine before streaming tokens.
+
+**ttft_bucket:** fast < 3s / normal < 8s / slow < 15s / critical >= 15s.
+
 ---
 
-## Data Flow
-
-### Indexing Flow
-
-```
-Documents (data/{kb}/)
-    │
-    ▼
-┌─────────────────┐
-│ Text Extraction │ (PDF, DOCX, TXT)
-└─────────────────┘
-    │
-    ▼
-┌─────────────────┐
-│ Chunking        │ (legal_chunk_article_based)
-└─────────────────┘
-    │
-    ▼
-┌─────────────────┐
-│ Embedding       │ (vietnamese-bi-encoder)
-└─────────────────┘
-    │
-    ├──────────────────────┐
-    ▼                      ▼
-┌─────────────────┐   ┌─────────────────┐
-│ FAISS Index     │   │ BM25 Index      │
-│ (index/{kb}/)   │   │ (index/{kb}/)   │
-└─────────────────┘   └─────────────────┘
-```
+**Indexing:** Documents (PDF/DOCX/TXT) → Text Extraction → Chunking (`legal_chunk_article_based`) → Embedding → FAISS index + BM25 index (stored in `index/{kb}/`).
 
 ### Query Flow
 
@@ -443,7 +446,7 @@ User Query
     │
     ▼
 ┌─────────────────┐
-│ Validate & Clean │
+│ Validate & Clean │  AskReq (session_id, kb, question, ...)
 └─────────────────┘
     │
     ▼
@@ -453,27 +456,42 @@ User Query
     │ Cache Miss
     ▼
 ┌─────────────────┐
-│ Hybrid Search   │ (FAISS + BM25 parallel)
+│ Hybrid Search   │  FAISS + BM25 parallel (async_search.py)
 └─────────────────┘
     │
     ▼
 ┌─────────────────┐
-│ Rerank          │ (BGE cross-encoder)
+│ Rerank          │  BGE cross-encoder
 └─────────────────┘
     │
     ▼
 ┌─────────────────┐
-│ Context Format  │ (token limit, dedup)
+│ Intent Filter   │  filter_context_by_query_intent
 └─────────────────┘
     │
     ▼
 ┌─────────────────┐
-│ LLM Generate    │ (Qwen2.5-3B)
+│ Dedup           │  deduplicate_by_article_topic
 └─────────────────┘
     │
     ▼
 ┌─────────────────┐
-│ Clean Response  │
+│ Adaptive Select │  adaptive_passage_selection (if ADAPTIVE_RETRIEVAL=true)
+└─────────────────┘
+    │
+    ▼
+┌─────────────────┐
+│ Context Format  │  format_context_with_token_limit (3 chars/token budget)
+└─────────────────┘
+    │
+    ▼
+┌─────────────────┐
+│ LLM Generate    │  Qwen2.5-3B-Instruct (default)
+└─────────────────┘
+    │
+    ▼
+┌─────────────────┐
+│ Validate & Retry│  validate_and_retry_response: citations/hallucination/echo
 └─────────────────┘
     │
     ▼
@@ -486,25 +504,21 @@ Return to User
 
 ### Models Used
 
-| Model | Type | Format | Size |
-|-------|------|--------|------|
-| Qwen2.5-3B (default) | LLM | GGUF Q4_K_M | ~2GB |
-| Gemma-4-E2B (v2.5.1+) | LLM | GGUF Q4_K_M | ~2.9GB |
-| vietnamese-bi-encoder | Embedding | SentenceTransformer | ~500MB |
-| bge-reranker-v2-m3 | Reranker | CrossEncoder | ~1.5GB |
+| Model | Type | Format | Size | Notes |
+|-------|------|--------|------|-------|
+| Qwen2.5-3B-Instruct-Q5_K_M (default) | LLM | GGUF | ~2.3GB | Default; strip_thinking=false |
+| Vi-Qwen2 | LLM | GGUF | ~2GB | Vietnamese-tuned |
+| Gemma-4-E2B | LLM | GGUF Q4_K_M | ~2.9GB | Alt option |
+| vietnamese-bi-encoder | Embedding | SentenceTransformer | ~500MB | |
+| bge-reranker-v2-m3 | Reranker | CrossEncoder | ~1.5GB | |
 
-**Model Selection:** Swap LLM models via `.env` `GGUF_PATH` variable. Configure context length with `CTX_LEN` (default: 16384).
+**Model Selection:** Swap LLM via `.env` `GGUF_PATH`. Per-model profiles in `core/config_values.py` `MODEL_PROFILES` (arcee-vylinh, vi-qwen2, qwen3) control temperature, max_tokens, repeat_penalty, strip_thinking, context_budget.
+
+**MAX_TOKENS:** Per-model via MODEL_PROFILES (e.g. qwen3 = 1500). Falls back to `MAX_TOKENS` env var.
 
 ### Model Loading (Lazy)
 
-```python
-# Models loaded on first use
-@property
-def llm(self):
-    if self._llm is None:
-        self._llm = self._llm_loader()
-    return self._llm
-```
+Models loaded on first use via `@property` in `RAGContext`. KV cache quantization applied via `type_k`/`type_v`; falls back silently on `TypeError`/`ValueError`.
 
 ---
 
@@ -516,57 +530,37 @@ def llm(self):
 services:
   rag-app:
     build: .
-    ports:
-      - "8686:8686"
+    ports: ["8686:8686"]
     volumes:
       - ./data:/app/data
       - ./models:/app/models
       - ./index:/app/index
-
-  prometheus:  # Optional
-    image: prom/prometheus
-    profiles: ["monitoring"]
-
-  grafana:     # Optional
-    image: grafana/grafana
-    profiles: ["monitoring"]
+  prometheus:  # Optional — profiles: ["monitoring"]
+  grafana:     # Optional — profiles: ["monitoring"]
 ```
 
 ### Health Checks
 
-| Endpoint | Type | Mô tả |
-|----------|------|-------|
-| `/api/v1/health` | Full | All components check |
-| `/api/v1/health/live` | Liveness | Kubernetes liveness |
-| `/api/v1/health/ready` | Readiness | Kubernetes readiness |
+| Endpoint | Type |
+|----------|------|
+| `/api/v1/health` | Full — all components |
+| `/api/v1/health/live` | Kubernetes liveness |
+| `/api/v1/health/ready` | Kubernetes readiness |
 
 ---
 
-## Performance Optimizations (v2.3)
+## Performance Optimizations
 
-### Phase 1: Config Tuning
-- `HYBRID_ALPHA`: 0.9 → 0.85
-- `BM25_BOOST`: 0.7 → 0.5
-- `MAX_CONTEXT_TOKENS`: 12000 → 8192
-
-### Phase 2: Enhanced Caching
-- Embedding cache (20000 entries)
-- Rerank cache (50000 entries)
-- Retrieval TTL (30 min)
-
-### Phase 3: Reranker Optimization
-- FP16 precision
-- Batch size 16
-- Max candidates 10
-
-### Phase 4: LLM Optimization
-- Batch size 4096
-- Memory-mapped model
-- Context 16384
-
-### Phase 5: Parallel Search
-- FAISS + BM25 parallel
-- ThreadPoolExecutor (4 workers)
+| Phase | Change | Value |
+|-------|--------|-------|
+| Config | HYBRID_ALPHA | 0.9 → 0.85 |
+| Config | BM25_BOOST | 0.7 → 0.5 |
+| Config | MAX_CONTEXT_TOKENS | 12000 → 8192 |
+| Cache | Embedding cache | 20000 entries |
+| Cache | Rerank cache | 50000 entries |
+| Reranker | Precision | FP16, batch 16 |
+| LLM | Batch size | 4096, mmap, ctx 16384 |
+| Search | Parallel | FAISS+BM25 ThreadPoolExecutor (4 workers) |
 
 ---
 

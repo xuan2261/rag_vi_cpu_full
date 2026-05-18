@@ -231,14 +231,14 @@ def load_llm(model_path=None):
                     rag_logger.model_loading("Running LLM warmup...")
                     warmup_context = ("Điều 1. Tiêu chuẩn chức danh nghề nghiệp giảng viên. " * 80).strip()
                     warmup_sys = (
-                        "Ban la chuyen gia tra cuu tai lieu. "
-                        "Chi tra loi dua tren thong tin duoc cung cap. "
-                        "Neu khong tim thay, noi ro."
+                        "Bạn là chuyên gia tra cứu tài liệu. "
+                        "Chỉ trả lời dựa trên thông tin được cung cấp. "
+                        "Nếu không tìm thấy, nói rõ."
                     )
                     warmup_user = (
-                        f"Thong tin:\n{warmup_context}\n\n"
-                        f"Hoi: Giang vien chinh can nhung dieu kien gi?\n\n"
-                        f"Tra loi:"
+                        f"Thông tin:\n{warmup_context}\n\n"
+                        f"Hỏi: Giảng viên chính cần những điều kiện gì?\n\n"
+                        f"Trả lời:"
                     )
                     _llm_cache.create_chat_completion(
                         messages=[

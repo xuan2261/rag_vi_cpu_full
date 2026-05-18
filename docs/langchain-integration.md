@@ -51,11 +51,13 @@ retriever = HVHQRetriever(
     hybrid_alpha=0.75
 )
 
-# Standard LangChain interface
-docs = retriever.get_relevant_documents("Quy dinh nghi phep nam?")
+# LangChain ≥0.2 API (invoke/ainvoke thay thế get_relevant_documents đã deprecated)
+docs = retriever.invoke("Quy dinh nghi phep nam?")
 # hoac async
-docs = await retriever.aget_relevant_documents("Quy dinh nghi phep nam?")
+docs = await retriever.ainvoke("Quy dinh nghi phep nam?")
 ```
+
+> Tested against `langchain-core ≥0.2.x`. `get_relevant_documents()` / `aget_relevant_documents()` vẫn hoạt động nhưng deprecated từ LangChain 0.2.
 
 ### 3. Voi LangChain Chains
 
@@ -118,8 +120,8 @@ class HVHQRetriever(BaseRetriever):
 ```
 
 **Methods:**
-- `get_relevant_documents(query)` - Sync retrieval
-- `aget_relevant_documents(query)` - Async retrieval
+- `invoke(query)` / `ainvoke(query)` - LangChain ≥0.2 API (khuyến nghị)
+- `get_relevant_documents(query)` / `aget_relevant_documents(query)` - deprecated từ LangChain 0.2, vẫn hoạt động
 
 **Returns:** `List[langchain_core.documents.Document]`
 
@@ -212,9 +214,11 @@ docs = retriever.retrieve("query")
 
 ## Related Files
 
-- `adapters/langchain_adapter.py` - Implementation
+- `adapters/langchain_adapter.py` - Implementation (~360 LOC)
 - `adapters/__init__.py` - Package exports
 - `examples/langchain_integration.py` - Usage examples
+
+> **Apr 2026 retrieval changes:** very-low-confidence guard và tighter scope filtering đã được thêm vào pipeline. Query ngoài phạm vi KB có thể trả về danh sách rỗng thay vì passage yếu — đây là hành vi đúng, không phải lỗi adapter.
 
 ## Related Docs
 
