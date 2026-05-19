@@ -14,7 +14,6 @@ from typing import Any, Dict, List, Optional
 from core.rag_logger import rag_logger
 from core.kb_pkg.models import KBConfig, KBMetadata
 
-
 class KBCrudMixin:
     """CRUD operations on knowledge bases. Requires KBManagerBase."""
 

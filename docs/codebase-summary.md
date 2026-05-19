@@ -108,11 +108,13 @@ rag_vi_cpu_full/
 | `debug/safe_eval.py` | ~70 | Sandboxed expression evaluator |
 | `debug/session_manager.py` | ~408 | RAGDebugger class (exempt) |
 | `kb_manager.py` | 62 | Facade — composes mixins from `core/kb_pkg/*` (Phase 04 split) |
-| `kb_pkg/models.py` | ~80 | KB pydantic models |
+| `kb_pkg/models.py` | ~80 | KB pydantic models (incl. descriptor fields for KB auto-routing) |
 | `kb_pkg/manager_core.py` | ~120 | KBManagerBase |
 | `kb_pkg/crud.py` | ~150 | KBCrudMixin |
+| `kb_pkg/descriptor_crud.py` | ~115 | KBDescriptorCrudMixin (KB auto-routing descriptor CRUD) |
 | `kb_pkg/legacy_migration.py` | ~140 | KBLegacyMigrationMixin |
 | `kb_pkg/statistics.py` | ~110 | KBStatisticsMixin |
+| `kb_descriptor.py` | ~95 | DescriptorBuilder utility (descriptor text + validation + model hash) |
 | `model_performance_tracker.py` | 472 | Model performance metrics tracking |
 | `async_utils.py` | (deprecated) | Replaced by `async_search.py` |
 | `model_loader.py` | 39 | Model path normalization |

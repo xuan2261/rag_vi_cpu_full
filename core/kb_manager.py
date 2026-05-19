@@ -8,6 +8,7 @@ Submodules:
   - core.kb_pkg.models           — KBMetadata, KBConfig dataclasses
   - core.kb_pkg.manager_core     — KBManagerBase (init + path/hash helpers)
   - core.kb_pkg.crud             — KBCrudMixin (list/exists/info/create/delete/...)
+  - core.kb_pkg.descriptor_crud  — KBDescriptorCrudMixin (KB auto-routing fields)
   - core.kb_pkg.legacy_migration — KBLegacyMigrationMixin (v1.0->v2.0)
   - core.kb_pkg.statistics       — KBStatisticsMixin (aggregate stats)
 """
@@ -20,12 +21,14 @@ from typing import Optional
 from core.kb_pkg.models import KBConfig, KBMetadata
 from core.kb_pkg.manager_core import KBManagerBase
 from core.kb_pkg.crud import KBCrudMixin
+from core.kb_pkg.descriptor_crud import KBDescriptorCrudMixin
 from core.kb_pkg.legacy_migration import KBLegacyMigrationMixin
 from core.kb_pkg.statistics import KBStatisticsMixin
 
 
 class KBManager(
     KBCrudMixin,
+    KBDescriptorCrudMixin,
     KBLegacyMigrationMixin,
     KBStatisticsMixin,
     KBManagerBase,
