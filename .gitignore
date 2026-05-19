@@ -38,10 +38,10 @@ logs/
 .qoder/rules/byterover-rules.md
 .augment/rules/byterover-rules.md
 
-# Index and debug data
-index/
-debug/
-conversation_history/
+# Index and debug data (top-level runtime artifacts only — anchored to avoid matching core/debug/ split package, etc.)
+/index/
+/debug/
+/conversation_history/
 *.json
 !app_config.json
 !package.json
