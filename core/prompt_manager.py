@@ -7,6 +7,7 @@ Templates support variable substitution for context, question, history, etc.
 
 import logging
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -63,24 +64,54 @@ class PromptManager:
     Supports hot-reload without server restart.
     """
 
-    def __init__(self, templates_dir: str = "prompts"):
+    def __init__(self, templates_dir: str = "prompts", db_path: Optional[str] = None):
         self.templates_dir = Path(templates_dir)
         self.templates: Dict[str, PromptTemplate] = {}
         self.default_template = "qa_default"
+        self.db_path = db_path
+        self._swap_lock = threading.RLock()
         self._load_all_templates()
 
-    def _load_all_templates(self) -> None:
-        """Load all YAML template files from templates directory."""
+    def _build_templates_from_disk(self) -> Dict[str, PromptTemplate]:
+        """Read every YAML in templates_dir and return a fresh dict.
+
+        Pure function — does NOT mutate self.templates. The caller swaps the
+        reference atomically under self._swap_lock so readers never see an
+        empty / half-cleared dict (P3-conc atomic swap).
+        """
+        new_templates: Dict[str, PromptTemplate] = {}
+        new_default = self.default_template
+
         if not self.templates_dir.exists():
             logger.warning(f"Templates dir not found: {self.templates_dir}")
-            return
+            return new_templates
 
-        loaded_count = 0
         for yaml_file in self.templates_dir.glob("*.yaml"):
-            count = self._load_template_file(yaml_file)
-            loaded_count += count
+            try:
+                with open(yaml_file, "r", encoding="utf-8") as f:
+                    data = yaml.safe_load(f)
+                if not data:
+                    logger.warning(f"Empty template file: {yaml_file}")
+                    continue
+                if "default_template" in data:
+                    new_default = data["default_template"]
+                for name, config in data.get("templates", {}).items():
+                    new_templates[name] = PromptTemplate(name, config)
+                    logger.debug(f"Loaded template: {name}")
+            except yaml.YAMLError as e:
+                logger.error(f"YAML parse error in {yaml_file}: {e}")
+            except Exception as e:
+                logger.error(f"Failed to load {yaml_file}: {e}")
 
-        logger.info(f"Loaded {loaded_count} templates from {self.templates_dir}")
+        self.default_template = new_default
+        return new_templates
+
+    def _load_all_templates(self) -> None:
+        """Initial load — build dict and assign under lock."""
+        new_templates = self._build_templates_from_disk()
+        with self._swap_lock:
+            self.templates = new_templates
+        logger.info(f"Loaded {len(new_templates)} templates from {self.templates_dir}")
 
     def _load_template_file(self, filepath: Path) -> int:
         """
@@ -149,21 +180,74 @@ class PromptManager:
         """
         Hot-reload templates from disk.
 
+        Atomic swap: builds a fresh dict from disk, THEN swaps the reference
+        under _swap_lock. Readers always see either the old or the new dict —
+        never an empty / half-cleared one (P3-conc).
+
+        Writes a row to reload_signals so other workers detect the change.
+
         Returns:
             Dict with reload status and template count.
         """
-        old_count = len(self.templates)
-        self.templates.clear()
-        self._load_all_templates()
-        new_count = len(self.templates)
+        new_templates = self._build_templates_from_disk()
+        with self._swap_lock:
+            old_count = len(self.templates)
+            self.templates = new_templates
+        new_count = len(new_templates)
+
+        if self.db_path:
+            self._write_reload_signal()
 
         logger.info(f"Templates reloaded: {old_count} -> {new_count}")
         return {
             "status": "reloaded",
             "previous_count": old_count,
             "current_count": new_count,
-            "templates": list(self.templates.keys())
+            "templates": list(new_templates.keys())
         }
+
+    def _write_reload_signal(self) -> None:
+        """Tell other workers via reload_signals that prompts changed."""
+        try:
+            from core.shared_store import open_durable_connection
+
+            conn = open_durable_connection(self.db_path)
+            try:
+                conn.execute(
+                    "INSERT INTO reload_signals(component, signal_at, payload) "
+                    "VALUES (?, ?, ?) "
+                    "ON CONFLICT(component) DO UPDATE SET "
+                    "signal_at=excluded.signal_at, payload=excluded.payload",
+                    ("prompts", time.time(), None),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as e:
+            logger.warning(f"Failed to write prompts reload signal: {e}")
+
+    def check_remote_reload_signal(self) -> Optional[float]:
+        """Return latest signal_at for prompts, or None if no signal recorded.
+
+        Workers poll this to decide whether their template cache is stale.
+        """
+        if not self.db_path:
+            return None
+        try:
+            from core.shared_store import open_durable_connection
+
+            conn = open_durable_connection(self.db_path)
+            try:
+                row = conn.execute(
+                    "SELECT signal_at FROM reload_signals WHERE component=?",
+                    ("prompts",),
+                ).fetchone()
+            finally:
+                conn.close()
+            return row[0] if row else None
+        except Exception as e:
+            logger.warning(f"Failed to read prompts reload signal: {e}")
+            return None
 
     def list_templates(self) -> Dict[str, str]:
         """

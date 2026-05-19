@@ -1,0 +1,37 @@
+# Module size exemptions allowlist (Phase 00 -> Phase 04)
+#
+# These files exceed 250 LOC. Each Phase 04 PR removes one line as it
+# splits the corresponding module. When this file is empty, Phase 04 done.
+#
+# Format: <relative-path>        # <reported-LOC> -- <phase/sprint owner>
+# Lines starting with # and blank lines are ignored.
+
+# Sprint 1 — primary refactor targets (called out in plan)
+core/text_pkg/internals.py     # ~661  -- Phase 04 split-internal (streaming helpers)
+
+# Sprint 2 — primary refactor targets (called out in plan)
+routes/ask.py                  # ~588  -- Phase 04 Sprint 2 (post-split — pipeline helpers extracted to ask_pipeline.py, session endpoints to ask_session_endpoints.py)
+
+# Pre-existing oversized modules (carried into Phase 04 baseline; tackled
+# opportunistically as the named-target splits land — each PR may shrink
+# more than one). Removing a line here without splitting the module fails
+# the test_exempted_modules_actually_oversized assertion.
+core/app_config.py             # ~260  -- carried-over baseline
+core/cache.py                  # ~284  -- carried-over baseline
+core/chunking.py               # ~253  -- carried-over baseline
+core/conversation_memory.py    # ~413  -- carried-over baseline (Phase 03 +SQLite)
+core/debug/session_manager.py  # ~408  -- Phase 04 split-internal (RAGDebugger class)
+core/health.py                 # ~267  -- carried-over baseline
+core/model_initializer.py      # ~287  -- carried-over baseline
+core/model_performance_tracker.py  # ~361  -- carried-over baseline
+core/pipeline_executor.py      # ~399  -- carried-over baseline
+core/query.py                  # ~255  -- carried-over baseline
+core/rag_context.py            # ~323  -- carried-over baseline
+core/rag_logger.py             # ~291  -- carried-over baseline (Phase 03 keyed instances)
+core/search.py                 # ~498  -- carried-over baseline
+routes/api_v1.py               # ~407  -- carried-over baseline
+routes/ask_streaming_handler.py    # ~336  -- carried-over baseline (Phase 02 SSE async)
+routes/debug.py                # ~399  -- carried-over baseline
+routes/embedding_migration_routes.py  # ~299  -- carried-over baseline
+routes/knowledge_base.py       # ~370  -- carried-over baseline
+routes/state.py                # ~318  -- carried-over baseline

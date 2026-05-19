@@ -7,15 +7,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from fastapi import APIRouter, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from pydantic import BaseModel
 
+from core.auth import require_admin
 from core.responses import error_response, ErrorCode
+from core.upload_safety import save_upload_safely
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Knowledge Base"])
+router = APIRouter(tags=["Knowledge Base"], dependencies=[Depends(require_admin)])
 
 
 # These will be set from main app
@@ -366,30 +368,16 @@ def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
         else:
             upload_dir = DATA_DIR / kb_name
 
-        upload_dir.mkdir(parents=True, exist_ok=True)
-
-        # Save file
-        filename = file.filename or "uploaded_file"
-        file_path = upload_dir / filename
-
-        # Check if file already exists
-        if file_path.exists():
-            return error_response(
-                ErrorCode.CONFLICT,
-                f"File '{file.filename}' already exists in KB '{kb_name}'",
-                status_code=409,
-            )
-
-        with open(file_path, "wb") as f:
-            content = file.file.read()
-            f.write(content)
+        # Hardened save (extension allowlist, size cap, MIME sniff, TOCTOU-safe)
+        saved = save_upload_safely(file, upload_dir)
+        size_bytes = saved.stat().st_size
 
         return {
             "ok": True,
             "message": f"Document uploaded successfully to KB '{kb_name}'",
-            "filename": file.filename,
-            "path": str(file_path),
-            "size_bytes": len(content),
+            "filename": saved.name,
+            "path": str(saved),
+            "size_bytes": size_bytes,
             "kb_name": kb_name,
         }
     except IOError as e:

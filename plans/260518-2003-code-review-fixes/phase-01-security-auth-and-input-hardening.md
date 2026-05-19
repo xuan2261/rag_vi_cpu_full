@@ -973,24 +973,24 @@ Wrap `/ask/stream` handler with `async with semaphore:` guard. Pass `get_max_tok
 
 ## Todo List
 
-- [ ] TDD Cycle 1: Auth dependency + token boot guard
-- [ ] TDD Cycle 1b: Token edge cases (length leak, lowercase bearer, etc.)
-- [ ] TDD Cycle 2: Path safety helper (cross-platform + Windows-specific)
-- [ ] TDD Cycle 3: Drift-proof router-level auth + route enumeration test
-- [ ] TDD Cycle 4: Info-disclosure gating (system/status, prompts/, analytics, etc.)
-- [ ] TDD Cycle 5: Drop /debug-files static mount → authed FileResponse
-- [ ] TDD Cycle 6: Error sanitization + correlation_id
-- [ ] TDD Cycle 7: /upload hardening (size, MIME, TOCTOU, allowlist)
-- [ ] TDD Cycle 8: CORS deny-by-default
-- [ ] TDD Cycle 9: Debug PII toggle + log redaction + in-memory metadata-only mode
-- [ ] TDD Cycle 10: Output XSS sanitization (HTML strip)
-- [ ] TDD Cycle 11: Pickle disable in experiments + cross-platform legal_graph_moved test
-- [ ] TDD Cycle 12: SSE concurrency cap + max_tokens enforcement
-- [ ] TDD Cycle 13: Model path restriction (models.py + embedding_migration_routes.py)
-- [ ] TDD Cycle 14: /ask/session/{id} UUID server-generated
-- [ ] Delete dead code (system_config:208-238, models.py:106-131)
-- [ ] Move legal_graph → experiments/, replace pickle.load
-- [ ] Update .env.example, docs, scripts/generate_admin_token.py
+- [x] TDD Cycle 1: Auth dependency + token boot guard
+- [x] TDD Cycle 1b: Token edge cases (length leak, lowercase bearer, etc.)
+- [x] TDD Cycle 2: Path safety helper (cross-platform + Windows-specific)
+- [x] TDD Cycle 3: Drift-proof router-level auth + route enumeration test
+- [x] TDD Cycle 4: Info-disclosure gating (system/status, prompts/, analytics, etc.)
+- [x] TDD Cycle 5: Drop /debug-files static mount → authed FileResponse
+- [x] TDD Cycle 6: Error sanitization + correlation_id
+- [x] TDD Cycle 7: /upload hardening (size, MIME, TOCTOU, allowlist)
+- [x] TDD Cycle 8: CORS deny-by-default
+- [x] TDD Cycle 9: Debug PII toggle + log redaction + in-memory metadata-only mode
+- [x] TDD Cycle 10: Output XSS sanitization (HTML strip + wired into ask routes)
+- [x] TDD Cycle 11: Pickle disable in experiments + cross-platform legal_graph_moved test
+- [x] TDD Cycle 12: SSE concurrency cap + max_tokens enforcement
+- [x] TDD Cycle 13: Model path restriction (models.py + embedding_migration_routes.py)
+- [x] TDD Cycle 14: /ask/session/{id} UUID server-generated
+- [x] Delete dead code (system_config:/config/restore stub, models.py legacy models/ scan)
+- [x] Move legal_graph → experiments/, replace pickle.load wrapping with `# SAFETY:` annotation
+- [x] Update .env.example, docs/INSTALLATION.md §3.3, scripts/generate-admin-token.py
 
 ## Success Criteria
 

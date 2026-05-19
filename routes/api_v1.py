@@ -13,6 +13,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 
+from core.auth import require_admin
 from core.health import HealthChecker, get_metrics, get_system_info
 from core.responses import (
     ErrorCode,
@@ -22,6 +23,10 @@ from core.responses import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["API v1"])
+
+# Health endpoints (/health, /health/live, /health/ready) stay public for
+# load-balancer probes. Every other endpoint here is admin-gated.
+ADMIN_DEP = [Depends(require_admin)]
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +159,7 @@ async def readiness_probe():
         }
 
 
-@router.get("/status")
+@router.get("/status", dependencies=ADMIN_DEP)
 async def system_status():
     """Get comprehensive system status"""
     state = get_state()
@@ -183,7 +188,7 @@ async def system_status():
 # =============================================================================
 
 
-@router.get("/metrics")
+@router.get("/metrics", dependencies=ADMIN_DEP)
 async def prometheus_metrics():
     """
     Prometheus-compatible metrics endpoint.
@@ -209,7 +214,7 @@ async def prometheus_metrics():
     )
 
 
-@router.get("/metrics/json")
+@router.get("/metrics/json", dependencies=ADMIN_DEP)
 async def metrics_json():
     """Get metrics in JSON format"""
     metrics = get_metrics()
@@ -221,7 +226,7 @@ async def metrics_json():
 # =============================================================================
 
 
-@router.get("/knowledge-bases")
+@router.get("/knowledge-bases", dependencies=ADMIN_DEP)
 async def list_knowledge_bases(
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
@@ -285,7 +290,7 @@ async def list_knowledge_bases(
         return error_response(ErrorCode.INTERNAL_ERROR, str(e))
 
 
-@router.get("/knowledge-bases/{kb_name}")
+@router.get("/knowledge-bases/{kb_name}", dependencies=ADMIN_DEP)
 async def get_knowledge_base(kb_name: str):
     """Get detailed information about a specific knowledge base"""
     state = get_state()
@@ -306,7 +311,7 @@ async def get_knowledge_base(kb_name: str):
     return success_response(kb_info)
 
 
-@router.get("/knowledge-bases/{kb_name}/documents")
+@router.get("/knowledge-bases/{kb_name}/documents", dependencies=ADMIN_DEP)
 async def list_kb_documents(
     kb_name: str,
     page: int = Query(1, ge=1),
@@ -357,7 +362,7 @@ async def list_kb_documents(
 # =============================================================================
 
 
-@router.get("/dashboard/summary")
+@router.get("/dashboard/summary", dependencies=ADMIN_DEP)
 async def dashboard_summary():
     """
     Get dashboard summary data.
@@ -456,7 +461,7 @@ async def dashboard_summary():
     return success_response(summary)
 
 
-@router.get("/info")
+@router.get("/info", dependencies=ADMIN_DEP)
 async def api_info():
     """Get API version and capabilities information"""
     return success_response(
@@ -493,7 +498,7 @@ _cache_clear_lock = threading.Lock()  # Thread-safe rate limiting
 _CACHE_CLEAR_COOLDOWN = 60  # seconds between cache clears
 
 
-@router.get("/cache/stats")
+@router.get("/cache/stats", dependencies=ADMIN_DEP)
 async def get_cache_stats():
     """Get cache statistics including hit rate, entry counts, and invalidations for all cache layers."""
     try:
@@ -504,7 +509,7 @@ async def get_cache_stats():
         return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to get cache stats: {e}")
 
 
-@router.post("/cache/clear")
+@router.post("/cache/clear", dependencies=ADMIN_DEP)
 async def clear_cache():
     """Clear all cached responses. Rate limited to prevent DoS."""
     import time

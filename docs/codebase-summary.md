@@ -63,16 +63,29 @@ rag_vi_cpu_full/
 | `conversation_memory.py` | 351 | Multi-turn chat, sliding window |
 | `semantic_router.py` | 239 | Intent-based query routing |
 | `intent_classifier.py` | 274 | Intent classification logic |
-| `response_validator.py` | 430 | Response quality validation (citations, format, hallucination) |
+| `response_validator.py` | 56 | Facade — re-exports from `core/validation/*` (Phase 04 split) |
+| `validation/citation_check.py` | ~110 | Citation pattern + reference validation |
+| `validation/hallucination_check.py` | ~150 | Hallucination detection |
+| `validation/response_validator_core.py` | ~140 | Core ResponseValidator class + singleton |
+| `validation/retry_orchestrator.py` | ~90 | `validate_and_retry_response` orchestrator |
 
 ### Text Processing
 
 | Module | LOC | Mô tả |
 |--------|-----|-------|
-| `text_processing.py` | 1057 | Unicode normalize, tokenize, clean |
+| `text_processing.py` | 75 | Facade — re-exports from `core/text_pkg/*` (Phase 04 split) |
+| `text_pkg/basics.py` | 76 | normalize_text, tokenize_vi, regex patterns |
+| `text_pkg/internals.py` | ~660 | Private streaming helpers (exempt) |
+| `text_pkg/streaming_orchestrator.py` | ~70 | normalize_streaming_answer_text |
+| `text_pkg/clean_response.py` | ~135 | clean_response_text |
 | `chunking.py` | 323 | Legal document chunking |
 | `query.py` | 337 | Query expansion, role detection |
-| `context.py` | 576 | Context filtering, token budget (3 chars/token) |
+| `context.py` | 42 | Facade — re-exports from `core/context_pkg/*` (Phase 04 split) |
+| `context_pkg/intent_filter.py` | ~120 | filter_context_by_query_intent |
+| `context_pkg/dedup.py` | ~150 | deduplicate_by_article_topic (mock-friendly indirection) |
+| `context_pkg/citation_validator.py` | ~80 | Citation validation helpers |
+| `context_pkg/compression.py` | ~110 | Passage compression |
+| `context_pkg/formatter.py` | ~120 | format_context_with_token_limit |
 | `qa.py` | 40 | Canonical Q&A matching |
 
 ### Application Bootstrap
@@ -90,8 +103,16 @@ rag_vi_cpu_full/
 | `responses.py` | 230 | Standard API responses, pagination |
 | `health.py` | 328 | Health checks, Prometheus metrics |
 | `rag_logger.py` | 315 | Advanced logging system with hot-reload |
-| `rag_debugger.py` | 707 | Step-by-step debugging for RAG pipeline |
-| `kb_manager.py` | 597 | Knowledge Base CRUD & metadata management |
+| `rag_debugger.py` | 39 | Facade — re-exports from `core/debug/*` (Phase 04 split, eager singleton preserved) |
+| `debug/dataclasses_models.py` | ~80 | Trace + DebugSession dataclasses |
+| `debug/safe_eval.py` | ~70 | Sandboxed expression evaluator |
+| `debug/session_manager.py` | ~408 | RAGDebugger class (exempt) |
+| `kb_manager.py` | 62 | Facade — composes mixins from `core/kb_pkg/*` (Phase 04 split) |
+| `kb_pkg/models.py` | ~80 | KB pydantic models |
+| `kb_pkg/manager_core.py` | ~120 | KBManagerBase |
+| `kb_pkg/crud.py` | ~150 | KBCrudMixin |
+| `kb_pkg/legacy_migration.py` | ~140 | KBLegacyMigrationMixin |
+| `kb_pkg/statistics.py` | ~110 | KBStatisticsMixin |
 | `model_performance_tracker.py` | 472 | Model performance metrics tracking |
 | `async_utils.py` | (deprecated) | Replaced by `async_search.py` |
 | `model_loader.py` | 39 | Model path normalization |
@@ -103,8 +124,10 @@ rag_vi_cpu_full/
 
 | Module | Endpoints | LOC | Mô tả |
 |--------|-----------|-----|-------|
-| `ask.py` | `/ask`, `/ask/stream` | 888 | Main RAG Q&A |
-| `ask_streaming_handler.py` | - | 347 | SSE streaming response generator |
+| `ask.py` | `/ask`, `/ask/stream` | 588 | Endpoint definitions only (Phase 04 split) |
+| `ask_pipeline.py` | - | 242 | Pipeline helpers: `_do_retrieval`, `_build_prompts`, intent template selection (Phase 04 split) |
+| `ask_session_endpoints.py` | `/ask/session/*`, `/ask/clear-history`, `/ask/classify`, `/ask/intents*` | 138 | Session + intent endpoints (Phase 04 split) |
+| `ask_streaming_handler.py` | - | 392 | SSE streaming response generator (exempt) |
 | `api_v1.py` | `/api/v1/*` | 530 | Versioned API, health, metrics |
 | `analytics.py` | `/api/analytics/*` | 315 | Usage analytics |
 | `knowledge_base.py` | `/kbs/*` | 493 | KB management |

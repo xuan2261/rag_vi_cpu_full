@@ -1,9 +1,20 @@
 """
-Tests for Legal Graph RAG module.
+Tests for Legal Graph RAG module (experimental).
+
+Run with: ENABLE_EXPERIMENTAL_LEGAL_GRAPH=1 pytest experiments/legal_graph/tests/
 """
+import os
+
 import pytest
+
+if os.getenv("ENABLE_EXPERIMENTAL_LEGAL_GRAPH") != "1":
+    pytest.skip(
+        "experiments.legal_graph disabled - set ENABLE_EXPERIMENTAL_LEGAL_GRAPH=1 to run",
+        allow_module_level=True,
+    )
+
 import numpy as np
-from core.legal_graph import (
+from experiments.legal_graph.legal_graph import (
     LegalGraphRAG,
     extract_query_entities,
     merge_graph_with_hybrid,

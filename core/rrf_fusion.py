@@ -7,6 +7,8 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from core.prompt_safety import escape_user_query
+
 logger = logging.getLogger(__name__)
 
 QUERY_GEN_PROMPT = """Tạo {n} câu hỏi khác nhau từ câu hỏi gốc.
@@ -45,6 +47,7 @@ def generate_query_variants_llm(
     Returns:
         List of queries including original
     """
+    query = escape_user_query(query)
     prompt = QUERY_GEN_PROMPT.format(n=n, query=query)
     try:
         response = llm.create_chat_completion(
@@ -82,6 +85,7 @@ def generate_query_variants_rules(query: str, max_variants: int = 3) -> List[str
     Returns:
         List of query variants including original
     """
+    query = escape_user_query(query)
     queries = [query]
     q_lower = query.lower()
 

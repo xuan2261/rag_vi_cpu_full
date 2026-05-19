@@ -3,18 +3,52 @@ Model management endpoints - LLM and Embedding model operations
 """
 
 import logging
+import re
 from pathlib import Path
 from typing import Any, Dict, List
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from core.auth import require_admin
 from core.responses import error_response, ErrorCode
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Models"])
+router = APIRouter(tags=["Models"], dependencies=[Depends(require_admin)])
+
+
+# Phase 01 Cycle 13 — model_path must resolve under the configured
+# LLM_MODELS_DIR or EMBEDDING_MODELS_DIR. Combined with /upload's arbitrary
+# write, an unrestricted load_llm() / load_emb() is a clean RCE chain.
+def _validate_model_path(raw: str, base_dir: Path, kind: str) -> Path:
+    if not isinstance(raw, str) or not raw.strip():
+        raise HTTPException(status_code=400, detail=f"{kind} model_path is empty")
+    if "\x00" in raw:
+        raise HTTPException(status_code=400, detail="Null byte in model_path")
+    # Block obvious traversal hints early — even though resolve()+is_relative_to()
+    # catches actual escape, refusing them up-front gives a clean 400 instead
+    # of a confusing 404 from a missing absolute path.
+    if ".." in re.split(r"[\\/]+", raw):
+        raise HTTPException(status_code=400, detail="model_path may not contain '..'")
+    if base_dir is None:
+        # Fail closed — without a configured base, every path is unsafe.
+        raise HTTPException(status_code=400, detail=f"{kind}_MODELS_DIR not configured")
+    base = Path(base_dir).resolve()
+    candidate = Path(raw)
+    # Accept absolute-but-inside-base, or relative-to-base
+    resolved = (candidate if candidate.is_absolute() else (base / candidate)).resolve()
+    try:
+        if not resolved.is_relative_to(base):
+            raise HTTPException(
+                status_code=400,
+                detail=f"model_path must be inside {base}",
+            )
+    except AttributeError:  # pragma: no cover — Python <3.9
+        if base not in resolved.parents and resolved != base:
+            raise HTTPException(status_code=400, detail=f"model_path must be inside {base}")
+    return resolved
 
 
 class ModelChangeReq(BaseModel):
@@ -103,33 +137,6 @@ def api_get_models():
                         }
                     )
 
-    # Backward compatibility: kiểm tra thư mục models/ cũ
-    if ROOT:
-        old_models_dir = ROOT / "models"
-        if old_models_dir.exists() and old_models_dir != MODELS_DIR:
-            for model_dir in old_models_dir.iterdir():
-                if model_dir.is_dir():
-                    rel_path = f"models/{model_dir.name}"
-                    if (model_dir / "config.json").exists() or (
-                        model_dir / "pytorch_model.bin"
-                    ).exists():
-                        # Tính kích thước cho backward compatibility
-                        total_size = sum(
-                            f.stat().st_size
-                            for f in model_dir.rglob("*")
-                            if f.is_file()
-                        )
-                        emb_models.append(
-                            {
-                                "name": model_dir.name,
-                                "path": rel_path,
-                                "size": total_size,
-                                "size_mb": round(total_size / (1024 * 1024), 1),
-                                "active": rel_path == current_emb,
-                                "legacy": True,  # Đánh dấu là model từ thư mục cũ
-                            }
-                        )
-
     return {
         "llm_models": sorted(llm_models, key=lambda x: x["name"]),
         "embedding_models": sorted(emb_models, key=lambda x: x["name"]),
@@ -151,52 +158,43 @@ def api_change_model(req: ModelChangeReq):
     load_emb = state.emb_loader
     app_config = state.app_config
 
-    rag_logger.info(
-        "API", f"Model change request: {req.model_type} -> {req.model_path}"
-    )
+    # Validate first — never log raw user-supplied model_path until it's
+    # been resolved against the allowed base directory. Untrusted strings
+    # in logs is a known log-injection sink.
     try:
         if req.model_type == "llm":
-            if not Path(req.model_path).exists():
-                rag_logger.error("API", f"LLM model file not found: {req.model_path}")
-                return error_response(ErrorCode.NOT_FOUND, f"Model file not found: {req.model_path}", status_code=404)
-
-            rag_logger.info("API", f"Loading LLM model: {req.model_path}")
-            # Test load the model
-            load_llm(req.model_path)
-            rag_logger.info("API", f"LLM model loaded successfully: {req.model_path}")
-
-            # Save to configuration
-            if app_config is not None:
-                app_config.set_setting("llm_model_path", req.model_path)
-
-            return {"ok": True, "message": f"LLM model changed to: {req.model_path}"}
-
+            resolved = _validate_model_path(req.model_path, LLM_MODELS_DIR, "LLM")
         elif req.model_type == "embedding":
-            rag_logger.info("API", f"Loading embedding model: {req.model_path}")
-            # Test load the embedding model
-            load_emb(req.model_path)
-            rag_logger.info(
-                "API", f"Embedding model loaded successfully: {req.model_path}"
-            )
-
-            # Save to configuration
-            if app_config is not None:
-                app_config.set_setting("embedding_model_path", req.model_path)
-
-            return {
-                "ok": True,
-                "message": f"Embedding model changed to: {req.model_path}",
-            }
-
+            resolved = _validate_model_path(req.model_path, EMBEDDING_MODELS_DIR, "EMBEDDING")
         else:
             return error_response(
                 ErrorCode.VALIDATION_ERROR,
                 "Invalid model_type. Use 'llm' or 'embedding'",
                 status_code=400,
             )
+    except HTTPException:
+        raise
 
-    except Exception as e:
-        rag_logger.error("API", f"Model change failed: {str(e)}")
+    if rag_logger is not None:
+        rag_logger.info("API", f"Model change request: {req.model_type} -> {resolved}")
+    try:
+        if req.model_type == "llm":
+            if not resolved.exists():
+                return error_response(ErrorCode.NOT_FOUND, "Model file not found", status_code=404)
+            load_llm(str(resolved))
+            if app_config is not None:
+                app_config.set_setting("llm_model_path", str(resolved))
+            return {"ok": True, "message": "LLM model changed", "path": str(resolved)}
+
+        # embedding
+        load_emb(str(resolved))
+        if app_config is not None:
+            app_config.set_setting("embedding_model_path", str(resolved))
+        return {"ok": True, "message": "Embedding model changed", "path": str(resolved)}
+
+    except HTTPException:
+        raise
+    except Exception:
         logger.exception("Unexpected error in /models/change")
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 

@@ -1,10 +1,18 @@
 """
 FastAPI application factory: app creation, middleware, static files, route mounting.
+
+`create_app(test_mode=True)` MUST register the same middleware, exception
+handlers, and routers as production. Only optional StaticFiles mounts and
+filesystem side-effects (data/index dir creation) MAY be skipped in tests.
+This contract is enforced by tests/test_app_factory_test_mode.py.
 """
 
+import os
 from pathlib import Path
+from typing import List, Optional
 
-from fastapi import FastAPI, File, UploadFile
+from fastapi import Depends, FastAPI, File, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -12,22 +20,98 @@ from core.config_values import get_config
 from core.rag_logger import rag_logger
 
 
-def create_app(static_dir: Path, debug_dir: Path) -> FastAPI:
-    """Create and configure FastAPI application with static files."""
-    rag_logger.info("STARTUP", "Initializing FastAPI app...")
-    app = FastAPI(title="RAG Vietnamese CPU", version="2.3.0")
-    rag_logger.info("STARTUP", "FastAPI app created successfully")
+def _parse_cors_origins() -> List[str]:
+    """Read HVHQ_CORS_ORIGINS env. Empty/unset => deny-all (empty list)."""
+    raw = os.getenv("HVHQ_CORS_ORIGINS", "").strip()
+    if not raw:
+        return []
+    return [o.strip() for o in raw.split(",") if o.strip()]
 
-    rag_logger.info("STARTUP", f"Mounting static files from: {static_dir}")
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-    rag_logger.info("STARTUP", "Static files mounted successfully")
 
-    if debug_dir.exists():
-        rag_logger.info("STARTUP", f"Mounting debug files from: {debug_dir}")
-        app.mount("/debug-files", StaticFiles(directory=str(debug_dir)), name="debug-files")
-        rag_logger.info("STARTUP", "Debug files mounted successfully at /debug-files")
+def _register_cors_middleware(app: FastAPI) -> None:
+    """Register CORSMiddleware with explicit allowlist. Default deny-all.
+
+    Always register the middleware so the stack is identical between
+    test_mode and production (per tests/test_app_factory_test_mode.py).
+    With an empty allowlist, starlette emits no CORS headers, which is
+    the deny-by-default state we want.
+    """
+    origins = _parse_cors_origins()
+    if not origins:
+        rag_logger.warning(
+            "STARTUP",
+            "[STARTUP] CORS: deny-by-default (HVHQ_CORS_ORIGINS unset). "
+            "Set explicit origins to enable cross-origin requests.",
+        )
     else:
-        rag_logger.info("STARTUP", f"Debug directory not found: {debug_dir}")
+        rag_logger.info(
+            "STARTUP",
+            f"[STARTUP] CORS: allowlist={origins}",
+        )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    )
+
+
+def create_app(
+    static_dir: Optional[Path] = None,
+    debug_dir: Optional[Path] = None,
+    test_mode: bool = False,
+) -> FastAPI:
+    """Create and configure FastAPI application.
+
+    Args:
+        static_dir: Frontend static-files directory. Mounted at /static when
+            it exists. In test_mode, a missing/None static_dir is silently
+            skipped instead of raising.
+        debug_dir: Debug session JSON directory. Mounted at /debug-files when
+            it exists.
+        test_mode: When True, skip optional StaticFiles mounts if their
+            directories are missing. MUST NOT skip middleware, exception
+            handlers, or routers — those are security-critical and tested
+            for parity with production.
+    """
+    rag_logger.info("STARTUP", "Initializing FastAPI app...")
+    # Disable interactive docs in non-debug deployments — /openapi.json,
+    # /docs, /redoc enumerate the entire API surface to unauthenticated
+    # callers. Re-enable only when HVHQ_ENABLE_API_DOCS=1.
+    docs_enabled = os.getenv("HVHQ_ENABLE_API_DOCS", "").strip() == "1"
+    app = FastAPI(
+        title="RAG Vietnamese CPU",
+        version="2.3.0",
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
+    rag_logger.info(
+        "STARTUP",
+        f"FastAPI app created (interactive docs={'on' if docs_enabled else 'off'})",
+    )
+
+    _register_cors_middleware(app)
+
+    from core.error_handlers import register_exception_handlers
+    register_exception_handlers(app)
+
+    if static_dir is not None and Path(static_dir).exists():
+        rag_logger.info("STARTUP", f"Mounting static files from: {static_dir}")
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+        rag_logger.info("STARTUP", "Static files mounted successfully")
+    elif not test_mode:
+        rag_logger.info("STARTUP", f"Static dir not mounted: {static_dir}")
+
+    # NOTE: /debug-files is intentionally NOT mounted (Phase 01 Cycle 5).
+    # Debug JSON files are served by the authed /debug/files/{name} endpoint
+    # so that an unauthenticated attacker on the LAN cannot read traces.
+    if debug_dir is not None and not test_mode:
+        rag_logger.info(
+            "STARTUP",
+            f"Debug dir set ({debug_dir}); served via authed /debug/files/{{name}}",
+        )
 
     @app.get("/")
     def redirect_to_index():
@@ -40,6 +124,7 @@ def create_app(static_dir: Path, debug_dir: Path) -> FastAPI:
 def register_routers(app: FastAPI, data_dir: Path):
     """Mount all API routers onto the FastAPI app."""
     from routes import ask_router
+    from routes.ask_session_endpoints import router as ask_session_router
     from routes.analytics import router as analytics_router
     from routes.api_v1 import init_api_v1_dependencies
     from routes.api_v1 import router as api_v1_router
@@ -63,6 +148,7 @@ def register_routers(app: FastAPI, data_dir: Path):
     )
 
     app.include_router(ask_router)
+    app.include_router(ask_session_router)
     app.include_router(debug_router)
     app.include_router(models_router)
     app.include_router(kb_router)
@@ -75,12 +161,13 @@ def register_routers(app: FastAPI, data_dir: Path):
     app.include_router(prompts_router)
     rag_logger.info("STARTUP", "All routers included successfully")
 
-    # Upload endpoint
-    @app.post("/upload")
+    # Upload endpoint — uses save_upload_safely (Phase 01 Cycle 7) for
+    # filename validation, extension allowlist, size cap, MIME sniff, and
+    # TOCTOU-safe atomic create. Shared with /kbs/{kb}/upload.
+    from core.auth import require_admin
+    from core.upload_safety import save_upload_safely
+
+    @app.post("/upload", dependencies=[Depends(require_admin)])
     def api_upload(file: UploadFile = File(...)):
-        data_dir.mkdir(parents=True, exist_ok=True)
-        filename = file.filename or "uploaded_file"
-        dest = data_dir / filename
-        with open(dest, "wb") as f:
-            f.write(file.file.read())
-        return {"ok": True, "saved": str(dest)}
+        saved = save_upload_safely(file, data_dir)
+        return {"ok": True, "saved": str(saved)}

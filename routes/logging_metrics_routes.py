@@ -4,14 +4,15 @@ Logging configuration and metrics API endpoints.
 
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from core.auth import require_admin
 from core.responses import error_response, ErrorCode
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Logging"])
+router = APIRouter(tags=["Logging"], dependencies=[Depends(require_admin)])
 
 
 @router.get("/logging/config")

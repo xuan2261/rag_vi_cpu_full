@@ -7,14 +7,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from core.auth import require_admin
 from core.responses import error_response, ErrorCode
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["System"])
+router = APIRouter(tags=["System"], dependencies=[Depends(require_admin)])
 
 # Dependencies set from main app
 DATA_DIR = None

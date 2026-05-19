@@ -11,6 +11,7 @@ import re
 from functools import lru_cache
 from typing import List, Optional, Tuple
 
+from core.prompt_safety import escape_user_query
 from core.text_processing import normalize_text
 from utils.legal_utils import (
     INTENT_KWS,
@@ -119,6 +120,7 @@ def expand_query(q: str, include_role_terms: bool = True) -> str:
     Returns:
         str: Câu hỏi đã được mở rộng
     """
+    q = escape_user_query(q)
     q_norm = normalize_text(q)
     q2 = q_norm
     low = q_norm.lower()

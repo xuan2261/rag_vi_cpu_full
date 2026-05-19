@@ -2,12 +2,16 @@
 SSE streaming response handler for /ask/stream endpoint.
 """
 
+import asyncio
 import json
 import re
 import time
-from typing import Dict, Iterator, List
+from typing import Dict, Iterator, List, Optional
+
+from fastapi import Request
 
 from core.config_values import get_config
+from core.output_safety import sanitize_answer
 from core.text_processing import normalize_streaming_answer_text
 from .state import get_app_state
 
@@ -199,6 +203,10 @@ def create_streaming_response_generator(
             context=context,
             num_passages=len(ctx_items),
         )
+        # H9-sec — strip XSS payloads at the response boundary. Defense-in-
+        # depth even if the frontend also sanitises; the server is the
+        # authoritative trust boundary for stored-XSS via KB chunks.
+        ans = sanitize_answer(ans)
         raw_to_clean_changed = raw_stream_answer.strip() != cleaned_answer.strip()
         clean_to_final_changed = cleaned_answer.strip() != ans.strip()
 
@@ -345,3 +353,40 @@ def create_streaming_response_generator(
             "data": {"error": str(e), "session_id": debug_session_id},
         }
         yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
+
+
+async def create_streaming_response_generator_async(
+    request: Optional[Request],
+    *args,
+    **kwargs,
+):
+    """Async wrapper around the sync SSE generator.
+
+    Iterates the underlying sync generator on a worker thread (so the event
+    loop stays free) and polls `request.is_disconnected()` between chunks.
+    When the client hangs up we stop pulling from the LLM, bounding wasted
+    work — combined with the Phase 01 SSE concurrency cap this prevents an
+    attacker from pinning workers via half-open streams.
+    """
+    sync_gen = create_streaming_response_generator(*args, **kwargs)
+    sentinel = object()
+
+    def _next_chunk():
+        try:
+            return next(sync_gen)
+        except StopIteration:
+            return sentinel
+
+    while True:
+        if request is not None:
+            try:
+                if await request.is_disconnected():
+                    break
+            except Exception:
+                # Best-effort disconnect probe — never let it kill the stream.
+                pass
+
+        chunk = await asyncio.to_thread(_next_chunk)
+        if chunk is sentinel:
+            break
+        yield chunk

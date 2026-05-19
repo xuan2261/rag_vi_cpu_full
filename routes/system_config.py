@@ -7,14 +7,15 @@ import logging
 from datetime import datetime
 from typing import Any, Dict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from core.auth import require_admin
 from core.responses import error_response, ErrorCode
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Config"])
+router = APIRouter(tags=["Config"], dependencies=[Depends(require_admin)])
 
 
 @router.get("/config")
@@ -202,37 +203,4 @@ def api_backup_config():
         return {"ok": True, "backup": backup_data}
     except Exception as e:
         logger.exception("Unexpected error in /config/backup")
-        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
-
-
-@router.post("/config/restore")
-def api_restore_config(backup_data: Dict[str, Any]):
-    """Restore configuration from backup"""
-    state = get_app_state()
-    app_config = state.app_config
-    kb_manager = state.kb_manager
-
-    try:
-        results = {"config_restored": False, "kb_metadata_restored": 0, "errors": []}
-
-        # Restore app config
-        if "config" in backup_data and app_config is not None:
-            success = app_config.import_config(backup_data["config"])
-            results["config_restored"] = success
-            if not success:
-                results["errors"].append("Failed to restore app configuration")
-
-        # Restore KB metadata
-        if "kb_metadata" in backup_data and kb_manager is not None:
-            for kb_name, _ in backup_data["kb_metadata"].items():
-                try:
-                    results["kb_metadata_restored"] += 1
-                except Exception as e:
-                    results["errors"].append(
-                        f"Failed to restore KB '{kb_name}': {str(e)}"
-                    )
-
-        return {"ok": True, "message": "Restore completed", "results": results}
-    except Exception as e:
-        logger.exception("Unexpected error in /config/restore")
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)

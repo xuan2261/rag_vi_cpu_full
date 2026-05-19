@@ -6,6 +6,8 @@ import json
 import logging
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from core.prompt_safety import escape_user_query
+
 logger = logging.getLogger(__name__)
 
 RELEVANCE_PROMPT = """Danh gia muc do lien quan cua tai lieu voi cau hoi (0.0-1.0).
@@ -52,6 +54,7 @@ def grade_relevance_single(
     max_doc_chars: int = 1500
 ) -> float:
     """Grade single document relevance using LLM."""
+    query = escape_user_query(query)
     doc_text = doc.get("text", "")[:max_doc_chars]
     prompt = RELEVANCE_PROMPT.format(query=query, doc_text=doc_text)
 
@@ -88,6 +91,8 @@ def grade_relevance_batch(
     """
     if not docs:
         return []
+
+    query = escape_user_query(query)
 
     # Format docs for batch prompt
     docs_text = "\n\n".join([
@@ -128,6 +133,7 @@ def grade_relevance_batch(
 
 def rewrite_query(llm: Any, query: str) -> List[str]:
     """Generate alternative queries when docs fail relevance check."""
+    query = escape_user_query(query)
     prompt = REWRITE_PROMPT.format(query=query)
 
     try:
@@ -176,6 +182,8 @@ def crag_lite_filter(
     """
     if not docs:
         return [], None
+
+    query = escape_user_query(query)
 
     # Grade documents in batches
     all_scores = []
@@ -247,7 +255,7 @@ def crag_lite_pipeline(
     Returns:
         Filtered documents
     """
-    current_query = query
+    current_query = escape_user_query(query)
     current_docs = docs
 
     for attempt in range(max_retries + 1):

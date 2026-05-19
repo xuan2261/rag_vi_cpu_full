@@ -6,14 +6,15 @@ import logging
 from pathlib import Path
 from typing import Callable
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from core.auth import require_admin
 from core.responses import error_response, ErrorCode
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Embedding & Migration"])
+router = APIRouter(tags=["Embedding & Migration"], dependencies=[Depends(require_admin)])
 
 # Dependencies set from main app
 load_emb: Callable = None
@@ -219,12 +220,19 @@ def api_compare_embedding_models():
 def api_validate_embedding_model(model_path: str = Query(...)):
     """Validate an embedding model before switching"""
     try:
-        if not Path(model_path).exists():
+        # Phase 01 Cycle 13 — restrict model_path under EMBEDDING_MODELS_DIR.
+        from routes.models import _validate_model_path, EMBEDDING_MODELS_DIR
+        try:
+            resolved = _validate_model_path(model_path, EMBEDDING_MODELS_DIR, "EMBEDDING")
+        except HTTPException:
+            raise
+        if not resolved.exists():
             return error_response(
                 ErrorCode.NOT_FOUND,
-                f"Model file not found: {model_path}",
+                "Model file not found",
                 status_code=404,
             )
+        model_path = str(resolved)
 
         try:
             test_model = load_emb(model_path)
@@ -289,6 +297,8 @@ def api_validate_embedding_model(model_path: str = Query(...)):
                 f"Failed to load or test model: {str(e)}",
                 status_code=400,
             )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("Unexpected error in /embedding/models/validate")
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)

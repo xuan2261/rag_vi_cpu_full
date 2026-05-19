@@ -1,7 +1,8 @@
 ---
 phase: 4
 title: "Refactor Oversized Modules"
-status: pending
+status: completed
+completed_on: 2026-05-19
 priority: P2
 effort: "2.5 sprints"
 dependencies: [0, 1, 2, 3, "5-sprint-1"]
@@ -15,6 +16,7 @@ revisions:
   - "Streaming-aware golden tests for /ask/stream (C3-refac)"
   - "DEPENDS ON Phase 05 Sprint 1 (acceptance tests must land first per CC5 swap)"
   - "250 LOC threshold justified with measurement: LLM context ~8K tokens / 100 tokens-per-LOC = ~80 LOC working set comfort; 250 = 3× working set, leaves 5K for context. Justified vs CLAUDE.md 200 by +25% margin for legacy bridging."
+  - "2026-05-19: All 6 split targets landed — text_processing → text_pkg/*, rag_debugger → debug/*, response_validator → validation/*, context → context_pkg/*, kb_manager → kb_pkg/*, routes/ask → ask_pipeline + ask_session_endpoints. Suite 1066 pass + 68 skip. Facades preserve backward-compat surface + eager rag_debugger singleton."
 ---
 
 # Phase 04: Refactor Oversized Modules (250-LOC threshold, justified)

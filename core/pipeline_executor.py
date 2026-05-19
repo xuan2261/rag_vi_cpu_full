@@ -15,7 +15,6 @@ from core.query import (
 )
 from core.search import (
     format_context_with_token_limit as core_format_context_with_token_limit,
-    multi_hop_context as core_multi_hop_context,
     reorder_context as core_reorder_context,
 )
 from core.rrf_fusion import rag_fusion_search
@@ -356,7 +355,12 @@ def retrieval_with_fusion(
 
 
 def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
-    """Rerank passages with threshold filtering using cross-encoder model with batching."""
+    """Rerank passages with threshold filtering using cross-encoder model with batching.
+
+    Copies passage dicts before mutating rerank_score / low_confidence so
+    concurrent requests reranking shared chunk lists in the same worker
+    process can't corrupt each other's scores (in-worker race fix).
+    """
     from core.model_initializer import load_reranker
 
     rag_logger.start_timer("reranking")
@@ -368,7 +372,9 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
             "RERANK",
             f"Bỏ qua reranking: reranker_exists={rr is not None}, passages_count={len(passages) if passages else 0}",
         )
-        return passages[:top_k]
+        return [dict(p) for p in passages[:top_k]]
+
+    passages = [dict(p) for p in passages]
 
     batch_size = _cfg.RERANKER_BATCH_SIZE
     if min_score is None:
@@ -485,23 +491,3 @@ def try_canonical_answer(q_text: str, emb_model, threshold=0.85):
 def decompose_query(llm, q):
     """Wrapper for core decompose_query with rag_logger."""
     return core_decompose_query(llm, q, rag_logger)
-
-
-def multi_hop_context(q, kb, emb_model, llm, top_k=5, session_id=None):
-    """Wrapper for core multi_hop_context with local dependencies."""
-    from core.model_initializer import load_llm
-    _cfg = get_config()
-
-    # Import load_index from model_initializer's sibling
-    # load_index lives in index_and_run still (index building logic)
-    # But we access it via the function reference, not direct import
-    # This function is called via AppState which has the reference
-    return core_multi_hop_context(
-        q=q, kb=kb, emb_model=emb_model, llm=llm,
-        load_index_fn=None,  # Will be set via AppState
-        decompose_query_fn=decompose_query,
-        hybrid_search_fn=hybrid_search,
-        rerank_passages_fn=rerank_passages,
-        hybrid_pool=_cfg.HYBRID_POOL,
-        top_k=top_k, session_id=session_id, logger=rag_logger,
-    )

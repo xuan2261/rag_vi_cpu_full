@@ -12,14 +12,17 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 
+from core.auth import require_admin
+from core.path_safety import safe_filename, safe_join
 from core.responses import error_response, ErrorCode
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/debug", tags=["Debug"])
+router = APIRouter(prefix="/debug", tags=["Debug"], dependencies=[Depends(require_admin)])
 
 
 def get_debugger():
@@ -46,7 +49,7 @@ def api_list_debug_files():
                         "filename": file_path.name,
                         "size": stat.st_size,
                         "modified": datetime.fromtimestamp(stat.st_mtime).isoformat(),
-                        "url": f"/debug-files/{file_path.name}",
+                        "url": f"/debug/files/{file_path.name}",
                     }
                 )
 
@@ -61,6 +64,36 @@ def api_list_debug_files():
     except Exception as e:
         logger.exception("Unexpected error listing debug files")
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
+
+
+@router.get("/files/{filename}")
+def api_get_debug_file(filename: str):
+    """Serve a single debug JSON file under debug/.
+
+    Replaces the legacy unauthenticated `/debug-files/{name}` static mount
+    (Phase 01 Cycle 5, H3-sec). Validates filename through safe_filename +
+    safe_join to block traversal, UNC, NTFS ADS, etc., and only serves
+    files whose extension is `.json`.
+    """
+    try:
+        name = safe_filename(filename)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Debug file not found")
+    if not name.lower().endswith(".json"):
+        raise HTTPException(status_code=404, detail="Debug file not found")
+
+    debug_dir = (Path(__file__).parent.parent / "debug").resolve()
+    if not debug_dir.exists():
+        raise HTTPException(status_code=404, detail="Debug file not found")
+
+    try:
+        target = safe_join(debug_dir, name)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Debug file not found")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Debug file not found")
+
+    return FileResponse(str(target), media_type="application/json", filename=name)
 
 
 @router.get("/sessions")

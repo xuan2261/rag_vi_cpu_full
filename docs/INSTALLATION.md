@@ -146,6 +146,8 @@ LOG_LEVEL=INFO
 DEBUG_MODE=false
 ```
 
+> Toàn bộ flag bảo mật của Phase 01 (auth, CORS, redaction, SSE cap, experimental gate) được liệt kê đầy đủ trong file `.env.example` ở thư mục gốc. Sao chép file đó (`cp .env.example .env`) và đọc kỹ phần "Auth", "Network" và "Logging / debug PII" trước khi triển khai LAN. Xem mục **3.3** dưới đây cho đường mòn vận hành.
+
 ### 3.2 Giải Thích Cấu Hình
 
 > Các biến `DATA_DIR`, `INDEX_DIR`, `CHUNK_OVERLAP` không phải env vars của `RAGConfig` — đường dẫn nội bộ được hard-code theo project root. Xem [config-parameters-reference.md](./config-parameters-reference.md) để biết danh sách đầy đủ.
@@ -165,6 +167,49 @@ DEBUG_MODE=false
 |------|-------|-------------|
 | `CHUNK_SIZE` | Kích thước chunk (ký tự) | 400-1200 |
 | `TOP_K_DEFAULT` | Số kết quả tìm kiếm mặc định | 3-10 |
+
+### 3.3 Hardening Production (LAN HVHQ)
+
+Phase 01 thêm cờ bảo mật bắt buộc cho LAN nội bộ. Trước khi triển khai:
+
+**Auth Bearer token:**
+
+```bash
+python scripts/generate-admin-token.py >> .env
+# Token tối thiểu 32 byte entropy. Service từ chối khởi động nếu thiếu.
+# Để bỏ admin endpoints (chế độ chỉ-đọc): để trống HVHQ_ADMIN_TOKEN.
+```
+
+Mọi mutation endpoint (`/upload`, `/models/change`, `/kbs/*`, `/debug/*`,
+`/embedding/*`, `/migration/*`, `/config/*`, `/logging/*`, `/system/*`)
+yêu cầu header `Authorization: Bearer <token>`.
+
+**CORS allowlist:** Mặc định **deny-by-default**. Đặt `HVHQ_CORS_ORIGINS`
+sang danh sách cụ thể (ví dụ `http://10.0.0.5:8000`). Không dùng wildcard.
+
+**OpenAPI docs:** `/docs`, `/redoc`, `/openapi.json` ẩn theo mặc định
+(`HVHQ_ENABLE_API_DOCS=0`). Bật chỉ trong cửa sổ debug ngắn trên mạng kín.
+
+**SSE concurrency:** `SSE_CONCURRENCY_LIMIT` per worker. Yêu cầu thứ
+N+1 trả 503. Tune theo CPU + số worker (mặc định 4 cho ~50 user / 8 active).
+
+**Debug PII:** `RAG_DEBUG_PERSIST=0` tắt ghi đĩa session debug và xoá raw
+query/answer khỏi in-memory traces. `RAG_LOG_REDACT_QUERIES=1` đổi truy
+vấn raw trong log thành `<redacted-{hash[:8]}>`. Bật cả hai khi log
+chuyển ra ngoài máy chủ.
+
+**Experimental modules:** `experiments.legal_graph` chứa `pickle.load`
+và mặc định raise `ImportError`. Chỉ bật `ENABLE_EXPERIMENTAL_LEGAL_GRAPH=1`
+khi mọi `.pkl` đầu vào tin cậy 100%.
+
+**Smoke check sau khi cấu hình:**
+
+```bash
+curl -X POST http://localhost:8000/models/change   # → 401 (đúng)
+curl http://localhost:8000/api/analytics/recent     # → 401 (đúng)
+curl http://localhost:8000/debug-files/anything     # → 404 (mount đã gỡ)
+curl -H "Authorization: Bearer $HVHQ_ADMIN_TOKEN" http://localhost:8000/system/status
+```
 
 ---
 
@@ -283,6 +328,43 @@ uvicorn index_and_run:app --reload --host 0.0.0.0 --port 8686
 ```bash
 uvicorn index_and_run:app --host 0.0.0.0 --port 8686 --workers 4
 ```
+
+### 5.3.1 Multi-Worker Deployment (Phase 03 / SQLite Shared State)
+
+Khi chạy nhiều uvicorn worker, các worker chia sẻ trạng thái runtime
+(conversation, analytics, app_config, model_state, rate_limits) qua một
+SQLite database `data/shared_state.db` (WAL mode, đường dẫn local NTFS).
+
+**Migration trước khi khởi động (chạy 1 lần):**
+```bash
+python scripts/migrate_to_shared_store.py data
+```
+Script đọc `data/app_config.json` (nếu có), ghi vào bảng `app_config`,
+rồi đổi tên file gốc thành `app_config.json.bak.<TIMESTAMP>`. Idempotent
+— chạy lại = no-op. Nếu file gốc còn nguyên mà bảng `app_config` rỗng,
+app sẽ từ chối khởi động (`assert_migrated`).
+
+**WORKER_INDEX (designated cleanup worker):**
+- Worker có `WORKER_INDEX=0` (mặc định) chạy session retention cleanup.
+- Các worker khác (`WORKER_INDEX=1,2,3,...`) skip cleanup để giảm SQLite contention.
+- Uvicorn không tự động set biến này; truyền qua process manager hoặc supervisor.
+
+**Antivirus exclusion (Windows):**
+SQLite WAL/SHM files thay đổi liên tục — Defender / AV scan có thể gây
+file-lock và làm app treo. Loại trừ thư mục data:
+```powershell
+Add-MpPreference -ExclusionPath "C:\path\to\rag_vi_cpu_full\data\*.db*"
+```
+
+**Network share / UNC paths:**
+`data/shared_state.db` PHẢI nằm trên local NTFS. SQLite WAL mode không
+hỗ trợ network share / UNC path (`\\server\share\...`). App reject startup
+khi phát hiện UNC path qua `core.shared_store.check_db_location`.
+
+**SLA `/models/change`:**
+- Metadata propagation: ≤ 10s (5s TTL cache + 5s margin).
+- Serving readiness: ≤ 65s (model load 30-60s/worker × cold load).
+- Endpoint `GET /models` trả `workers_ready: N/M` để client polling.
 
 ### 5.4 Truy Cập
 

@@ -132,6 +132,22 @@ def legal_chunk_article_based(
             sub_texts = _split_article_if_needed(article_text, max_chars)
 
             for sub_idx, sub_text in enumerate(sub_texts):
+                # Continuation sub-chunks carry a synthetic "Điều X. ...\n(tiếp)\n"
+                # prefix that does not exist in the source `text`, so locating
+                # them via the raw sub_text would return -1. Strip the prefix
+                # before probing so spans stay valid for downstream evidence
+                # extraction.
+                _TIEP_MARKER = "\n(tiếp)\n"
+                if _TIEP_MARKER in sub_text:
+                    _idx = sub_text.find(_TIEP_MARKER)
+                    real_content = sub_text[_idx + len(_TIEP_MARKER):]
+                else:
+                    real_content = sub_text
+
+                probe = real_content[:50] if len(real_content) >= 50 else real_content
+                _span_start = text.find(probe) if probe else -1
+                _span_end = _span_start + len(real_content) if _span_start >= 0 else -1
+
                 meta = {
                     "source": path,
                     "order": order,
@@ -142,22 +158,14 @@ def legal_chunk_article_based(
                     "text": sub_text,
                     "chunk_type": "article",
                     "role": chunk_role,
-                    "span_start": text.find(sub_text[:50])
-                    if len(sub_text) >= 50
-                    else text.find(sub_text),
-                    "span_end": -1,
+                    "span_start": _span_start,
+                    "span_end": _span_end,
                 }
 
                 if chunk_rank != "khac":
                     meta["rank"] = chunk_rank
                 if len(sub_texts) > 1:
                     meta["sub_chunk"] = sub_idx + 1
-
-                meta["span_end"] = (
-                    meta["span_start"] + len(sub_text)
-                    if meta["span_start"] >= 0
-                    else -1
-                )
 
                 chunks.append({"text": sub_text, "meta": meta})
 
@@ -292,7 +300,22 @@ def simple_chunk(
 
     Returns:
         List of chunk dictionaries
+
+    Raises:
+        ValueError: When chunk_size <= 0, overlap < 0, or overlap >= chunk_size
+            (would cause an infinite loop because the per-iteration step is
+            chunk_size - overlap).
     """
+    if chunk_size <= 0:
+        raise ValueError(f"chunk_size must be positive, got {chunk_size}")
+    if overlap < 0:
+        raise ValueError(f"overlap must be non-negative, got {overlap}")
+    if overlap >= chunk_size:
+        raise ValueError(
+            f"overlap must be < chunk_size to make forward progress; "
+            f"got chunk_size={chunk_size}, overlap={overlap}"
+        )
+
     chunks = []
     start = 0
     order = 0

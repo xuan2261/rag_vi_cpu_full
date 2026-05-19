@@ -16,8 +16,18 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 - `raw_to_clean_changed` and `clean_to_final_changed` observability flags in streaming debug trace.
 - `time_to_first_token` metric with ttft_bucket classification (fast/normal/slow/critical).
 
+### Refactored (May 2026 — Phase 04 module-size split)
+- `core/text_processing.py` (~1057 LOC) → facade re-exporting `core/text_pkg/{basics, internals, streaming_orchestrator, clean_response}`.
+- `core/rag_debugger.py` (~707 LOC) → facade re-exporting `core/debug/{dataclasses_models, safe_eval, session_manager}`. Eager singleton preserved (`rag_debugger = RAGDebugger()` at facade module level — H3-refac contract).
+- `core/response_validator.py` (~430 LOC) → facade re-exporting `core/validation/{citation_check, hallucination_check, response_validator_core, retry_orchestrator}`.
+- `core/context.py` (~576 LOC) → facade re-exporting `core/context_pkg/{intent_filter, dedup, citation_validator, compression, formatter}`. Mock-friendly indirection in `dedup` so `mock.patch` on `core.context.detect_role_rank_from_chunk` keeps working.
+- `core/kb_manager.py` (~597 LOC) → facade composing `KBCrudMixin`, `KBLegacyMigrationMixin`, `KBStatisticsMixin` over `KBManagerBase` from `core/kb_pkg/*`.
+- `routes/ask.py` (~888 LOC) → endpoint definitions only (588 LOC); pipeline helpers extracted to `routes/ask_pipeline.py`; session + intent endpoints to `routes/ask_session_endpoints.py` (mounted in `core/app_factory.register_routers`).
+- All public symbols importable from original module paths via re-exports + `__all__` lists. Suite: 1066 pass + 68 skip after splits.
+
 ### Planned
-- Code review audit fixes (TTFT optimization, max_tokens reset, `<think>` stripping, Vietnamese token estimation, dead code removal) — tracked in `plans/260420-0745-code-review-fixes/`.
+- Phase 05 Sprint 2-3: per-question root-cause fixes for `core/answer_patches.py` (≥4 of 7 deletion gate, NxN regression matrix per PR).
+- Phase 03 load test: 4 workers × 100 concurrent /ask, p95 ≤ 2s, error rate ≤ 1% (manual run).
 
 ---
 

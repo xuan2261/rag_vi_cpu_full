@@ -3,9 +3,11 @@ Advanced RAG Logging System
 Provides granular control over different types of logging with hot-reload capability
 """
 
+import hashlib
 import os
 import json
 import logging
+import re
 import time
 import threading
 from pathlib import Path
@@ -14,6 +16,35 @@ from dataclasses import dataclass, asdict
 from datetime import datetime
 import psutil
 import traceback
+
+
+# H10-sec — query redaction. When RAG_LOG_REDACT_QUERIES=1 we swap raw user
+# query text in log lines for <redacted-{sha256(value)[:8]}>. The hash gives
+# ops a stable correlation key without leaking the plaintext into logs that
+# may be shipped off-host. Default off so dev / on-prem debug ergonomics
+# survive — production deploy guides flip the flag.
+_REDACT_PATTERNS = (
+    re.compile(r"(?i)(question received:)\s*(\S+)"),
+    re.compile(r"(?i)(question:)\s*(\S+)"),
+    re.compile(r"(?i)(query:)\s*(\S+)"),
+)
+
+
+def _redact_if_needed(msg: str) -> str:
+    if os.environ.get("RAG_LOG_REDACT_QUERIES", "0") != "1":
+        return msg
+    if not isinstance(msg, str):
+        return msg
+
+    def _replace(match: "re.Match[str]") -> str:
+        prefix, value = match.group(1), match.group(2)
+        digest = hashlib.sha256(value.encode("utf-8", errors="replace")).hexdigest()[:8]
+        return f"{prefix} <redacted-{digest}>"
+
+    out = msg
+    for pat in _REDACT_PATTERNS:
+        out = pat.sub(_replace, out)
+    return out
 
 @dataclass
 class LogConfig:
@@ -48,25 +79,56 @@ class RAGLogger:
     
     def __init__(self, config: Optional[LogConfig] = None):
         self.config = config or LogConfig()
+        self.instance_key = "default"
         self.logger = logging.getLogger("RAG")
         self.performance_logger = logging.getLogger("RAG.PERFORMANCE")
         self.model_logger = logging.getLogger("RAG.MODEL")
         self.trace_logger = logging.getLogger("RAG.TRACE")
-        
+
         # Performance tracking
         self.metrics = {}
         self.timers = {}
         self.model_stats = {}
-        
+
         # Hot reload
         self._config_lock = threading.Lock()
         self._last_config_check = 0
-        
+
         self._setup_loggers()
         self._load_config_from_env()
-        
+
         if self.config.auto_reload:
             self._start_config_watcher()
+
+    def _init_keyed(self, log_file: Optional[str] = None,
+                    instance_key: str = "default",
+                    config: Optional[LogConfig] = None) -> None:
+        """Per-worker isolated init.
+
+        Each worker gets distinct ``logging.getLogger`` names — so calling
+        ``handlers.clear()`` in one instance never wipes another instance's
+        handlers (P3-conc keyed instances).
+        """
+        self.config = config or LogConfig()
+        if log_file:
+            self.config.to_file = True
+            self.config.file_path = log_file
+        self.instance_key = instance_key
+        suffix = f".{instance_key}" if instance_key and instance_key != "default" else ""
+        self.logger = logging.getLogger(f"RAG{suffix}")
+        self.performance_logger = logging.getLogger(f"RAG.PERFORMANCE{suffix}")
+        self.model_logger = logging.getLogger(f"RAG.MODEL{suffix}")
+        self.trace_logger = logging.getLogger(f"RAG.TRACE{suffix}")
+
+        self.metrics = {}
+        self.timers = {}
+        self.model_stats = {}
+
+        self._config_lock = threading.Lock()
+        self._last_config_check = 0
+
+        self._setup_loggers()
+        self._load_config_from_env()
     
     def _setup_loggers(self):
         """Setup logging handlers and formatters"""
@@ -240,22 +302,22 @@ class RAGLogger:
     def info(self, category: str, message: str, **kwargs):
         """General info logging"""
         if self.config.enabled:
-            self.logger.info(f"[{category}] {message}", extra=kwargs)
-    
+            self.logger.info(_redact_if_needed(f"[{category}] {message}"), extra=kwargs)
+
     def debug(self, category: str, message: str, **kwargs):
         """Debug logging"""
         if self.config.enabled:
-            self.logger.debug(f"[{category}] {message}", extra=kwargs)
-    
+            self.logger.debug(_redact_if_needed(f"[{category}] {message}"), extra=kwargs)
+
     def warning(self, category: str, message: str, **kwargs):
         """Warning logging"""
         if self.config.enabled:
-            self.logger.warning(f"[{category}] {message}", extra=kwargs)
-    
+            self.logger.warning(_redact_if_needed(f"[{category}] {message}"), extra=kwargs)
+
     def error(self, category: str, message: str, **kwargs):
         """Error logging"""
         if self.config.enabled:
-            self.logger.error(f"[{category}] {message}", extra=kwargs)
+            self.logger.error(_redact_if_needed(f"[{category}] {message}"), extra=kwargs)
     
     # Performance tracking methods
     def start_timer(self, name: str):

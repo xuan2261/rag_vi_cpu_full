@@ -10,11 +10,16 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
+from core.auth import require_admin
 from .state import get_app_state
 
 router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
+
+# /overview stays public (redacted shape — verified in Cycle 4 audit).
+# Every other endpoint is admin-gated below.
+ADMIN_DEP = [Depends(require_admin)]
 
 # In-memory analytics storage (for simplicity)
 # In production, use a database
@@ -90,7 +95,7 @@ def get_overview():
     }
 
 
-@router.get("/timeseries")
+@router.get("/timeseries", dependencies=ADMIN_DEP)
 def get_timeseries(
     period: str = Query("day", description="day, hour, or week"),
     limit: int = Query(14, ge=1, le=100),
@@ -123,7 +128,7 @@ def get_timeseries(
     return {"ok": True, "data": [{"period": k, "count": v} for k, v in sorted_data]}
 
 
-@router.get("/response-time")
+@router.get("/response-time", dependencies=ADMIN_DEP)
 def get_response_time_distribution():
     """Get response time distribution"""
     store = get_analytics_store()
@@ -151,7 +156,7 @@ def get_response_time_distribution():
     return {"ok": True, "distribution": distribution}
 
 
-@router.get("/kb-stats")
+@router.get("/kb-stats", dependencies=ADMIN_DEP)
 def get_kb_stats():
     """Get statistics per knowledge base"""
     store = get_analytics_store()
@@ -189,7 +194,7 @@ def get_kb_stats():
     return {"ok": True, "stats": result}
 
 
-@router.get("/popular-words")
+@router.get("/popular-words", dependencies=ADMIN_DEP)
 def get_popular_words(limit: int = Query(15, ge=1, le=50)):
     """Get most popular words in queries"""
     store = get_analytics_store()
@@ -265,7 +270,7 @@ def get_popular_words(limit: int = Query(15, ge=1, le=50)):
     return {"ok": True, "words": [{"word": w, "count": c} for w, c in top_words]}
 
 
-@router.get("/recent")
+@router.get("/recent", dependencies=ADMIN_DEP)
 def get_recent_queries(limit: int = Query(15, ge=1, le=1000)):
     """Get recent queries"""
     store = get_analytics_store()
@@ -279,7 +284,7 @@ def get_recent_queries(limit: int = Query(15, ge=1, le=1000)):
     return {"ok": True, "queries": recent}
 
 
-@router.delete("/clear")
+@router.delete("/clear", dependencies=ADMIN_DEP)
 def clear_analytics():
     """Clear all analytics data"""
     global _analytics_store
@@ -287,7 +292,7 @@ def clear_analytics():
     return {"ok": True, "message": "Analytics cleared"}
 
 
-@router.get("/export")
+@router.get("/export", dependencies=ADMIN_DEP)
 def export_analytics(format: str = Query("json", description="json or csv")):
     """Export analytics data"""
     store = get_analytics_store()

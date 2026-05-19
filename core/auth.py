@@ -1,0 +1,96 @@
+"""Bearer-token admin authentication dependency (Phase 01).
+
+Single source of truth for mutation-endpoint gating. Used as a
+router-level dependency so all admin routes are guarded uniformly:
+    router = APIRouter(dependencies=[Depends(require_admin)])
+
+Public read endpoints (`/`, `/static/*`, `/api/v1/health/*`, `/ask*`)
+explicitly opt out by NOT including this dependency.
+
+Token storage: HVHQ_ADMIN_TOKEN env var. Generate via
+`python scripts/generate_admin_token.py`. Empty -> admin endpoints
+disabled (return 503).
+"""
+from __future__ import annotations
+
+import hmac
+import logging
+import os
+from typing import Optional
+
+from fastapi import Header, HTTPException
+
+_log = logging.getLogger(__name__)
+
+MIN_TOKEN_LEN = 32
+_BEARER_PREFIX = "Bearer "  # Strict: capital B + single space (RFC 6750 strict mode)
+
+
+def validate_token_strength() -> None:
+    """Boot-time token strength check.
+
+    Behaviour:
+      * Empty / unset token -> log warning ('admin DISABLED'); service runs.
+        Mutation endpoints will return 503 in this state.
+      * Token shorter than MIN_TOKEN_LEN chars -> raise RuntimeError so the
+        operator fixes the misconfiguration before serving traffic.
+      * Otherwise -> log info ('admin ENABLED', len=N).
+
+    Called from `core.app_factory.create_app` before middleware registration.
+    """
+    expected = os.getenv("HVHQ_ADMIN_TOKEN", "")
+    if not expected:
+        _log.warning(
+            "[STARTUP] Admin auth: DISABLED -- set HVHQ_ADMIN_TOKEN to enable "
+            "mutation endpoints"
+        )
+        return
+    if len(expected) < MIN_TOKEN_LEN:
+        raise RuntimeError(
+            f"HVHQ_ADMIN_TOKEN must be >= {MIN_TOKEN_LEN} chars "
+            f"(got {len(expected)}). Generate via "
+            "`python scripts/generate_admin_token.py`."
+        )
+    _log.info("[STARTUP] Admin auth: ENABLED (token len=%d)", len(expected))
+
+
+def require_admin(authorization: Optional[str] = Header(None)) -> None:
+    """FastAPI dependency: enforce Bearer admin token on mutation endpoints.
+
+    Status semantics:
+      503 - HVHQ_ADMIN_TOKEN unset (admin disabled by configuration)
+      401 - Authorization header missing/empty/wrong scheme/empty token
+      403 - Token provided but invalid (length mismatch or compare fail)
+    """
+    expected = os.getenv("HVHQ_ADMIN_TOKEN", "")
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin endpoints disabled (HVHQ_ADMIN_TOKEN not set)",
+        )
+
+    if not authorization or not authorization.startswith(_BEARER_PREFIX):
+        # Wrong scheme, missing, lowercase 'bearer ', tab separator, etc.
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or malformed Authorization: expected 'Bearer <token>'",
+        )
+
+    token = authorization[len(_BEARER_PREFIX):]
+    if not token:
+        raise HTTPException(status_code=401, detail="Empty bearer token")
+
+    # Length pre-check + decoy compare to mitigate timing attack.
+    # When lengths differ, hmac.compare_digest short-circuits, so we run a
+    # second decoy compare against `expected` itself to keep total work
+    # roughly constant. (Python timing is noisy enough that this is best-
+    # effort; transport-layer TLS mitigates real attackers.)
+    if len(token) != len(expected):
+        # decoy: identical-length compare to keep timing flat
+        hmac.compare_digest(expected, expected)
+        raise HTTPException(status_code=403, detail="Invalid token")
+
+    if not hmac.compare_digest(token, expected):
+        raise HTTPException(status_code=403, detail="Invalid token")
+
+    # Success: dependency returns None and FastAPI proceeds.

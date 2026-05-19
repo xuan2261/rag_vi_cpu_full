@@ -2,35 +2,20 @@
 Prompts API Router - Endpoints for managing prompt templates.
 
 Provides endpoints to list, view, and hot-reload prompt templates.
+All endpoints require admin authentication (Phase 01 Cycle 3 — H4-sec:
+template content can leak prompt-injection guard structure to attackers,
+so even read paths are gated).
 """
 
 from typing import Dict, List
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 
+from core.auth import require_admin
 from core.prompt_manager import get_prompt_manager
 from core.responses import success_response
 
-router = APIRouter(prefix="/prompts", tags=["prompts"])
-
-# Allowed hosts for admin operations (reload)
-ADMIN_ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
-
-
-def _check_admin_access(request: Request) -> None:
-    """
-    Check if request is from allowed host for admin operations.
-
-    Raises HTTPException 403 if access denied.
-    """
-    client_host = request.client.host if request.client else None
-
-    # Allow localhost only for admin operations
-    if client_host not in ADMIN_ALLOWED_HOSTS:
-        raise HTTPException(
-            status_code=403,
-            detail="Admin operation only allowed from localhost"
-        )
+router = APIRouter(prefix="/prompts", tags=["prompts"], dependencies=[Depends(require_admin)])
 
 
 @router.get("/")
@@ -76,18 +61,13 @@ def get_prompt_info(template_name: str) -> Dict:
 
 
 @router.post("/reload")
-def reload_prompts(request: Request) -> Dict:
+def reload_prompts() -> Dict:
     """
     Hot-reload all prompt templates from disk.
-
-    Requires localhost access for security.
 
     Returns:
         Reload status with previous and current template counts.
     """
-    # Admin operation - check access
-    _check_admin_access(request)
-
     manager = get_prompt_manager()
     result = manager.reload()
     return success_response(data=result)
