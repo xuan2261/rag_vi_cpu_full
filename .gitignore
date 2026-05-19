@@ -45,6 +45,7 @@ logs/
 *.json
 !app_config.json
 !package.json
+!tests/_golden/answer_baseline/*.json
 
 # Test artifacts
 .coverage

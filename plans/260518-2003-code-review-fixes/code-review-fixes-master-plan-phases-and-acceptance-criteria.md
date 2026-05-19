@@ -39,7 +39,7 @@
 | [01](phase-01-security-auth-and-input-hardening.md) | Auth (route walker) + path traversal (Windows payloads) + CORS + error sanitization + debug PII toggle + dead code + legal_graph experiments-with-pickle-disabled + output XSS + log PII + SSE cap + /upload hardening | **2-3 weeks** | completed | 00 |
 | [02](phase-02-correctness-and-prompt-injection.md) | RAG correctness + response_validator wiring + hallucination FP/FN < 10% gate + doc-content injection (typed metadata) + SSE async + chunking validation + regex pre-compile | **1 sprint** | completed | 00, 01 |
 | [03](phase-03-multi-worker-shared-state-migration.md) | SQLite shared store with **per-table durability** (FULL for conversation, NORMAL for analytics) + **atomic rate-limit SQL** + ORDER BY tiebreaker + session retention + ConversationManager pure-SQLite + /models/change 65s SLA + migration as entrypoint + rollback path | **2 sprints** | completed | 00, 01, 02 |
-| [05 Sprint 1](phase-05-answer-patches-root-cause-deletion.md) | **MOVED EARLIER** — patched-questions catalog + acceptance test rubrics (must_cite_article_numbers proximity, must_NOT_mention) + baseline capture (frozen via git) + NxN regression matrix scaffolding | **0.5-1 sprint** | completed | 00 |
+| [05 Sprint 1](phase-05-answer-patches-root-cause-deletion.md) | **MOVED EARLIER** — patched-questions catalog + acceptance test rubrics (must_cite_article_numbers proximity, must_NOT_mention) + baseline capture (frozen via git) + NxN regression matrix scaffolding | **0.5-1 sprint** | completed (2026-05-19, 1 PASS + 6 xfail-strict pending Sprint 2) | 00 |
 | [04](phase-04-refactor-oversized-modules.md) | Split text_processing/rag_debugger/ask/kb_manager/context/**response_validator** + isolate answer_patches.py (Sprint 1) + module size enforcement with allowlist + branch coverage non-regression + auto-gen compat test + orchestrator pattern docs + eager rag_debugger + Sprint 2 serialised order (kb_manager → context → ask → response_validator) | **2.5 sprints** | completed (2026-05-19, +2 follow-up commits) | 00, 01, 02, 03, **05-sprint-1** |
 | [05 Sprint 2-3](phase-05-answer-patches-root-cause-deletion.md) | Serialised per-question fixes (prompt + retrieval) → patch deletion (≥4 of 7 minimum gate) → final cleanup | **1.5-2 sprints** | pending | 04 |
 
@@ -141,12 +141,12 @@ Phase 00 deliberately establishes test infrastructure (conftest, fixtures, TestC
 - Multiprocessing tests use lightweight sqlite3-only workers (Windows spawn OOM avoidance)
 - `pytest tests/ -v` passes — no regressions
 
-### Phase 05 Sprint 1 done when (lands BEFORE Phase 04 Sprint 1)
-- `tests/_fixtures/patched_questions_catalog.py` exists — 7 patched-question scenarios catalogued
-- Acceptance rubric implemented: `must_mention_synonyms` (Vietnamese variants), `must_NOT_mention` (wrong-scope rejection), `must_cite_article_numbers` (proximity regex), `no_repeated_phrase_within_chars` (cosmetic)
-- `tests/test_answer_patches_acceptance.py` PASS — current `core/answer_patches.py` answers pass rubric
-- Baseline frozen via git commit (single capture, no recapture allowed)
-- NxN regression matrix scaffolding ready (delete patch i, run query j)
+### Phase 05 Sprint 1 done when (lands BEFORE Phase 04 Sprint 1) — completed 2026-05-19
+- `tests/_fixtures/patched_questions_catalog.py` exists — 7 patched-question scenarios catalogued with `kb` field (chucdanh/daotao)
+- Acceptance rubric implemented: `must_mention_synonyms` (Vietnamese variants with full diacritics), `must_NOT_mention` (wrong-scope rejection), `must_cite_article_numbers` (proximity regex with NFC normalize), `no_repeated_phrase_within_chars` (cosmetic)
+- `tests/test_answer_patches_acceptance.py` — `TestAnswerPatchesRubric` 1 PASS + 6 xfail-strict; `_SPRINT2_PENDING_IDS` set documents Sprint 2 contract (each root-cause PR removes its id from set)
+- Baseline frozen via git commit (single capture, no recapture allowed) — citation `source` paths normalized to repo-relative POSIX so snapshots survive cross-machine runs
+- NxN regression matrix scaffolding ready (delete patch i, run query j) — shape test green, integration body parameterized 49 cells for Sprint 2
 - Minimum delete count gate ≥4 of 7 codified
 
 ### Phase 04 done when

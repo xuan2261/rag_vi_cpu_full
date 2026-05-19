@@ -1,0 +1,77 @@
+[
+  {
+    "variant": "Thời gian tập sự cho giảng viên mới là bao lâu?",
+    "kb": "chucdanh",
+    "answer": "- Thời gian tập sự cho giảng viên mới tối thiểu 01 năm tính đến thời điểm đăng ký hồ sơ xét duyệt chức danh Giảng viên chính [1].\n- Trường hợp chưa đủ thời gian 06 năm giữ chức danh Giảng viên, phải đáp ứng một trong các điều kiện: có bằng tốt nghiệp đại học tối thiểu 06 năm, thạc sĩ tối thiểu 04 năm, tiến sĩ tối thiểu 02 năm và 01 năm cuối đang là giảng viên của trường [1].\n- Đối với các bộ môn không hướng dẫn học viên sau đại học, thời gian tập sự có thể được thay thế bằng 02 lần đạt danh hiệu giảng viên dạy giỏi cấp trường trở lên hoặc hướng dẫn học viên nghiên cứu khoa học tham gia giải thưởng tuổi trẻ sáng tạo, tham gia dự thi Olympic trong và ngoài Quân đội tối thiểu từ 02 lần đạt giải 3 trở lên [1].",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 26. Giảng viên chính trường cao đẳng",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học",
+        "citation_number": 2
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 20. Giảng viên chính học viện chuyên ngành",
+        "citation_number": 3
+      }
+    ]
+  },
+  {
+    "variant": "Giảng viên mới phải tập sự bao nhiêu năm?",
+    "kb": "chucdanh",
+    "answer": "- Giảng viên mới phải có bằng thạc sĩ (hoặc chuyên khoa cấp I) trở lên phù hợp với chuyên ngành giảng dạy [1].\n- Giảng viên mới phải có chứng chỉ bồi dưỡng nghiệp vụ sư phạm cho giảng viên, trừ trường hợp đã qua đào tạo giảng viên thuộc các trường trong và ngoài Quân đội hoặc đã qua đào tạo cử nhân hệ sư phạm của chuyên ngành đào tạo tại Học viện Chính trị, Trường Sĩ quan Chính trị [1].\n- Giảng viên mới phải có thời gian giữ ngạch chức danh Giảng viên tối thiểu 06 năm; trong đó thời gian gần nhất giữ chức danh Giảng viên tối thiểu là 01 năm tính đến thời điểm đăng ký hồ sơ xét duyệt chức danh Giảng viên chính [1].\n- Đối với các bộ môn không hướng dẫn học viên sau đại học, giảng viên mới có thể được thay thế bằng 02 lần đạt danh hiệu giảng viên dạy giỏi cấp trường hoặc hướng dẫn học viên nghiên cứu khoa học tham gia giải thưởng tuổi trẻ sáng tạo, tham gia dự thi Olympic trong và ngoài Quân đội tối thiểu từ 02 lần đạt giải 3 trở lên [1].",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 20. Giảng viên chính học viện chuyên ngành",
+        "citation_number": 2
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 17. Giảng viên chính Học viện Quốc phòng",
+        "citation_number": 3
+      }
+    ]
+  },
+  {
+    "variant": "Quy định thời gian thử việc giảng viên",
+    "kb": "chucdanh",
+    "answer": "Không tìm thấy quy định về thời gian thử việc giảng viên trong tài liệu hiện có.",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 26. Giảng viên chính trường cao đẳng",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học",
+        "citation_number": 2
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 20. Giảng viên chính học viện chuyên ngành",
+        "citation_number": 3
+      }
+    ]
+  }
+]

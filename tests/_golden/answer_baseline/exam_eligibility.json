@@ -1,0 +1,65 @@
+[
+  {
+    "variant": "Điều kiện tham dự thi học phần là gì?",
+    "kb": "daotao",
+    "answer": "**Căn cứ pháp lý:** Điều 9, Khoản 3, Quy chế đào tạo [1]\n**Nội dung:** Học viên phải hội tụ đủ các điều kiện sau mới được dự thi kết thúc học phần:\na) Tham gia học tập trên lớp từ 80% trở lên trong tổng số thời gian quy định cho học phần; dự đủ số lần kiểm tra thường xuyên, kiểm tra định kì theo quy định cho mỗi học phần và điểm trung bình đánh giá quá trình đạt từ 5,0 điểm trở lên.\nb) Học viên vắng thi kết thúc học phần có lí do chính đáng thì được tham gia thi bù, kết quả được tính là điểm thi lần đầu.\nc) Học viên vắng thi kết thúc học phần không có lí do chính đáng phải nhận điểm không (0).\nd) Trường hợp học viên không đủ điều kiện dự thi kết thúc học phần hoặc có điểm thi lại dưới 5,0 điểm phải học lại, thi lại.\ne) Trong quá trình tổ chức thi, kiểm tra kết thúc học phần, nếu học viên đến chậm giờ thi từ 15 phút trở lên sẽ không được vào phòng thi.",
+    "citations": [
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 9. Thi kết thúc học phần",
+        "citation_number": 1
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 25. Điều kiện được dự thi, làm khóa luận tốt nghiệp",
+        "citation_number": 2
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 13. Khuyến khích trong học tập",
+        "citation_number": 3
+      }
+    ]
+  },
+  {
+    "variant": "Khi nào học viên được thi?",
+    "kb": "daotao",
+    "answer": "- Học viên được thi khi đã hội tụ đủ các điều kiện theo Điều 9 [1], bao gồm: tham gia học tập trên lớp từ 80% trở lên, điểm trung bình đánh giá quá trình đạt 5,0 điểm trở lên, và không vắng thi kết thúc học phần không có lý do chính đáng [1].\n- Học viên được thi khi đủ điều kiện theo Điều 9, bao gồm: tham gia học tập trên lớp từ 80% trở lên, điểm trung bình đánh giá quá trình đạt 5,0 điểm trở lên, và không vắng thi kết thúc học phần không có lý do chính đáng [1].",
+    "citations": [
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 9. Thi kết thúc học phần",
+        "citation_number": 1
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 49. Nhiệm vụ của giảng viên, học viên",
+        "citation_number": 2
+      }
+    ]
+  },
+  {
+    "variant": "Yêu cầu để được dự thi?",
+    "kb": "daotao",
+    "answer": "- Yêu cầu để được dự thi tốt nghiệp gồm: không bị xử lí kỉ luật từ mức cảnh cáo trở lên ở năm học cuối [1]; tích lũy đủ số học phần quy định và không còn nợ điểm học phần [1]; phân loại rèn luyện của khoá học xếp loại từ đạt (trung bình) trở lên, có đủ sức khỏe theo quy định [1]; đạt trình độ ngoại ngữ Bậc 3/6 theo Khung năng lực ngoại ngữ Việt Nam [1].",
+    "citations": [
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 25. Điều kiện được dự thi, làm khóa luận tốt nghiệp",
+        "citation_number": 1
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 29. Xét tốt nghiệp và công nhận tốt nghiệp",
+        "citation_number": 2
+      }
+    ]
+  }
+]

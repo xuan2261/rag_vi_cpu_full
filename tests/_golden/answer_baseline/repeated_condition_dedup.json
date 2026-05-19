@@ -1,0 +1,27 @@
+[
+  {
+    "variant": "Điều kiện cụ thể là gì?",
+    "kb": "daotao",
+    "answer": "**Căn cứ pháp lý:** Điều 25, Khoản b, c, d, Quy chế đào tạo [1]\n**Nội dung:**\n- Học viên phải tích lũy đủ số học phần quy định và không còn nợ điểm học phần [1].\n- Phân loại rèn luyện của khoá học xếp loại từ đạt (trung bình) trở lên, có đủ sức khỏe theo quy định [1].\n- Đạt trình độ ngoại ngữ Bậc 3/6 theo Khung năng lực ngoại ngữ Việt Nam [1].\n\n**Điều kiện để học viên được làm KLTN:**\n- Học viên phải đủ điều kiện dự thi tốt nghiệp (theo quy định tại khoản 1 Điều này), ngoài ra điểm trung bình chung học tập phải đạt từ 7,00 trở lên tính từ đầu khóa học đến thời điểm giao đề tài KLTN [1].\n\n**Tỷ lệ học viên làm KLTN hằng năm không quá 20% đối với mỗi chuyên ngành. Ưu tiên những học viên đạt giải thưởng nghiên cứu khoa học hoặc có báo cáo khoa học đạt kết quả đánh giá từ loại khá trở lên trong các hội nghị nghiên cứu khoa học [1].**",
+    "citations": [
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 25. Điều kiện được dự thi, làm khóa luận tốt nghiệp",
+        "citation_number": 1
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 14. Các danh hiệu học viên đạt được trong học tập",
+        "citation_number": 2
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 34. Điều kiện, tiêu chuẩn nhập học, ngôn ngữ trong đào tạo",
+        "citation_number": 3
+      }
+    ]
+  }
+]

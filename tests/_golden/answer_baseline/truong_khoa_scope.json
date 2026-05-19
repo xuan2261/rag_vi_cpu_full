@@ -1,0 +1,52 @@
+[
+  {
+    "variant": "Trưởng khoa có nhiệm vụ gì?",
+    "kb": "chucdanh",
+    "answer": "Không tìm thấy thông tin này trong tài liệu hiện có. Vui lòng kiểm tra lại Knowledge Base đang chọn.",
+    "citations": []
+  },
+  {
+    "variant": "Quyền hạn của trưởng khoa?",
+    "kb": "chucdanh",
+    "answer": "- Trưởng khoa có quyền quyết định danh mục nghiên cứu và nghiệm thu đề tài [1].\n- Trưởng khoa có quyền quản lý đội ngũ giảng viên và tổ chức hoạt động giảng dạy, nghiên cứu khoa học [2].\n- Trưởng khoa có quyền phê chuẩn chương trình giảng dạy, học tập, nghiên cứu khoa học của bộ môn [2].\n- Trưởng khoa có quyền quy định tiêu chuẩn và nhiệm vụ cho giảng viên chính [2].",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 6. Phân cấp đề tài, nhiệm vụ khoa học, nhiệm vụ kỹ thuật",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 20. Giảng viên chính học viện chuyên ngành",
+        "citation_number": 2
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học",
+        "citation_number": 3
+      }
+    ]
+  },
+  {
+    "variant": "Trách nhiệm trưởng khoa trong việc quản lý",
+    "kb": "chucdanh",
+    "answer": "- Trách nhiệm trưởng khoa chịu trách nhiệm tổ chức thực hiện các hoạt động giảng dạy, nghiên cứu khoa học trong khoa [1].\n- Nắm vững kiến thức cơ bản và xu hướng phát triển của bộ môn, chuyên ngành để giảng dạy hiệu quả [2].\n- Đảm bảo tiêu chuẩn chung về phẩm chất và năng lực cho giảng viên [2].",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 101. Trách nhiệm thi hành",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 20. Giảng viên chính học viện chuyên ngành",
+        "citation_number": 2
+      }
+    ]
+  }
+]

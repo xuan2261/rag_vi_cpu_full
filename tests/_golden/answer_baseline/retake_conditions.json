@@ -1,0 +1,71 @@
+[
+  {
+    "variant": "Điều kiện học viên thi lại là gì?",
+    "kb": "daotao",
+    "answer": "**Căn cứ pháp lý:** Điều 9, Khoản 2, Quy chế đào tạo [1]\n**Nội dung:** Học viên phải thi lại nếu đã dự thi kết thúc học phần nhưng điểm đánh giá học phần dưới 5,0 điểm, hoặc có điểm đánh giá học phần từ 5,0 điểm trở lên, nhưng điểm thi kết thúc học phần dưới 5,0 điểm. [1]",
+    "citations": [
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 9. Thi kết thúc học phần",
+        "citation_number": 1
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 25. Điều kiện được dự thi, làm khóa luận tốt nghiệp",
+        "citation_number": 2
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 7. Học bù, học lại, học tăng cường",
+        "citation_number": 3
+      }
+    ]
+  },
+  {
+    "variant": "Khi nào học viên được thi lại?",
+    "kb": "daotao",
+    "answer": "Học viên được thi lại sau khi dự thi kết thúc học phần nhưng điểm đánh giá học phần dưới 5,0 điểm, hoặc có điểm đánh giá học phần từ 5,0 điểm trở lên nhưng điểm thi kết thúc học phần dưới 5,0 điểm [1].",
+    "citations": [
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 9. Thi kết thúc học phần",
+        "citation_number": 1
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 7. Học bù, học lại, học tăng cường",
+        "citation_number": 2
+      }
+    ]
+  },
+  {
+    "variant": "Quy định thi lại học phần",
+    "kb": "daotao",
+    "answer": "**Căn cứ pháp lý:** Điều 9, Khoản 2, Quychedaotaodaihoc Hvhq [1]\n**Nội dung:** Học viên phải thi lại nếu đã dự thi kết thúc học phần nhưng điểm đánh giá học phần dưới 5,0 điểm, hoặc có điểm đánh giá học phần từ 5,0 điểm trở lên, nhưng điểm thi kết thúc học phần dưới 5,0 điểm. [1]",
+    "citations": [
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 9. Thi kết thúc học phần",
+        "citation_number": 1
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 7. Học bù, học lại, học tăng cường",
+        "citation_number": 2
+      },
+      {
+        "source": "data/daotao/QuyCheDaoTaoDaiHoc_HVHQ.docx",
+        "title": "Quychedaotaodaihoc Hvhq",
+        "article": "Điều 11. Ra đề thi, coi thi, chấm thi và lưu trữ bài thi, kết quả học tập",
+        "citation_number": 3
+      }
+    ]
+  }
+]

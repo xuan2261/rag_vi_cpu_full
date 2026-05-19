@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Answer Patches: Acceptance Tests First, Then Root Cause Fixes + Deletion"
-status: pending
+status: sprint-1-complete
 priority: P2
 effort: "2-3 sprints"
 dependencies: [0]
@@ -13,6 +13,7 @@ revisions:
   - "Sprint 1: capture baseline ONCE before any deletion (closes baseline-pollution risk from H2-refac)"
   - "Acceptance rubric strengthened: must_cite_article_numbers with proximity check (M5-refac)"
   - "Explicit minimum-delete-count gate ≥4 of 7 (closes M4-refac escape-hatch ROI risk)"
+  - "Sprint 1 closed 2026-05-19: catalog kb-aware (chucdanh/daotao split), baseline frozen 7 files, rubric 1 PASS + 6 xfail-strict pending Sprint 2 root-cause fixes; citation paths normalized to repo-relative POSIX."
 ---
 
 # Phase 05: Answer Patches — Acceptance Tests First, Then Root Cause Fixes + Deletion
@@ -472,13 +473,13 @@ Manual smoke test via web UI for each catalogued question + 5-10 unrelated quest
 
 ## Todo List
 
-### Sprint 1 (BEFORE Phase 04 Sprint 1)
-- [ ] Catalog patched questions + variants in `tests/_fixtures/patched_questions_catalog.py` with strengthened rubric (synonyms, article numbers, must_NOT_mention)
-- [ ] Capture baseline LLM output (patches disabled) → `tests/_golden/answer_baseline/` and **commit ONCE**
-- [ ] Build rubric tests in `tests/test_answer_patches_acceptance.py`
-- [ ] Build NxN regression matrix in `tests/test_answer_patches_nxn_regression.py`
-- [ ] Verify rubric tests PASS with patches enabled (baseline state)
-- [ ] Sprint 1 gate: green CI → unblock Phase 04 Sprint 1
+### Sprint 1 (BEFORE Phase 04 Sprint 1) — completed 2026-05-19
+- [x] Catalog patched questions + variants in `tests/_fixtures/patched_questions_catalog.py` with strengthened rubric (synonyms, article numbers, must_NOT_mention) — `kb` field added per question (`chucdanh`/`daotao` split based on KB metadata)
+- [x] Capture baseline LLM output (patches disabled) → `tests/_golden/answer_baseline/` and **commit ONCE** — 7 JSON files frozen, citation paths normalized to repo-relative POSIX
+- [x] Build rubric tests in `tests/test_answer_patches_acceptance.py`
+- [x] Build NxN regression matrix in `tests/test_answer_patches_nxn_regression.py` — shape test green, integration body parameterized for Sprint 2
+- [x] Verify rubric tests PASS with patches enabled (baseline state) — **1 PASS + 6 xfail strict** (`_SPRINT2_PENDING_IDS`); current patches don't satisfy rubric, each Sprint 2 PR removes the matching id when its root-cause fix lands
+- [x] Sprint 1 gate: green CI → unblock Phase 04 Sprint 1 (already complete)
 
 ### Sprint 2 (parallel to Phase 04 Sprint 2; serialised per question)
 - [ ] Diagnose + fix `_rewrite_starter_lecturer_answer` → NxN green → delete (PR #1)

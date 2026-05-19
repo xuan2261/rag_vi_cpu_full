@@ -1,0 +1,46 @@
+[
+  {
+    "variant": "Bao lâu thì giảng viên mới tập sự xong?",
+    "kb": "chucdanh",
+    "answer": "- Giảng viên phải có thời gian gần nhất giữ chức danh Giảng viên tối thiểu 01 năm tính đến thời điểm đăng ký hồ sơ xét duyệt chức danh [1].\n- Nếu chưa đủ 06 năm giữ chức danh, phải đáp ứng điều kiện về bằng cấp và kinh nghiệm như trong các điều kiện quy định [1] hoặc [2].\n- Đối với Học viện Quốc phòng, cần có thời gian gần nhất giữ chức danh Giảng viên tối thiểu 01 năm, cùng với ít nhất 3 học viên bảo vệ thành công luận văn tốt nghiệp hoặc chuyên đề, tiểu luận môn học, đề tài nghiên cứu khoa học [3].",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 26. Giảng viên chính trường cao đẳng",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học",
+        "citation_number": 2
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 17. Giảng viên chính Học viện Quốc phòng",
+        "citation_number": 3
+      }
+    ]
+  },
+  {
+    "variant": "Tập sự giảng viên kéo dài mấy năm?",
+    "kb": "chucdanh",
+    "answer": "- Tập sự giảng viên kéo dài tối thiểu 06 năm [1].",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 26. Giảng viên chính trường cao đẳng",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học",
+        "citation_number": 2
+      }
+    ]
+  }
+]

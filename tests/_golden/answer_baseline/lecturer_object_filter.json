@@ -1,0 +1,52 @@
+[
+  {
+    "variant": "Giảng viên có nghĩa vụ gì khi dạy?",
+    "kb": "chucdanh",
+    "answer": "- **Tuân thủ tiêu chuẩn chung và yêu cầu chuyên môn** (theo Điều 9 Thông tư).\n- **Nắm vững kiến thức cơ bản và thực hành** của môn học được giảng dạy, đồng thời áp dụng xu hướng phát triển học thuật vào giảng dạy.\n- **Giải quyết nhiệm vụ thực tiễn** trong lĩnh vực chuyên môn, tổ chức hoạt động nghiên cứu khoa học có kết quả thiết thực.\n- **Biên soạn giáo án, tập hợp tài liệu tham khảo** liên quan đến bộ môn và quy chế giảng dạy, học tập của Bộ Quốc phòng hoặc trường.\n-",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 26. Giảng viên chính trường cao đẳng",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học",
+        "citation_number": 2
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 19. Giảng viên học viện chuyên ngành",
+        "citation_number": 3
+      }
+    ]
+  },
+  {
+    "variant": "Trách nhiệm của giảng viên là gì?",
+    "kb": "chucdanh",
+    "answer": "- Trách nhiệm của giảng viên chính trường sĩ quan, đại học và cao đẳng bao gồm nắm vững kiến thức cơ bản (lý thuyết và thực hành) môn học được phân công, xu hướng phát triển học thuật của bộ môn, vận dụng vào giảng dạy, nghiên cứu khoa học, biên soạn tài liệu giáo trình; có khả năng giải quyết nhiệm vụ thực tiễn, tổ chức tập thể giảng viên và học viên tham gia hoạt động nghiên cứu khoa học có kết quả thiết thực; nắm vững mục tiêu, kế hoạch, nội dung, quy chế giảng dạy, học tập, nghiên cứu khoa học của Bộ Quốc phòng và trường; hiểu biết sâu về lý luận dạy học, sư phạm quân sự, kinh nghiệm thực tế để nâng cao chất lượng giảng dạy và nghiên cứu khoa học [1].\n\n- Trách nhiệm của giảng viên chính học viện chuyên ngành bao gồm nắm vững kiến thức cơ bản (lý thuyết và thực hành) môn học được phân công, xu hướng phát triển học thuật của bộ môn, vận dụng vào giảng dạy, nghiên cứu khoa học, biên soạn tài liệu giáo trình; có khả năng giải quyết nhiệm vụ thực tiễn, tổ chức tập thể giảng viên và học viên tham gia hoạt động nghiên cứu khoa học có kết quả thiết thực; nắm vững mục tiêu, kế hoạch, nội dung, quy chế giảng dạy, học tập, nghiên cứu khoa học của Bộ Quốc phòng và học viện; hiểu biết sâu về lý luận dạy học, sư phạm quân sự, kinh nghiệm thực tế để nâng cao chất lượng giảng dạy và nghiên cứu khoa học [3].",
+    "citations": [
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 23. Giảng viên chính trường sĩ quan, trường đại học",
+        "citation_number": 1
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 26. Giảng viên chính trường cao đẳng",
+        "citation_number": 2
+      },
+      {
+        "source": "data/chucdanh/TieuChuanChucDanhSQKT.docx",
+        "title": "Tieuchuanchucdanhsqkt",
+        "article": "Điều 20. Giảng viên chính học viện chuyên ngành",
+        "citation_number": 3
+      }
+    ]
+  }
+]

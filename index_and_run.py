@@ -46,7 +46,6 @@ from core.pipeline_executor import (
     decompose_query,
     format_context_with_token_limit,
     hybrid_search,
-    multi_hop_context,
     reorder_context,
     rerank_passages,
     retrieval_with_fusion,

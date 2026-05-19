@@ -57,7 +57,7 @@ class TestAnswerPatchesNxNRegression:
 
         for variant in probed_q["question_variants"]:
             response = real_llm_client.post(
-                "/ask", json={"question": variant, "kb": "default"}
+                "/ask", json={"question": variant, "kb": probed_q["kb"]}
             )
             assert response.status_code == 200, (
                 f"variant {variant!r} returned {response.status_code}: {response.text}"
