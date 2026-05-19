@@ -25,6 +25,10 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 - `routes/ask.py` (~888 LOC) → endpoint definitions only (588 LOC); pipeline helpers extracted to `routes/ask_pipeline.py`; session + intent endpoints to `routes/ask_session_endpoints.py` (mounted in `core/app_factory.register_routers`).
 - All public symbols importable from original module paths via re-exports + `__all__` lists. Suite: 1066 pass + 68 skip after splits.
 
+### Fixed (May 2026 — post-Phase-04 follow-ups)
+- `.gitignore` had unanchored `debug/` rule that silently ignored the entire `core/debug/` split package committed in Phase 04 (fresh clone would `ImportError`). Anchored `/index/`, `/debug/`, `/conversation_history/` to top-level only and added the four missing `core/debug/*.py` files.
+- Replaced 9 `print()` calls in `core/debug/session_manager.py` with `rag_logger.{info,error,debug}` under `DEBUG_SESSION` category so Phase 01 H10-sec PII redaction filter applies to debug session save/load/delete error paths (was C1 in self-review of 8b74006).
+
 ### Planned
 - Phase 05 Sprint 2-3: per-question root-cause fixes for `core/answer_patches.py` (≥4 of 7 deletion gate, NxN regression matrix per PR).
 - Phase 03 load test: 4 workers × 100 concurrent /ask, p95 ≤ 2s, error rate ≤ 1% (manual run).
