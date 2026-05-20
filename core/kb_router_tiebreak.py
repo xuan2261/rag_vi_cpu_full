@@ -11,6 +11,15 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+
+def _candidate_to_kb_name(candidate: Any) -> Optional[str]:
+    if isinstance(candidate, str):
+        return candidate
+    name = getattr(candidate, "kb_name", None)
+    if name:
+        return name
+    return getattr(candidate, "name", None)
+
 logger = logging.getLogger(__name__)
 
 
@@ -129,4 +138,34 @@ __all__ = [
     "parallel_kb_search",
     "rrf_merge_by_kb",
     "pick_rerank_winner",
+    "resolve_tiebreak",
 ]
+
+
+def resolve_tiebreak(
+    query: str,
+    candidates: Sequence[Any],
+    search_fn: Callable[[str, str, int], List[Dict[str, Any]]],
+    rerank_fn: Optional[Callable[[str, List[Dict[str, Any]], int], List[Dict[str, Any]]]],
+    top_k: int = 5,
+) -> str:
+    """Run cross-KB search → RRF → rerank to break a tie between candidates.
+
+    Falls back to the first candidate when reranker is missing/unavailable.
+    """
+    if not candidates:
+        raise ValueError("resolve_tiebreak requires at least one KB candidate")
+    kb_names: List[str] = []
+    for cand in candidates:
+        name = _candidate_to_kb_name(cand)
+        if name:
+            kb_names.append(name)
+    if not kb_names:
+        raise ValueError("resolve_tiebreak requires at least one KB candidate")
+
+    result_sets = parallel_kb_search(query, kb_names, search_fn, top_k=top_k)
+    merged = rrf_merge_by_kb(result_sets, top_n=max(top_k * 2, 10))
+    if rerank_fn is None or not merged:
+        return kb_names[0]
+    winner = pick_rerank_winner(query, merged, rerank_fn, kb_names)
+    return winner or kb_names[0]

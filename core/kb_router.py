@@ -18,6 +18,8 @@ from typing import Any, Callable, Iterable, List, Optional, Sequence
 
 import numpy as np
 
+from core.kb_router_crag import ValidationResult
+
 DEFAULT_DELTA_HIGH = 0.15
 DEFAULT_DELTA_LOW = 0.05
 DEFAULT_ABS_FLOOR = 0.30
@@ -58,14 +60,6 @@ def _to_unit_vector(vec) -> Optional[np.ndarray]:
     if norm <= 0:
         return None
     return arr / norm
-
-
-def _candidate_to_kb_name(candidate: Any) -> Optional[str]:
-    if isinstance(candidate, str):
-        return candidate
-    if isinstance(candidate, CandidateScore):
-        return candidate.kb_name
-    return getattr(candidate, "kb_name", None) or getattr(candidate, "name", None)
 
 
 class KBRouter:
@@ -237,32 +231,31 @@ class KBRouter:
         rerank_fn: Optional[Callable[[str, List[dict], int], List[dict]]],
         top_k: int = 5,
     ) -> str:
-        """Run cross-KB search → RRF → rerank to break a tie between candidates.
+        """Thin delegate — see ``core.kb_router_tiebreak.resolve_tiebreak``."""
+        from core.kb_router_tiebreak import resolve_tiebreak as _resolve
 
-        Falls back to the first candidate when reranker is missing/unavailable.
-        """
-        if not candidates:
-            raise ValueError("resolve_tiebreak requires at least one KB candidate")
-        kb_names: List[str] = []
-        for cand in candidates:
-            name = _candidate_to_kb_name(cand)
-            if name:
-                kb_names.append(name)
-        if not kb_names:
-            raise ValueError("resolve_tiebreak requires at least one KB candidate")
+        return _resolve(query, candidates, search_fn, rerank_fn, top_k=top_k)
 
-        from core.kb_router_tiebreak import (
-            parallel_kb_search,
-            pick_rerank_winner,
-            rrf_merge_by_kb,
+    def validate_retrieval(
+        self,
+        reranked_chunks: List[dict],
+        routing_decision: RoutingDecision,
+        *,
+        locked: bool = False,
+        already_retried: bool = False,
+        rerank_threshold: float = 0.25,
+    ) -> "ValidationResult":
+        """Thin delegate — see ``core.kb_router_crag.validate_retrieval``."""
+        from core.kb_router_crag import validate_retrieval as _validate
+
+        return _validate(
+            self,
+            reranked_chunks,
+            routing_decision,
+            locked=locked,
+            already_retried=already_retried,
+            rerank_threshold=rerank_threshold,
         )
-
-        result_sets = parallel_kb_search(query, kb_names, search_fn, top_k=top_k)
-        merged = rrf_merge_by_kb(result_sets, top_n=max(top_k * 2, 10))
-        if rerank_fn is None or not merged:
-            return kb_names[0]
-        winner = pick_rerank_winner(query, merged, rerank_fn, kb_names)
-        return winner or kb_names[0]
 
 
 _router_instance: Optional[KBRouter] = None
@@ -283,6 +276,7 @@ __all__ = [
     "NoLiveKBCandidates",
     "RoutingDecision",
     "RoutingMode",
+    "ValidationResult",
     "DEFAULT_DELTA_HIGH",
     "DEFAULT_DELTA_LOW",
     "DEFAULT_ABS_FLOOR",
