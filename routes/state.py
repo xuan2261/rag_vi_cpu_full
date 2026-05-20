@@ -86,6 +86,10 @@ class AppState:
         # KB auto-routing router (Phase 4 of kb-auto-routing plan)
         self._kb_router: Any = None
 
+        # KB auto-routing companion singletons (Phase 5/6/9)
+        self._chitchat_gate: Any = None
+        self._session_kb_store: Any = None
+
     # ==================== Setters ====================
 
     def set_llm_loader(self, loader: Callable):
@@ -174,6 +178,12 @@ class AppState:
 
     def set_kb_router(self, router):
         self._kb_router = router
+
+    def set_chitchat_gate(self, gate):
+        self._chitchat_gate = gate
+
+    def set_session_kb_store(self, store):
+        self._session_kb_store = store
 
     # ==================== Getters ====================
 
@@ -303,6 +313,14 @@ class AppState:
     @property
     def kb_router(self):
         return self._kb_router
+
+    @property
+    def chitchat_gate(self):
+        return self._chitchat_gate
+
+    @property
+    def session_kb_store(self):
+        return self._session_kb_store
 
     def get_kb_version(self, kb: str) -> str:
         """Get version hash for KB (based on index modification time)."""

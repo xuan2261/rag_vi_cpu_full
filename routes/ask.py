@@ -36,6 +36,7 @@ from .ask_pipeline import (
     _low_confidence_not_found_answer,
     _strip_think_blocks,
 )
+from .ask_routing import maybe_resolve_auto_kb
 from .ask_session_endpoints import ClassifyRequest
 from .ask_streaming_handler import create_streaming_response_generator_async
 from .state import get_app_state
@@ -109,6 +110,29 @@ async def api_ask_stream(req: AskReq, request: Request):
     _release_task = BackgroundTask(release_sse_slot)
 
     state = get_app_state()
+
+    # Phase 9 — auto-routing dispatch. Chitchat / disambiguate short-circuit
+    # the streaming generator and emit a single complete event instead.
+    auto = maybe_resolve_auto_kb(req, state)
+    if auto.early_response is not None:
+        early = auto.early_response
+
+        def early_generator():
+            payload = {"type": "complete", "data": early}
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            early_generator(), media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache", "Connection": "keep-alive",
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Headers": "Cache-Control",
+            },
+            background=_release_task,
+        )
+    if auto.resolved_kb is not None:
+        req.kb = auto.resolved_kb
+
     rag_logger = state.rag_logger
     rag_debugger = state.rag_debugger
     model_tracker = state.model_tracker
@@ -293,6 +317,14 @@ async def api_ask_stream(req: AskReq, request: Request):
 def api_ask(req: AskReq):
     """Main RAG query endpoint - retrieval, context formatting, and LLM generation."""
     state = get_app_state()
+
+    # Phase 9 — auto-routing dispatch. Only fires when req.kb == "auto".
+    auto = maybe_resolve_auto_kb(req, state)
+    if auto.early_response is not None:
+        return auto.early_response
+    if auto.resolved_kb is not None:
+        req.kb = auto.resolved_kb
+
     rag_logger = state.rag_logger
     rag_debugger = state.rag_debugger
     model_tracker = state.model_tracker
@@ -557,6 +589,8 @@ def api_ask(req: AskReq):
         session.add_exchange(req.question, ans)
 
     response = {"answer": ans, "citations": cites, "mode": "rag", "kb": req.kb}
+    if auto.routing_metadata:
+        response["routing_metadata"] = auto.routing_metadata
 
     # Intent classification
     try:
