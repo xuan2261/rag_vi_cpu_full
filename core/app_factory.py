@@ -126,6 +126,7 @@ def register_routers(app: FastAPI, data_dir: Path):
     from routes import ask_router
     from routes.ask_session_endpoints import router as ask_session_router
     from routes.analytics import router as analytics_router
+    from routes.analytics_routing import router as analytics_routing_router
     from routes.api_v1 import init_api_v1_dependencies
     from routes.api_v1 import router as api_v1_router
     from routes.debug import router as debug_router
@@ -158,6 +159,7 @@ def register_routers(app: FastAPI, data_dir: Path):
     app.include_router(logging_metrics_router)
     app.include_router(api_v1_router)
     app.include_router(analytics_router)
+    app.include_router(analytics_routing_router)
     app.include_router(prompts_router)
     rag_logger.info("STARTUP", "All routers included successfully")
 
