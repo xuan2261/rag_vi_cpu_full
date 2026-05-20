@@ -229,10 +229,53 @@ class AppConfigManager:
                 for key, value in kwargs.items():
                     if hasattr(self.config.ui_settings, key):
                         setattr(self.config.ui_settings, key, value)
-                
+
                 return self.save_config()
         except Exception as e:
             rag_logger.error("CONFIG", f"Failed to update UI settings: {e}")
+            return False
+
+    def get_kb_router_thresholds(self) -> Dict[str, float]:
+        """Return persisted KB router thresholds with defaults from core.kb_router."""
+        from core.kb_router import (
+            DEFAULT_ABS_FLOOR,
+            DEFAULT_DELTA_HIGH,
+            DEFAULT_DELTA_LOW,
+        )
+        custom = self.config.custom_settings or {}
+        stored = custom.get("kb_router_thresholds") or {}
+        return {
+            "delta_high": float(stored.get("delta_high", DEFAULT_DELTA_HIGH)),
+            "delta_low": float(stored.get("delta_low", DEFAULT_DELTA_LOW)),
+            "abs_floor": float(stored.get("abs_floor", DEFAULT_ABS_FLOOR)),
+        }
+
+    def update_kb_router_thresholds(self, **kwargs) -> bool:
+        """Validate + persist KB router threshold overrides.
+
+        Returns False on negative values or when delta_low >= delta_high after merge.
+        """
+        new_vals = self.get_kb_router_thresholds()
+        for key in ("delta_high", "delta_low", "abs_floor"):
+            if key in kwargs and kwargs[key] is not None:
+                try:
+                    new_vals[key] = float(kwargs[key])
+                except (TypeError, ValueError):
+                    return False
+        if any(v < 0 for v in new_vals.values()):
+            return False
+        if new_vals["delta_low"] >= new_vals["delta_high"]:
+            return False
+        try:
+            with self.lock:
+                if self.config.custom_settings is None:
+                    self.config.custom_settings = {}
+                self.config.custom_settings["kb_router_thresholds"] = new_vals
+            return self.save_config()
+        except Exception as e:
+            rag_logger.error(
+                "CONFIG", f"Failed to update kb router thresholds: {e}"
+            )
             return False
     
     def get_setting(self, key: str, default: Any = None) -> Any:

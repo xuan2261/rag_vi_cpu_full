@@ -83,6 +83,9 @@ class AppState:
         self._semantic_router: Any = None
         self._intent_classifier: Any = None
 
+        # KB auto-routing router (Phase 4 of kb-auto-routing plan)
+        self._kb_router: Any = None
+
     # ==================== Setters ====================
 
     def set_llm_loader(self, loader: Callable):
@@ -168,6 +171,9 @@ class AppState:
 
     def set_intent_classifier(self, classifier):
         self._intent_classifier = classifier
+
+    def set_kb_router(self, router):
+        self._kb_router = router
 
     # ==================== Getters ====================
 
@@ -294,6 +300,10 @@ class AppState:
     def intent_classifier(self):
         return self._intent_classifier
 
+    @property
+    def kb_router(self):
+        return self._kb_router
+
     def get_kb_version(self, kb: str) -> str:
         """Get version hash for KB (based on index modification time)."""
         import hashlib
@@ -417,6 +427,18 @@ def init_app_state(
         state.set_hybrid_pool(hybrid_pool)
     if conversation_manager:
         state.set_conversation_manager(conversation_manager)
+
+    # Auto-build KB router (Phase 4 of kb-auto-routing) when both
+    # an embedding loader and a KB manager are wired in this call.
+    if emb_loader and kb_manager and state.kb_router is None:
+        try:
+            from core.kb_router import KBRouter, set_kb_router
+
+            built = KBRouter(emb_loader(None), kb_manager)
+            state.set_kb_router(built)
+            set_kb_router(built)
+        except Exception:
+            pass
 
     for key, value in config.items():
         state.set_config(key, value)
