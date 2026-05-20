@@ -1,4 +1,7 @@
 # Python
+.env
+.env.*
+!.env.example
 .venv/
 venv/
 __pycache__/
@@ -19,6 +22,12 @@ logs/
 *.log
 *.rar
 *.zip
+keys.txt
+credentials.json
+secrets.json
+*.key
+*.pem
+*.p12
 
 # IDE
 .vscode/
@@ -45,6 +54,7 @@ logs/
 *.json
 !app_config.json
 !package.json
+!package-lock.json
 !tests/_golden/answer_baseline/*.json
 
 # Test artifacts
