@@ -1,7 +1,7 @@
 ---
 title: "KB Auto-Routing — Embedding Router + 3-Zone Confidence + CRAG Fallback"
 description: ""
-status: pending
+status: complete
 priority: P2
 branch: "master"
 tags: []
@@ -40,15 +40,15 @@ Phase 1 unblocks all. Phase 3 unblocks 4-7. Phase 9 = integration gate. Phase 10
 | # | Phase | Priority | Effort | Deps | Status |
 |---|---|---|---|---|---|
 | 1 | [Descriptor schema](./phase-01-descriptor-schema.md) | P1 | 1d | — | Complete |
-| 2 | [Sample generator (LLM-assisted)](./phase-02-sample-generator.md) | P2 | 1d | 1 | Pending |
-| 3 | [Core router (3-zone confidence)](./phase-03-core-router.md) | P1 | 2d | 1 | Pending |
-| 4 | [Cross-KB rerank tiebreaker](./phase-04-cross-kb-rerank-tiebreaker.md) | P1 | 1d | 3 | Pending |
-| 5 | [Chitchat bypass (Stage 1)](./phase-05-chitchat-bypass.md) | P2 | 0.5d | 3 | Pending |
-| 6 | [Session-lock (Stage 2)](./phase-06-session-lock.md) | P2 | 1d | 3 | Pending |
-| 7 | [CRAG post-validation (Stage 5)](./phase-07-crag-post-validation.md) | P2 | 0.5d | 3 | Pending |
-| 8 | [Auto-calibration](./phase-08-auto-calibration.md) | P2 | 1d | 1, 3 | Pending |
-| 9 | [Integration into /ask](./phase-09-integration-into-ask.md) | P1 | 1.5d | 3, 4, 5, 6, 7 | Pending |
-| 10 | [UI two-tier + analytics](./phase-10-ui-two-tier-and-analytics.md) | P2 | 1.5d | 9 | Pending |
+| 2 | [Sample generator (LLM-assisted)](./phase-02-sample-generator.md) | P2 | 1d | 1 | Complete |
+| 3 | [Core router (3-zone confidence)](./phase-03-core-router.md) | P1 | 2d | 1 | Complete |
+| 4 | [Cross-KB rerank tiebreaker](./phase-04-cross-kb-rerank-tiebreaker.md) | P1 | 1d | 3 | Complete |
+| 5 | [Chitchat bypass (Stage 1)](./phase-05-chitchat-bypass.md) | P2 | 0.5d | 3 | Complete |
+| 6 | [Session-lock (Stage 2)](./phase-06-session-lock.md) | P2 | 1d | 3 | Complete |
+| 7 | [CRAG post-validation (Stage 5)](./phase-07-crag-post-validation.md) | P2 | 0.5d | 3 | Complete |
+| 8 | [Auto-calibration](./phase-08-auto-calibration.md) | P2 | 1d | 1, 3 | Complete (CLI + admin endpoint deferred) |
+| 9 | [Integration into /ask](./phase-09-integration-into-ask.md) | P1 | 1.5d | 3, 4, 5, 6, 7 | Complete |
+| 10 | [UI two-tier + analytics](./phase-10-ui-two-tier-and-analytics.md) | P2 | 1.5d | 9 | Complete (backend); frontend deferred |
 
 **Total estimated effort:** ~11d sequential. Phase 4-7 can run in parallel after Phase 3 → critical path ~7-8d.
 
