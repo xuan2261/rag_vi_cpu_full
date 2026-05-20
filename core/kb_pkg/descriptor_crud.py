@@ -92,6 +92,28 @@ class KBDescriptorCrudMixin:
             metadata.updated_at = metadata.last_descriptor_update
             return self._save_metadata(kb_name, metadata)
 
+    def set_sample_queries_and_go_live(
+        self, kb_name: str, samples: List[str], go_live: bool
+    ) -> bool:
+        """Atomically replace sample_queries and set go_live in one write.
+
+        Used by the admin /sample-queries endpoint where the caller has already
+        decided whether the post-write state crosses the go-live threshold.
+        """
+        with self.lock:
+            metadata = self._load_metadata(kb_name)
+            if metadata is None:
+                rag_logger.warning(
+                    "KB_MANAGER",
+                    f"set_sample_queries_and_go_live: KB {kb_name} not found",
+                )
+                return False
+            metadata.sample_queries = list(samples)
+            metadata.go_live = bool(go_live)
+            metadata.last_descriptor_update = datetime.now().isoformat()
+            metadata.updated_at = metadata.last_descriptor_update
+            return self._save_metadata(kb_name, metadata)
+
     def get_descriptor(self, kb_name: str) -> Optional[Dict[str, Any]]:
         """Return descriptor-relevant fields, or None if KB missing."""
         metadata = self._load_metadata(kb_name)

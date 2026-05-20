@@ -5,12 +5,14 @@ Knowledge Base management endpoints
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
+from typing import Callable, List
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.auth import require_admin
+from core.kb_pkg.models import GO_LIVE_MIN_SAMPLE_QUERIES
+from core.kb_sample_generator import generate_sample_queries
 from core.responses import error_response, ErrorCode
 from core.upload_safety import save_upload_safely
 from .state import get_app_state
@@ -45,6 +47,10 @@ class CreateKBRequest(BaseModel):
     name: str
     display_name: str = ""
     description: str = ""
+
+
+class SampleQueriesRequest(BaseModel):
+    sample_queries: List[str] = Field(default_factory=list, max_length=50)
 
 
 @router.get("/kbs")
@@ -270,6 +276,107 @@ def api_get_kb_statistics():
 
     stats = kb_manager.get_statistics()
     return {"ok": True, "statistics": stats}
+
+
+# =============================================================================
+#                        KB AUTO-ROUTING DESCRIPTOR APIs
+# =============================================================================
+
+
+@router.post("/kbs/{kb_name}/generate-samples")
+def api_generate_kb_samples(kb_name: str, n: int = Query(15, ge=1, le=30)):
+    """Generate candidate sample queries for a KB using the local LLM."""
+    state = get_app_state()
+    kb_manager = state.kb_manager
+    if kb_manager is None:
+        return error_response(
+            ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503
+        )
+    if not kb_manager.kb_exists(kb_name):
+        return error_response(
+            ErrorCode.KB_NOT_FOUND,
+            f"Knowledge Base '{kb_name}' not found",
+            status_code=404,
+        )
+    if state.llm_loader is None:
+        return error_response(
+            ErrorCode.SERVICE_UNAVAILABLE,
+            "LLM loader not initialized",
+            status_code=503,
+        )
+
+    kb_info = kb_manager.get_kb_info(kb_name) or {}
+    display_name = kb_info.get("metadata", {}).get("display_name", kb_name)
+    descriptor = kb_manager.get_descriptor(kb_name) or {}
+    existing = descriptor.get("sample_queries") or []
+
+    if load_docs_for_kb is None:
+        return error_response(
+            ErrorCode.SERVICE_UNAVAILABLE,
+            "KB document loader not initialized",
+            status_code=503,
+        )
+    try:
+        docs = load_docs_for_kb(kb_name) or []
+    except FileNotFoundError as e:
+        return error_response(ErrorCode.NOT_FOUND, str(e), status_code=404)
+    except Exception:
+        logger.exception("Failed to load docs for KB %s", kb_name)
+        return error_response(
+            ErrorCode.INTERNAL_ERROR,
+            "Failed to load KB documents",
+            status_code=500,
+        )
+
+    llm = state.llm_loader(state.current_llm_path or None)
+    result = generate_sample_queries(
+        kb_name=kb_name,
+        kb_display_name=display_name,
+        docs=docs,
+        llm=llm,
+        existing_samples=existing,
+        n=n,
+    )
+    return {"ok": True, **result}
+
+
+@router.post("/kbs/{kb_name}/sample-queries")
+def api_set_kb_sample_queries(kb_name: str, req: SampleQueriesRequest):
+    """Persist admin-approved sample queries; toggles go_live by threshold."""
+    if not req.sample_queries:
+        return error_response(
+            ErrorCode.VALIDATION_ERROR,
+            "sample_queries cannot be empty",
+            status_code=400,
+        )
+    kb_manager = get_app_state().kb_manager
+    if kb_manager is None:
+        return error_response(
+            ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503
+        )
+    if not kb_manager.kb_exists(kb_name):
+        return error_response(
+            ErrorCode.KB_NOT_FOUND,
+            f"Knowledge Base '{kb_name}' not found",
+            status_code=404,
+        )
+
+    new_go_live = len(req.sample_queries) >= GO_LIVE_MIN_SAMPLE_QUERIES
+    success = kb_manager.set_sample_queries_and_go_live(
+        kb_name, req.sample_queries, new_go_live
+    )
+    if not success:
+        return error_response(
+            ErrorCode.INTERNAL_ERROR,
+            "Failed to save sample queries",
+            status_code=500,
+        )
+    return {
+        "ok": True,
+        "kb": kb_name,
+        "sample_queries": req.sample_queries,
+        "go_live": new_go_live,
+    }
 
 
 # =============================================================================
