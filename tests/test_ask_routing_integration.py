@@ -246,3 +246,55 @@ def test_auto_resolves_when_session_id_is_none():
     )
     outcome = maybe_resolve_auto_kb(_req(session_id=None), state)
     assert outcome.resolved_kb == "kb_a"
+
+
+# ---------- Phase 10 wiring: records routing events ----------
+
+
+def test_silent_route_records_routing_decided_event():
+    from routes.ask_routing import maybe_resolve_auto_kb
+    from core.routing_events import clear_routing_events, get_routing_events
+
+    clear_routing_events()
+    state = _state(
+        router=_FakeRouter(_decision("silent", margin=0.20)),
+        chitchat=_FakeChitchat(),
+        store=_FakeStore(),
+        embedding=_FakeEmbedding(),
+    )
+    maybe_resolve_auto_kb(_req(question="quy chế"), state)
+    events = [e for e in get_routing_events() if e.get("type") == "routing_decided"]
+    assert len(events) == 1
+    e = events[0]
+    assert e["kb"] == "kb_a"
+    assert e["mode"] == "silent"
+    assert e["query"] == "quy chế"
+
+
+def test_chitchat_does_not_record_routing_event():
+    from routes.ask_routing import maybe_resolve_auto_kb
+    from core.routing_events import clear_routing_events, get_routing_events
+
+    clear_routing_events()
+    state = _state(
+        router=_FakeRouter(_decision("silent")),
+        chitchat=_FakeChitchat(hit=True),
+        store=_FakeStore(),
+        embedding=_FakeEmbedding(),
+    )
+    maybe_resolve_auto_kb(_req(), state)
+    routing_events = [
+        e for e in get_routing_events() if e.get("type") == "routing_decided"
+    ]
+    assert routing_events == []
+
+
+def test_explicit_kb_does_not_record_routing_event():
+    from routes.ask_routing import maybe_resolve_auto_kb
+    from core.routing_events import clear_routing_events, get_routing_events
+
+    clear_routing_events()
+    state = _state(router=_FakeRouter(_decision("silent")), embedding=_FakeEmbedding())
+    maybe_resolve_auto_kb(_req(kb="chucdanh"), state)
+    assert get_routing_events() == []
+

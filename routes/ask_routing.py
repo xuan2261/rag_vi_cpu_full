@@ -57,6 +57,30 @@ def _safe_embedding(state):
         return None
 
 
+def _record_event(decision, query: str, session_id) -> None:
+    from core.routing_events import record_routing_decided
+
+    top3 = []
+    for cand in (decision.candidates or [])[:3]:
+        name = getattr(cand, "kb_name", None) or getattr(cand, "name", None)
+        score = getattr(cand, "similarity", None)
+        if name is None:
+            continue
+        top3.append((name, float(score) if score is not None else 0.0))
+    try:
+        record_routing_decided(
+            kb=decision.kb_name or "",
+            mode=decision.mode,
+            confidence=float(getattr(decision, "confidence", 0.0) or 0.0),
+            margin=float(getattr(decision, "margin", 0.0) or 0.0),
+            top3=top3,
+            session_id=session_id,
+            query=query,
+        )
+    except Exception:
+        pass
+
+
 def maybe_resolve_auto_kb(req, state) -> AutoRoutingOutcome:
     """Run the resolver if the request opted into auto-routing.
 
@@ -71,10 +95,12 @@ def maybe_resolve_auto_kb(req, state) -> AutoRoutingOutcome:
     from core.kb_resolver import resolve_kb
 
     embedding = _safe_embedding(state)
+    query = getattr(req, "question", "") or ""
+    session_id = getattr(req, "session_id", None)
     decision = resolve_kb(
-        query=getattr(req, "question", "") or "",
+        query=query,
         requested_kb=requested_kb,
-        session_id=getattr(req, "session_id", None),
+        session_id=session_id,
         kb_router=getattr(state, "kb_router", None),
         chitchat_gate=getattr(state, "chitchat_gate", None),
         session_kb_store=getattr(state, "session_kb_store", None),
@@ -104,6 +130,7 @@ def maybe_resolve_auto_kb(req, state) -> AutoRoutingOutcome:
             }
         )
 
+    _record_event(decision, query, session_id)
     return AutoRoutingOutcome(
         resolved_kb=decision.kb_name,
         routing_metadata=_build_metadata(decision),
