@@ -43,6 +43,7 @@ SINGLETON_RESET_REGISTRY: List[Tuple[str, Optional[str], str]] = [
     ("core.semantic_router", None, "_router"),
     ("core.kb_router", None, "_router_instance"),
     ("core.chitchat_gate", None, "_chitchat_gate"),
+    ("core.session_kb_state", None, "_session_kb_store"),
     ("core.model_initializer", None, "_llm_cache"),
     ("core.model_initializer", None, "_emb_cache"),
     ("core.model_initializer", None, "_reranker_cache"),

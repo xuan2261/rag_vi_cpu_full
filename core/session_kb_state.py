@@ -1,0 +1,172 @@
+"""Session-lock + topic-shift detection — Phase 6 of kb-auto-routing plan.
+
+Multi-turn UX glue that sits between the KB router and /ask. Once the router
+returns RoutingMode.SILENT for the same KB twice in a row we lock that KB so
+follow-up questions skip routing. We unlock on topic shift (cosine distance
+to the running centroid > 0.4) or explicit user reset, and we let pronoun-
+referring short queries inherit the lock even when their embedding drifted.
+
+Single-process, in-memory (single-worker uvicorn assumption verified in plan
+validation log). Multi-worker shared state is a Phase 2+ concern.
+"""
+
+from __future__ import annotations
+
+import time
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+import numpy as np
+
+from core.kb_router import RoutingMode
+
+# Vietnamese pronoun-reference tokens (diacritic-stripped lowercase).
+_PRONOUN_TOKENS = {
+    "no", "do", "nay", "day", "tren", "duoi", "vua roi", "kia", "day",
+}
+_TOPIC_SHIFT_THRESHOLD = 0.4
+_PRONOUN_MAX_TOKENS = 15
+_LOCK_WINDOW = 2
+_CENTROID_WINDOW = 3
+
+
+def _strip_diacritics(text: str) -> str:
+    decomposed = unicodedata.normalize("NFD", text or "")
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
+
+
+def _has_pronoun_ref(query: str) -> bool:
+    norm = _strip_diacritics(query)
+    if not norm:
+        return False
+    if any(phrase in norm for phrase in _PRONOUN_TOKENS if " " in phrase):
+        return True
+    tokens = set(norm.split())
+    return bool(tokens & {p for p in _PRONOUN_TOKENS if " " not in p})
+
+
+def _cosine_distance(a: np.ndarray, b: np.ndarray) -> float:
+    norm_a = float(np.linalg.norm(a))
+    norm_b = float(np.linalg.norm(b))
+    if norm_a <= 0 or norm_b <= 0:
+        return float("inf")
+    cosine = float(np.dot(a, b) / (norm_a * norm_b))
+    return 1.0 - cosine
+
+
+@dataclass
+class SessionKBState:
+    locked_kb: Optional[str] = None
+    recent_routes: List[str] = field(default_factory=list)
+    recent_modes: List[RoutingMode] = field(default_factory=list)
+    recent_embeddings: List[np.ndarray] = field(default_factory=list)
+    query_centroid: Optional[np.ndarray] = None
+    last_updated: float = field(default_factory=time.monotonic)
+
+
+class SessionKBStore:
+    """In-memory per-session KB lock store with TTL eviction."""
+
+    def __init__(self, ttl_minutes: int = 30):
+        self.ttl_seconds = max(0.0, ttl_minutes * 60.0)
+        self._sessions: Dict[str, SessionKBState] = {}
+
+    def get(self, session_id: str) -> Optional[SessionKBState]:
+        return self._sessions.get(session_id)
+
+    def update(
+        self,
+        session_id: str,
+        kb_name: str,
+        mode: RoutingMode,
+        query_embedding: np.ndarray,
+    ) -> SessionKBState:
+        state = self._sessions.get(session_id)
+        if state is None:
+            state = SessionKBState()
+            self._sessions[session_id] = state
+
+        emb = np.asarray(query_embedding, dtype=np.float32).copy()
+        state.recent_routes.append(kb_name)
+        state.recent_modes.append(mode)
+        state.recent_embeddings.append(emb)
+        if len(state.recent_routes) > _CENTROID_WINDOW:
+            state.recent_routes = state.recent_routes[-_CENTROID_WINDOW:]
+            state.recent_modes = state.recent_modes[-_CENTROID_WINDOW:]
+            state.recent_embeddings = state.recent_embeddings[-_CENTROID_WINDOW:]
+
+        if state.recent_embeddings:
+            stacked = np.vstack(state.recent_embeddings)
+            state.query_centroid = stacked.mean(axis=0).astype(np.float32)
+        state.locked_kb = self._compute_lock(state)
+        state.last_updated = time.monotonic()
+        return state
+
+    @staticmethod
+    def _compute_lock(state: SessionKBState) -> Optional[str]:
+        if len(state.recent_routes) < _LOCK_WINDOW:
+            return None
+        last_routes = state.recent_routes[-_LOCK_WINDOW:]
+        last_modes = state.recent_modes[-_LOCK_WINDOW:]
+        if not all(mode == RoutingMode.SILENT for mode in last_modes):
+            return None
+        if len(set(last_routes)) != 1:
+            return None
+        return last_routes[0]
+
+    def should_inherit(
+        self,
+        session_id: str,
+        query: str,
+        query_embedding: np.ndarray,
+    ) -> Optional[str]:
+        state = self._sessions.get(session_id)
+        if state is None or state.locked_kb is None:
+            return None
+        emb = np.asarray(query_embedding, dtype=np.float32)
+        topic_shift = (
+            state.query_centroid is not None
+            and _cosine_distance(emb, state.query_centroid) > _TOPIC_SHIFT_THRESHOLD
+        )
+        if not topic_shift:
+            return state.locked_kb
+        token_count = len((query or "").split())
+        if _has_pronoun_ref(query) and token_count <= _PRONOUN_MAX_TOKENS:
+            return state.locked_kb
+        return None
+
+    def unlock(self, session_id: str) -> None:
+        self._sessions.pop(session_id, None)
+
+    def cleanup_expired(self) -> int:
+        if self.ttl_seconds == float("inf"):
+            return 0
+        cutoff = time.monotonic() - self.ttl_seconds
+        expired = [sid for sid, state in self._sessions.items() if state.last_updated <= cutoff]
+        for sid in expired:
+            self._sessions.pop(sid, None)
+        return len(expired)
+
+
+_session_kb_store: Optional[SessionKBStore] = None
+
+
+def get_session_kb_store() -> SessionKBStore:
+    global _session_kb_store
+    if _session_kb_store is None:
+        _session_kb_store = SessionKBStore()
+    return _session_kb_store
+
+
+def reset_session_kb_store() -> None:
+    global _session_kb_store
+    _session_kb_store = None
+
+
+__all__ = [
+    "SessionKBState",
+    "SessionKBStore",
+    "get_session_kb_store",
+    "reset_session_kb_store",
+]
