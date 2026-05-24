@@ -26,7 +26,7 @@ from typing import Union
 # Schema version owned by the application binary. If a database file carries
 # a strictly higher PRAGMA user_version, the binary is forward-incompatible
 # and must refuse to open it.
-APP_SCHEMA_VERSION = 1
+APP_SCHEMA_VERSION = 2
 
 PathLike = Union[str, os.PathLike]
 
@@ -146,6 +146,18 @@ def open_durable_connection(
     return conn
 
 
+from contextlib import contextmanager
+
+SQLITE_HAS_JSON_SET = sqlite3.sqlite_version_info >= (3, 38, 0)
+import logging
+from core.rag_logger import rag_logger
+
+# Probe SQLite version at startup
+rag_logger.info("STORE", f"sqlite_version={sqlite3.sqlite_version}, json_set={SQLITE_HAS_JSON_SET}")
+if not SQLITE_HAS_JSON_SET:
+    rag_logger.warning("STORE", "SQLite version < 3.38.0. json_set is unavailable, using fallback RMW paths.")
+
+
 def open_telemetry_connection(
     path: PathLike,
     *,
@@ -160,6 +172,36 @@ def open_telemetry_connection(
     return conn
 
 
+@contextmanager
+def open_durable_immediate(
+    path: PathLike,
+    *,
+    app_max_version: int = APP_SCHEMA_VERSION,
+):
+    """Context manager that opens a durable connection in autocommit mode
+    and explicitly issues BEGIN IMMEDIATE so the write lock is acquired
+    BEFORE any SELECT, eliminating SHARED->RESERVED upgrade races.
+    """
+    check_db_location(path)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), check_same_thread=False, timeout=5)
+    conn.isolation_level = None  # autocommit mode; we control transactions
+    _set_pragmas(conn, synchronous=2)
+    _check_user_version(conn, app_max_version)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.execute("COMMIT")
+    except Exception:
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.OperationalError:
+            pass
+        raise
+    finally:
+        conn.close()
+
+
 def init_schema(path: PathLike) -> None:
     """Idempotently create tables, indexes, and pin user_version."""
     check_db_location(path)
@@ -169,9 +211,37 @@ def init_schema(path: PathLike) -> None:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=5000")
         conn.executescript(_SCHEMA_DDL)
+        
         current = conn.execute("PRAGMA user_version").fetchone()[0]
+        
+        # Schema migration to version 2 (Monotonic message sequencing)
+        if current < 2:
+            try:
+                # 1. Re-number existing seq=0 duplicate messages per session
+                conn.execute("""
+                    WITH numbered AS (
+                        SELECT id, session_id,
+                               ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY id) - 1 AS new_seq
+                        FROM conversation_messages
+                    )
+                    UPDATE conversation_messages
+                       SET seq = (SELECT new_seq FROM numbered WHERE numbered.id = conversation_messages.id)
+                """)
+            except sqlite3.OperationalError:
+                pass
+                
+            # 2. Create the unique index on (session_id, seq)
+            conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_messages_session_seq
+                    ON conversation_messages(session_id, seq)
+            """)
+            
+            conn.execute("PRAGMA user_version = 2")
+            current = 2
+            
         if current < APP_SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {APP_SCHEMA_VERSION}")
+            
         conn.commit()
     finally:
         conn.close()

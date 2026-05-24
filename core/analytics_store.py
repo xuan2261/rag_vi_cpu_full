@@ -16,12 +16,16 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import threading
 import time
 from collections import deque
+from pathlib import Path
 from typing import Any, Deque, Dict, Optional, Union
 
 from core.shared_store import open_telemetry_connection
+from core.rag_logger import rag_logger
+from core.atomic_write import _write_text_atomic
 
 PathLike = Union[str, os.PathLike]
 
@@ -33,16 +37,56 @@ class AnalyticsBuffer:
     drains the deque to `analytics_events` at `flush_interval` cadence.
     """
 
-    def __init__(self, db_path: PathLike, flush_interval: float = 1.0) -> None:
-        self.db_path = db_path
+    def __init__(self, db_path: PathLike, flush_interval: float = 1.0, maxlen: int = 10000) -> None:
+        self.db_path = Path(db_path)
         self.flush_interval = max(0.05, float(flush_interval))
-        self._buffer: Deque[Dict[str, Any]] = deque()
+        self._buffer: Deque[Dict[str, Any]] = deque(maxlen=maxlen)
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        
+        self.UNFLUSHED_PATH = self.db_path.parent / "analytics_buffer.unflushed.jsonl"
+        self._dropped_count = 0
+        self._last_warn_time = 0.0
+        
+        # Restart Recovery: Replay unflushed events on startup
+        self._recover_unflushed_events()
+
         self._flusher = threading.Thread(
             target=self._run, name="analytics-buffer-flush", daemon=True
         )
         self._flusher.start()
+
+    def _recover_unflushed_events(self) -> None:
+        if self.UNFLUSHED_PATH.exists():
+            try:
+                recovered = []
+                with open(self.UNFLUSHED_PATH, "r", encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if line:
+                            try:
+                                recovered.append(json.loads(line))
+                            except json.JSONDecodeError:
+                                pass
+                
+                if recovered:
+                    with self._lock:
+                        for evt in recovered:
+                            self._buffer.append(evt)
+                    rag_logger.info("ANALYTICS", f"Recovered {len(recovered)} unflushed events from {self.UNFLUSHED_PATH}")
+                
+                # Rename the file to a timestamped recovered file for forensics
+                ts = int(time.time())
+                recovered_bak = self.UNFLUSHED_PATH.parent / f"analytics_buffer.recovered.{ts}.jsonl"
+                try:
+                    self.UNFLUSHED_PATH.rename(recovered_bak)
+                except OSError:
+                    try:
+                        self.UNFLUSHED_PATH.unlink()
+                    except OSError:
+                        pass
+            except Exception as e:
+                rag_logger.warning("ANALYTICS", f"Failed to recover unflushed events: {e}")
 
     def record(
         self,
@@ -63,29 +107,87 @@ class AnalyticsBuffer:
             "payload": json.dumps(payload, ensure_ascii=False) if payload else None,
         }
         with self._lock:
+            if len(self._buffer) >= self._buffer.maxlen:
+                self._dropped_count += 1
+                self._overflow_warn_throttled()
             self._buffer.append(evt)
+
+    def _overflow_warn_throttled(self) -> None:
+        now = time.time()
+        if now - self._last_warn_time >= 60.0:
+            self._last_warn_time = now
+            rag_logger.warning("ANALYTICS", "Buffer overflow! Oldest telemetry events are being dropped.")
+
+    def get_stats(self) -> dict:
+        with self._lock:
+            return {
+                "buffer_size": len(self._buffer),
+                "dropped": self._dropped_count,
+            }
 
     def flush(self) -> int:
         """Drain the buffer into SQLite. Returns count of rows inserted."""
         with self._lock:
             pending = list(self._buffer)
-            self._buffer.clear()
         if not pending:
             return 0
 
-        conn = open_telemetry_connection(self.db_path)
-        try:
-            conn.executemany(
-                "INSERT INTO analytics_events"
-                "(timestamp, event_type, question_hash, kb, response_time, payload) "
-                "VALUES (:timestamp, :event_type, :question_hash, :kb, "
-                ":response_time, :payload)",
-                pending,
-            )
-            conn.commit()
-        finally:
-            conn.close()
-        return len(pending)
+        MAX_RETRIES = 3
+        BACKOFF_MS = [0, 50, 200, 800]
+        attempts = 0
+        last_exc = None
+        
+        while attempts < MAX_RETRIES:
+            # Check shutdown signal mid-retry
+            if self._stop.is_set() and attempts > 0:
+                return 0
+                
+            try:
+                conn = open_telemetry_connection(self.db_path)
+                try:
+                    conn.executemany(
+                        "INSERT INTO analytics_events"
+                        "(timestamp, event_type, question_hash, kb, response_time, payload) "
+                        "VALUES (:timestamp, :event_type, :question_hash, :kb, "
+                        ":response_time, :payload)",
+                        pending,
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+                
+                # Successful commit: Clear ONLY the pending number of events
+                with self._lock:
+                    for _ in range(len(pending)):
+                        if not self._buffer:
+                            break
+                        self._buffer.popleft()
+                return len(pending)
+            except sqlite3.OperationalError as e:
+                last_exc = e
+                attempts += 1
+                # Stop-aware backoff sleep
+                if self._stop.wait(BACKOFF_MS[attempts] / 1000.0):
+                    return 0  # Shutdown signaled during backoff
+            except Exception as e:
+                # Other non-retryable exceptions
+                last_exc = e
+                break
+                
+        # If we got here, retry loop has exhausted or failed
+        with self._lock:
+            self._dropped_count += len(pending)
+            # Remove pending events from queue so they are dropped
+            for _ in range(len(pending)):
+                if not self._buffer:
+                    break
+                self._buffer.popleft()
+                
+        rag_logger.error(
+            "ANALYTICS",
+            f"Dropped {len(pending)} events after {MAX_RETRIES} retries due to persistent SQLite failure: {last_exc}"
+        )
+        return 0
 
     def _run(self) -> None:
         while not self._stop.is_set():
@@ -96,14 +198,36 @@ class AnalyticsBuffer:
                 # Telemetry writes must never crash the worker.
                 pass
 
-    def shutdown(self) -> None:
-        """Stop the background thread and drain remaining events."""
+    def shutdown(self, deadline_s: float = 5.0) -> None:
+        """Stop the background thread and drain remaining events with deadline."""
         self._stop.set()
+        start = time.perf_counter()
         try:
-            self._flusher.join(timeout=5)
+            self._flusher.join(timeout=max(0.1, deadline_s))
         except Exception:
             pass
+            
+        # Bounded final flush attempt
+        elapsed = time.perf_counter() - start
+        remaining = max(0.1, deadline_s - elapsed)
+        
         try:
             self.flush()
-        except Exception:
-            pass
+        except Exception as e:
+            rag_logger.error("ANALYTICS", f"Failed final flush during shutdown: {e}")
+            
+        # If buffer is still non-empty (SQLite locked), persist leftovers to disk
+        with self._lock:
+            leftovers = list(self._buffer)
+            
+        if leftovers:
+            try:
+                content = "\n".join(json.dumps(e, ensure_ascii=False) for e in leftovers) + "\n"
+                _write_text_atomic(self.UNFLUSHED_PATH, content)
+                rag_logger.error("ANALYTICS", f"Persisted {len(leftovers)} unflushed events to {self.UNFLUSHED_PATH}")
+                try:
+                    os.chmod(self.UNFLUSHED_PATH, 0o600)
+                except OSError:
+                    pass
+            except Exception as e:
+                rag_logger.error("ANALYTICS", f"Failed to persist unflushed events to disk: {e}")

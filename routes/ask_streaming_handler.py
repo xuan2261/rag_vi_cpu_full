@@ -13,6 +13,7 @@ from fastapi import Request
 from core.config_values import get_config
 from core.output_safety import sanitize_answer
 from core.text_processing import normalize_streaming_answer_text
+from core.prompt_safety import escape_user_query
 from .state import get_app_state
 
 
@@ -330,7 +331,7 @@ def create_streaming_response_generator(
         }
 
         if conversation_session:
-            conversation_session.add_exchange(req.question, ans)
+            conversation_session.add_exchange(escape_user_query(req.question), ans)
             final_data["data"]["session_id"] = conversation_session.session_id
 
         if hasattr(req, "include_debug") and req.include_debug:
@@ -353,6 +354,17 @@ def create_streaming_response_generator(
             "data": {"error": str(e), "session_id": debug_session_id},
         }
         yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
+    finally:
+        if emb_session_id:
+            try:
+                model_tracker.end_session(emb_session_id)
+            except Exception:
+                pass
+        if llm_session_id:
+            try:
+                model_tracker.end_session(llm_session_id)
+            except Exception:
+                pass
 
 
 async def create_streaming_response_generator_async(
@@ -368,6 +380,13 @@ async def create_streaming_response_generator_async(
     work — combined with the Phase 01 SSE concurrency cap this prevents an
     attacker from pinning workers via half-open streams.
     """
+    state = get_app_state()
+    model_tracker = state.model_tracker
+    
+    # Store session IDs locally at startup
+    emb_session_id = kwargs.get("emb_session_id")
+    llm_session_id = kwargs.get("llm_session_id")
+    
     sync_gen = create_streaming_response_generator(*args, **kwargs)
     sentinel = object()
 
@@ -377,16 +396,35 @@ async def create_streaming_response_generator_async(
         except StopIteration:
             return sentinel
 
-    while True:
-        if request is not None:
+    try:
+        while True:
+            if request is not None:
+                try:
+                    if await request.is_disconnected():
+                        break
+                except Exception:
+                    # Best-effort disconnect probe — never let it kill the stream.
+                    pass
+
+            chunk = await asyncio.to_thread(_next_chunk)
+            if chunk is sentinel:
+                break
+            yield chunk
+    finally:
+        if emb_session_id:
             try:
-                if await request.is_disconnected():
-                    break
+                model_tracker.end_session(emb_session_id)
             except Exception:
-                # Best-effort disconnect probe — never let it kill the stream.
+                pass
+        if llm_session_id:
+            try:
+                model_tracker.end_session(llm_session_id)
+            except Exception:
                 pass
 
-        chunk = await asyncio.to_thread(_next_chunk)
-        if chunk is sentinel:
-            break
-        yield chunk
+        # Actively close the sync generator to release its internal state
+        try:
+            sync_gen.close()
+        except BaseException:
+            pass
+

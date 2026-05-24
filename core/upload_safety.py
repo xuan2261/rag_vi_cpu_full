@@ -15,14 +15,23 @@ Both /upload and /kbs/{kb}/upload MUST call this helper.
 from __future__ import annotations
 
 import os
+import zipfile
 from pathlib import Path
 
+import pypdf
 from fastapi import HTTPException, UploadFile
 
 from core.path_safety import safe_filename, safe_join
+from core.rag_logger import rag_logger
 
 ALLOWED_EXTENSIONS: frozenset = frozenset({".pdf", ".docx", ".txt", ".md"})
 MAX_UPLOAD_BYTES: int = 50 * 1024 * 1024  # 50 MiB
+
+# Structural validation limits
+MAX_ENTRY_SIZE = 50 * 1024 * 1024       # 50 MB
+MAX_TOTAL_SIZE = 200 * 1024 * 1024     # 200 MB
+MAX_RATIO = 100                        # 100x
+MAX_PDF_PAGES = 2000                   # VN legal corpus page cap
 
 _BINARY_SIGNATURES: tuple = (
     b"MZ",
@@ -45,6 +54,58 @@ def _content_length(upload: UploadFile) -> int:
         return int(raw)
     except (TypeError, ValueError):
         return 0
+
+
+def _validate_zip_structure(path: Path) -> None:
+    try:
+        with zipfile.ZipFile(path) as zf:
+            total_uncompressed = 0
+            for info in zf.infolist():
+                if info.file_size > MAX_ENTRY_SIZE:
+                    rag_logger.error(
+                        "UPLOAD_SAFETY",
+                        f"Zip entry too large: filename={path.name}, entry={info.filename}, size={info.file_size}"
+                    )
+                    raise ValueError("Zip entry too large")
+                
+                if info.file_size and info.compress_size:
+                    ratio = info.file_size / info.compress_size
+                    if ratio > MAX_RATIO:
+                        rag_logger.error(
+                            "UPLOAD_SAFETY",
+                            f"Zip compression ratio too high: filename={path.name}, entry={info.filename}, ratio={ratio:.2f}"
+                        )
+                        raise ValueError("Zip compression ratio too high")
+                
+                total_uncompressed += info.file_size
+                if total_uncompressed > MAX_TOTAL_SIZE:
+                    rag_logger.error(
+                        "UPLOAD_SAFETY",
+                        f"Zip total uncompressed size too large: filename={path.name}, total={total_uncompressed}"
+                    )
+                    raise ValueError("Zip total uncompressed size too large")
+    except Exception as e:
+        if not isinstance(e, ValueError):
+            rag_logger.error("UPLOAD_SAFETY", f"Bad zip structure: filename={path.name}, error={e}")
+            raise ValueError("Invalid zip structure")
+        raise
+
+
+def _validate_pdf_structure(path: Path) -> None:
+    try:
+        reader = pypdf.PdfReader(str(path))
+        num_pages = len(reader.pages)
+        if num_pages > MAX_PDF_PAGES:
+            rag_logger.error(
+                "UPLOAD_SAFETY",
+                f"PDF page count exceeds limit: filename={path.name}, pages={num_pages}"
+            )
+            raise ValueError("PDF page count exceeds limit")
+    except Exception as e:
+        if not isinstance(e, ValueError):
+            rag_logger.error("UPLOAD_SAFETY", f"Bad PDF structure: filename={path.name}, error={e}")
+            raise ValueError("Invalid PDF structure")
+        raise
 
 
 def save_upload_safely(upload: UploadFile, dest_dir: Path) -> Path:
@@ -109,17 +170,26 @@ def save_upload_safely(upload: UploadFile, dest_dir: Path) -> Path:
                         detail=f"File exceeds size cap during read (max {MAX_UPLOAD_BYTES} bytes)",
                     )
                 f.write(chunk)
+        
+        # New: structural-validation block runs AFTER fdopen() close, BEFORE return-success
+        if suffix in {".docx", ".xlsx", ".pptx"}:
+            _validate_zip_structure(dest_path)
+        elif suffix == ".pdf":
+            _validate_pdf_structure(dest_path)
+
     except HTTPException:
         try:
             dest_path.unlink(missing_ok=True)
         except OSError:
             pass
         raise
-    except Exception:
+    except Exception as e:
         try:
             dest_path.unlink(missing_ok=True)
         except OSError:
             pass
+        if isinstance(e, ValueError):
+            raise HTTPException(status_code=400, detail="Invalid file structure")
         raise
 
     return dest_path

@@ -79,6 +79,8 @@ def get_routing_confidence_timeline():
             "margin": float(e.get("margin", 0.0)),
             "kb": e.get("kb"),
             "mode": e.get("mode"),
+            "query_redacted": e.get("query_redacted"),
+            "mode_downgrade": bool(e.get("mode_downgrade", False)),
         }
         for e in events
     ]
@@ -87,27 +89,33 @@ def get_routing_confidence_timeline():
 
 @router.get("/mismatched-queries", dependencies=ADMIN_DEP)
 def get_routing_mismatched_queries(limit: int = Query(10, ge=1, le=100)):
-    """Top routings the user later overrode (paired by query / session_id)."""
+    """Top routings the user later overrode (paired by session_id_hash / query_redacted.sha256_16)."""
     events = _events()
     decisions = {}
     for e in events:
         if e.get("type") != "routing_decided":
             continue
-        key = (e.get("session_id"), e.get("query"))
+        session_hash = e.get("session_id_hash")
+        query_redacted = e.get("query_redacted")
+        query_sha = query_redacted.get("sha256_16") if query_redacted else None
+        key = (session_hash, query_sha)
         decisions[key] = e
 
     mismatched = []
     for e in events:
         if e.get("type") != "routing_overridden":
             continue
-        key = (e.get("session_id"), e.get("query"))
+        session_hash = e.get("session_id_hash")
+        query_redacted = e.get("query_redacted")
+        query_sha = query_redacted.get("sha256_16") if query_redacted else None
+        key = (session_hash, query_sha)
         prior = decisions.get(key)
         if prior is None:
             continue
         if prior.get("kb") == e.get("user_kb"):
             continue
         mismatched.append({
-            "query": e.get("query"),
+            "query_redacted": query_redacted,
             "auto_kb": prior.get("kb"),
             "user_kb": e.get("user_kb"),
             "confidence": prior.get("confidence", 0.0),

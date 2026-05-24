@@ -4,7 +4,30 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ---
 
-## [Unreleased]
+## [2.5.4] - 2026-05-23
+
+### Added (May 2026 — Sprint 3 Security, Validation & Delimiter Hardening)
+- **Session Endpoints Auth Gate:** Áp dụng `require_admin` bảo vệ GET/DELETE session endpoints và POST clear-history; chuẩn hóa validator session UUID để ngăn chặn IDOR.
+- **Pydantic Strict Config Schemas:** Khởi tạo các strict schemas (`ConfigUpdateReq`, `UIConfigUpdateReq`, `ConfigImportReq`, `ModelChangeReq`, `ModelConfigUpdateReq`, `CompareReq`, `DebugConfigUpdateReq`, `LoggingConfigUpdateReq`) tự động chặn hoặc ghi nhận cảnh báo telemetry các JSON keys lạ (extra="forbid").
+- **Directory Traversal Containment:** Sử dụng `safe_join` kết hợp chuyển đổi path Windows an toàn để hạn chế tuyệt đối quyền xóa file tài liệu trong thư mục Knowledge Base, chống traversal tùy ý.
+- **Prompt Delimiter Multi-Model Family Hardening:** Nâng cấp bộ lọc prompt_safety hỗ trợ chặn delimiters của 9 dòng LLM (Qwen, ChatML, Alpaca, Mistral, Gemma, Phi, Llama3, v.v.); lọc dữ liệu tại đầu ghi Conversation History Store (`add_exchange` và `save_exchange`) ngăn bypass đa tầng.
+- **ZIP-Bomb Structural Validation:** Triển khai structural validation cho ZIP/Office files (chặn entry > 50MB, tổng > 200MB, nén > 100x) và PDF (chặn > 2000 trang) trước khi giải nén; tự động xóa file tạm trên đĩa khi validate thất bại chống DoS đĩa.
+- **Timing-Safe Auth Token:** Bổ sung helper `constant_time_equal` đệm chuỗi token cố định 256 ký tự và so sánh timing-safe với đúng một lệnh `compare_digest`, triệt tiêuTiming Attack.
+- **E2E & Attack Tests:** Viết thêm 30+ unit tests mới và 6 test attacks mô phỏng chặn đứng hoàn toàn 6 kịch bản tấn công nguy hiểm, tổng test suite đạt 1519 PASS 100%.
+
+## [2.5.3] - 2026-05-22
+
+### Added (May 2026 — Sprint 1 Security & Concurrency Hardening)
+- **Rate Limiting:** Triển khai cơ chế giới hạn tần suất yêu cầu IP-based sliding window (`_acquire_rate_limit_sync` và `_acquire_rate_limit_async`) cho `/ask` và `/ask/stream` bảo vệ máy chủ trước các cuộc tấn công DoS bằng vòng lặp.
+- **SSE Slot Leak Resolution:** Thiết lập khối lệnh `try/finally` và trình bao bọc (one-shot release wrapper) đảm bảo giải phóng toàn bộ active slot SSE trong mọi trường hợp, ngay cả khi client ngắt kết nối đột ngột hoặc có ngoại lệ.
+- **Event-Loop Non-blocking (DoS Protection):** Wrap các tác vụ đồng bộ nặng (Retriever, Reranker, Model Load) bằng `asyncio.to_thread` nhằm tối ưu độ phản hồi của event loop và giảm thiểu tối đa latency API dưới tải nặng.
+- **Atomic Config System:** Triển khai phương thức ghi nguyên tử (`_write_text_atomic` qua file tạm và `os.replace`) kết hợp `fsync` để triệt tiêu nguy cơ hỏng tệp `app_config.json` khi sập nguồn hoặc tắt máy đột ngột.
+- **Directory Traversal / Path Injection Protection:** Cơ chế Default-Deny và Whitelist được áp dụng triệt để khi thay đổi cấu hình các model paths thông qua endpoint `/config`.
+- **Model Paths Self-Healing:** Cơ chế startup tự phục hồi (self-heals) phát hiện và tự động khôi phục các model paths bị hỏng hoặc nhiễm độc về giá trị môi trường mặc định an toàn.
+- **Thread-Safe Memory Management:** Bổ sung `threading.RLock` cho `SessionKBStore` và khóa đồng bộ hóa trong `ConversationManager` bảo vệ dữ liệu phiên và lịch sử hội thoại toàn vẹn dưới tải đồng thời cao.
+- **Semantic Router Leak Hardening:** Ẩn toàn bộ chi tiết ngoại lệ nhạy cảm và trả về câu thông báo tiếng Việt chuẩn mực cùng `correlation_id` hex 12 ký tự ngẫu nhiên trong metadata, hỗ trợ truy vết lỗi qua log.
+- **Worker-Count Guardrail:** Tự động ném `SystemExit` tại startup nếu `WEB_CONCURRENCY > 1`, cưỡng chế kiến trúc đơn tiến trình an toàn cho SSE counter và conversation memory.
+- **E2E & Security Tests:** Bổ sung 9 tệp tin integration, smoke, và attack tests bao phủ toàn diện 100% các lỗ hổng đã được vá.
 
 ### Added (May 2026)
 - Token budget coefficient unified to 3 chars/token end-to-end; per-passage floor reduced 2000→1000 chars (context-starvation fix).
@@ -24,6 +47,15 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 - `core/kb_manager.py` (~597 LOC) → facade composing `KBCrudMixin`, `KBLegacyMigrationMixin`, `KBStatisticsMixin` over `KBManagerBase` from `core/kb_pkg/*`.
 - `routes/ask.py` (~888 LOC) → endpoint definitions only (588 LOC); pipeline helpers extracted to `routes/ask_pipeline.py`; session + intent endpoints to `routes/ask_session_endpoints.py` (mounted in `core/app_factory.register_routers`).
 - All public symbols importable from original module paths via re-exports + `__all__` lists. Suite: 1066 pass + 68 skip after splits.
+
+### Fixed (May 2026 — Phase 04 KB Router Drift & Chitchat Centroid Rebuild)
+- KBRouter is now built with the correct content-based embedding model hash at startup, closing wire-up gaps (Critical-12).
+- Stale-hash KB descriptors are dynamically filtered out of the routing pool to detect embedding-hash drift.
+- Implemented a secure fail-closed mechanism in KBRouter, returning `RoutingMode.DISAMBIGUATE` when all candidates are filtered out as stale, preventing wrong routing to poisoned/drifted KBs.
+- Implemented `rebuild_centroid` in `ChitChatGate` along with a defensive dimension mismatch guard to prevent vector shape alignment crashes after embedding model swaps (Critical-13).
+- Wired the `/models/change` endpoint to trigger an atomic rebuild of KB routing components (`KBRouter` and `ChitChatGate` centroid) using the new embedding model hash.
+- Replaced silent startup exception swallows in state initialization with explicit traceback error logs (`exc_info=True`) and hardened `RAGLogger` standard logging wrappers to pop `exc_info` from `kwargs` to prevent standard library `KeyError`.
+- Maintained backward compatibility for baseline KBRouter tests and achieved 18/18 green test suite coverage.
 
 ### Fixed (May 2026 — post-Phase-04 follow-ups)
 - `.gitignore` had unanchored `debug/` rule that silently ignored the entire `core/debug/` split package committed in Phase 04 (fresh clone would `ImportError`). Anchored `/index/`, `/debug/`, `/conversation_history/` to top-level only and added the four missing `core/debug/*.py` files.

@@ -31,6 +31,8 @@ class AppState:
         """Reset singleton for testing"""
         with cls._lock:
             cls._instance = None
+            global _app_state
+            _app_state = None
 
     def __init__(self):
         if self._initialized:
@@ -89,6 +91,14 @@ class AppState:
         # KB auto-routing companion singletons (Phase 5/6/9)
         self._chitchat_gate: Any = None
         self._session_kb_store: Any = None
+
+        # ThreadPoolExecutor for descriptor pre-compute and re-compute (max_workers=2)
+        from concurrent.futures import ThreadPoolExecutor
+        self.kb_descriptor_executor = ThreadPoolExecutor(
+            max_workers=2,
+            thread_name_prefix="descriptor-recompute",
+        )
+        self.kb_precompute_status: dict[str, tuple[Any, float]] = {}
 
     # ==================== Setters ====================
 
@@ -451,14 +461,56 @@ def init_app_state(
     if emb_loader and kb_manager and state.kb_router is None:
         try:
             from core.kb_router import KBRouter, set_kb_router
+            from core.kb_descriptor import DescriptorBuilder
 
-            built = KBRouter(emb_loader(None), kb_manager)
+            emb_path = state.current_emb_path
+            emb_hash = DescriptorBuilder.compute_embedding_model_hash(emb_path)
+            built = KBRouter(
+                emb_loader(None),
+                kb_manager,
+                current_embedding_model_hash=emb_hash,
+            )
             state.set_kb_router(built)
             set_kb_router(built)
-        except Exception:
-            pass
+        except Exception as e:
+            from core.rag_logger import rag_logger
+            rag_logger.error("STATE", f"KBRouter build failed: {e}", exc_info=True)
 
     for key, value in config.items():
         state.set_config(key, value)
 
     return state
+
+
+def rebuild_kb_routing_components(state: AppState, new_emb_path: str) -> None:
+    """Idempotent rebuild after embedding-model swap. Lives next to set_kb_router.
+    
+    Recomputes hash, fetches the active embedding model, builds a new KBRouter,
+    mutates state atomically, and triggers ChitChatGate centroid rebuild.
+    """
+    from core.kb_descriptor import DescriptorBuilder
+    from core.kb_router import KBRouter, set_kb_router
+    from core.rag_logger import rag_logger
+
+    try:
+        new_hash = DescriptorBuilder.compute_embedding_model_hash(new_emb_path)
+        new_emb = state.get_emb()  # already swapped
+        new_router = KBRouter(
+            new_emb,
+            state.kb_manager,
+            current_embedding_model_hash=new_hash,
+        )
+        state.set_kb_router(new_router)
+        set_kb_router(new_router)
+        if state.chitchat_gate is not None:
+            state.chitchat_gate.rebuild_centroid(new_emb)
+        
+        # Sprint 4 Phase 02: Stale recompute trigger
+        if state.kb_manager is not None:
+            state.kb_descriptor_executor.submit(
+                state.kb_manager.recompute_stale_descriptors, new_hash
+            )
+            
+        rag_logger.info("STATE", f"Successfully rebuilt KB routing components with new hash: {new_hash}")
+    except Exception as e:
+        rag_logger.error("STATE", f"Failed to rebuild KB routing components after model swap: {e}", exc_info=True)

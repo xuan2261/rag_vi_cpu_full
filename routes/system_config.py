@@ -5,9 +5,10 @@ App config management API endpoints: /config/*
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, ConfigDict
 
 from core.auth import require_admin
 from core.responses import error_response, ErrorCode
@@ -15,7 +16,88 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Config"], dependencies=[Depends(require_admin)])
+router = APIRouter(tags=["Config"])
+_ADMIN = [Depends(require_admin)]
+
+
+def _strict_mode() -> str:
+    from core.config_values import get_config
+    return "ignore" if get_config().STRICT_CONFIG_SCHEMA == "warn" else "forbid"
+
+
+def _warn_on_unknown_keys(model_instance: BaseModel, raw_body: dict):
+    unknown = set(raw_body.keys()) - set(model_instance.__class__.model_fields.keys())
+    if unknown:
+        logger.warning(f"Detected unknown config keys: {unknown}")
+        from core.health import get_metrics
+        get_metrics().inc_counter("config_unknown_keys_total", len(unknown))
+
+
+class ConfigUpdateReq(BaseModel):
+    # Model Settings
+    llm_model_path: Optional[str] = Field(None, max_length=4096)
+    embedding_model_path: Optional[str] = Field(None, max_length=4096)
+    reranker_model_path: Optional[str] = Field(None, max_length=4096)
+    normalize_embeddings: Optional[bool] = None
+    
+    # UI Settings
+    theme: Optional[str] = Field(None, max_length=50)
+    default_kb: Optional[str] = Field(None, max_length=100)
+    auto_save_chat: Optional[bool] = None
+    show_debug_info: Optional[bool] = None
+    force_vietnamese: Optional[bool] = None
+    use_hybrid_search: Optional[bool] = None
+    use_reranker: Optional[bool] = None
+    multi_hop_enabled: Optional[bool] = None
+    show_citations: Optional[bool] = None
+    show_performance_metrics: Optional[bool] = None
+    compact_mode: Optional[bool] = None
+    
+    # Advanced settings
+    debug_enabled: Optional[bool] = None
+    performance_tracking: Optional[bool] = None
+    auto_migration: Optional[bool] = None
+    
+    # RAGConfig values
+    context_length: Optional[int] = Field(None, ge=512, le=131072)
+    temperature: Optional[float] = Field(None, ge=0.0, le=2.0)
+    top_p: Optional[float] = Field(None, ge=0.0, le=1.0)
+    repeat_penalty: Optional[float] = Field(None, ge=0.0, le=2.0)
+    
+    # Thresholds
+    kb_router_thresholds: Optional[Dict[str, float]] = None
+
+    model_config = ConfigDict(extra=_strict_mode())
+
+
+class UIConfigUpdateReq(BaseModel):
+    theme: Optional[str] = Field(None, max_length=50)
+    default_kb: Optional[str] = Field(None, max_length=100)
+    auto_save_chat: Optional[bool] = None
+    show_debug_info: Optional[bool] = None
+    force_vietnamese: Optional[bool] = None
+    use_hybrid_search: Optional[bool] = None
+    use_reranker: Optional[bool] = None
+    multi_hop_enabled: Optional[bool] = None
+    show_citations: Optional[bool] = None
+    show_performance_metrics: Optional[bool] = None
+    compact_mode: Optional[bool] = None
+
+    model_config = ConfigDict(extra=_strict_mode())
+
+
+class ConfigImportReq(BaseModel):
+    version: Optional[str] = Field(None, max_length=50)
+    created_at: Optional[str] = Field(None, max_length=100)
+    updated_at: Optional[str] = Field(None, max_length=100)
+    model_settings: Optional[Dict[str, Any]] = None
+    ui_settings: Optional[Dict[str, Any]] = None
+    debug_enabled: Optional[bool] = None
+    performance_tracking: Optional[bool] = None
+    auto_migration: Optional[bool] = None
+    custom_settings: Optional[Dict[str, Any]] = None
+
+    model_config = ConfigDict(extra=_strict_mode())
 
 
 @router.get("/config")
@@ -29,25 +111,40 @@ def api_get_config():
     return {"ok": True, "config": app_config.export_config()}
 
 
-@router.post("/config")
-def api_update_config(config_updates: Dict[str, Any]):
+@router.post("/config", dependencies=_ADMIN)
+async def api_update_config(req: ConfigUpdateReq, request: Request):
     """Update application configuration"""
     app_config = get_app_state().app_config
 
     if app_config is None:
         return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
+    if _strict_mode() == "ignore":
+        try:
+            raw_body = await request.json()
+            _warn_on_unknown_keys(req, raw_body)
+        except Exception as e:
+            logger.exception("Failed to read raw body for unknown keys check")
+
     try:
+        updates = req.model_dump(exclude_none=True)
         success_count = 0
-        for key, value in config_updates.items():
-            if app_config.set_setting(key, value):
+        for key, value in updates.items():
+            if not app_config.set_setting(key, value):
+                if "path" in key.lower() or key.endswith("_path"):
+                    logger.warning(f"Config path validation rejected: {key}={value}")
+                else:
+                    raise HTTPException(status_code=500, detail="Settings update failed; check server logs")
+            else:
                 success_count += 1
 
         return {
             "ok": True,
-            "message": f"Updated {success_count}/{len(config_updates)} settings",
+            "message": f"Updated {success_count}/{len(updates)} settings",
             "config": app_config.export_config(),
         }
+    except HTTPException:
+        raise
     except (ValueError, KeyError) as e:
         logger.warning("Config update error: %s", e)
         return error_response(ErrorCode.VALIDATION_ERROR, str(e), status_code=400)
@@ -68,15 +165,23 @@ def api_get_ui_config():
     return {"ok": True, "ui_settings": ui_settings.__dict__}
 
 
-@router.post("/config/ui")
-def api_update_ui_config(ui_updates: Dict[str, Any]):
+@router.post("/config/ui", dependencies=_ADMIN)
+async def api_update_ui_config(req: UIConfigUpdateReq, request: Request):
     """Update UI configuration"""
     app_config = get_app_state().app_config
 
     if app_config is None:
         return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
+    if _strict_mode() == "warn":
+        try:
+            raw_body = await request.json()
+            _warn_on_unknown_keys(req, raw_body)
+        except Exception:
+            pass
+
     try:
+        ui_updates = req.model_dump(exclude_none=True)
         success = app_config.update_ui_settings(**ui_updates)
         if success:
             return {
@@ -94,7 +199,7 @@ def api_update_ui_config(ui_updates: Dict[str, Any]):
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.post("/config/reset")
+@router.post("/config/reset", dependencies=_ADMIN)
 def api_reset_config():
     """Reset configuration to defaults"""
     app_config = get_app_state().app_config
@@ -145,15 +250,23 @@ def api_export_config():
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.post("/config/import")
-def api_import_config(config_data: Dict[str, Any]):
+@router.post("/config/import", dependencies=_ADMIN)
+async def api_import_config(req: ConfigImportReq, request: Request):
     """Import application configuration"""
     app_config = get_app_state().app_config
 
     if app_config is None:
         return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
+    if _strict_mode() == "warn":
+        try:
+            raw_body = await request.json()
+            _warn_on_unknown_keys(req, raw_body)
+        except Exception:
+            pass
+
     try:
+        config_data = req.model_dump(exclude_none=True)
         success = app_config.import_config(config_data)
         if success:
             return {

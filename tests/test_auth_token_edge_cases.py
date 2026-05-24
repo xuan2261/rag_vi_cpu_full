@@ -52,17 +52,8 @@ class TestAuthTokenEdgeCases:
         assert exc.value.status_code == 401
 
     def test_length_mismatch_does_not_short_circuit_compare(self, monkeypatch):
-        """Length mismatch must still run a decoy hmac.compare_digest call.
-        Verified by inspecting source, since timing in Python is too noisy
-        to assert with statistical confidence in CI."""
+        """Length mismatch must run timing-safe comparison on padded constant-length buffers."""
         from core import auth
-        source = inspect.getsource(auth.require_admin)
-        assert "compare_digest" in source
-        # Look for a decoy call branch when lengths differ
-        assert (
-            "decoy" in source.lower()
-            or source.count("compare_digest") >= 2
-        ), (
-            "require_admin must perform a decoy compare_digest when lengths "
-            "differ to avoid short-circuit timing leak"
-        )
+        source_mod = inspect.getsource(auth)
+        assert "compare_digest" in source_mod
+        assert "constant_time_equal" in source_mod

@@ -25,6 +25,7 @@ from core.intent_classifier import get_intent_classifier
 from core.model_performance_tracker import ModelInfo
 from core.output_safety import sanitize_answer
 from core.response_validator import validate_and_retry_response
+from core.prompt_safety import escape_user_query
 
 from .ask_pipeline import (
     INSTITUTION_LABEL_ALLOWLIST,
@@ -93,12 +94,41 @@ class AskReq(BaseModel):
 
 router = APIRouter(tags=["ask"])
 
+from fastapi import HTTPException
+from core.rate_limit import try_acquire_rate_limit
+import asyncio
+from core.async_helpers import to_thread_safe
+
+def _acquire_rate_limit_sync(request: Request, state) -> None:
+    client = request.client
+    host = client.host if client and getattr(client, "host", None) else "unknown"
+    key = f"ask:{host}"
+    
+    db_path = None
+    if state.conversation_manager and getattr(state.conversation_manager, "db_path", None):
+        db_path = state.conversation_manager.db_path
+    else:
+        db_path = get_config().DATA_DIR / "shared_state.db"
+
+    granted = try_acquire_rate_limit(
+        db_path,
+        key,
+        now=time.time(),
+        window=get_config().RATE_LIMIT_ASK_WINDOW_SEC,
+    )
+    if not granted:
+        raise HTTPException(status_code=503, detail="Server busy — too many requests. Please retry shortly.")
+
+async def _acquire_rate_limit_async(request: Request, state) -> None:
+    await to_thread_safe(_acquire_rate_limit_sync, request, state)
+
 
 @router.post("/ask/stream")
 async def api_ask_stream(req: AskReq, request: Request):
     """Streaming RAG query endpoint with real-time LLM generation."""
-    # Phase 01 Cycle 12 — global SSE concurrency cap. Refuse fast (503)
-    # rather than queue, so a single attacker cannot pin every worker.
+    state = get_app_state()
+    await _acquire_rate_limit_async(request, state)
+
     from starlette.background import BackgroundTask
     from core.sse_concurrency import acquire_sse_slot, release_sse_slot
     if not acquire_sse_slot():
@@ -107,13 +137,32 @@ async def api_ask_stream(req: AskReq, request: Request):
             status_code=503,
             detail="Server busy — too many concurrent streams. Please retry.",
         )
-    _release_task = BackgroundTask(release_sse_slot)
+    
+    sessions_to_clean = []
+    released_flag = {"v": False}
+    def release_once():
+        if not released_flag["v"]:
+            released_flag["v"] = True
+            release_sse_slot()
+            try:
+                for sid in sessions_to_clean:
+                    state.model_tracker.end_session(sid)
+            except Exception:
+                pass
 
-    state = get_app_state()
+    _release_task = BackgroundTask(release_once)
 
+    try:
+        return await _build_stream_response(req, request, state, _release_task, sessions_to_clean)
+    except Exception:
+        release_once()
+        raise
+
+
+async def _build_stream_response(req: AskReq, request: Request, state, _release_task, sessions_to_clean: list):
     # Phase 9 — auto-routing dispatch. Chitchat / disambiguate short-circuit
     # the streaming generator and emit a single complete event instead.
-    auto = maybe_resolve_auto_kb(req, state)
+    auto = await to_thread_safe(maybe_resolve_auto_kb, req, state)
     if auto.early_response is not None:
         early = auto.early_response
 
@@ -161,7 +210,7 @@ async def api_ask_stream(req: AskReq, request: Request):
 
         # Load embedding model
         rag_logger.start_timer("model_loading")
-        emb_model = state.get_emb(req.emb_model) if req.emb_model else state.get_emb()
+        emb_model = await to_thread_safe(state.get_emb, req.emb_model) if req.emb_model else await to_thread_safe(state.get_emb)
         rag_logger.end_timer("model_loading", log_result=False)
 
         emb_model_info = ModelInfo(
@@ -173,9 +222,10 @@ async def api_ask_stream(req: AskReq, request: Request):
             emb_model_id, "inference",
             {"question_length": len(req.question), "kb": req.kb, "top_k": req.top_k, "streaming": True},
         )
+        sessions_to_clean.append(emb_session_id)
 
         q_norm = normalize_text(req.question)
-        canon = state.try_canonical_answer(q_norm, emb_model)
+        canon = await to_thread_safe(state.try_canonical_answer, q_norm, emb_model)
         if canon:
             model_tracker.end_session(emb_session_id)
             total_time = rag_logger.end_timer("total_request", log_result=False)
@@ -200,9 +250,9 @@ async def api_ask_stream(req: AskReq, request: Request):
             )
 
         # Load LLM and do retrieval
-        llm = state.get_llm(req.llm_model) if req.llm_model else state.get_llm()
-        q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = _do_retrieval(
-            req, state, emb_model, llm, debug_session_id
+        llm = await to_thread_safe(state.get_llm, req.llm_model) if req.llm_model else await to_thread_safe(state.get_llm)
+        q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = await to_thread_safe(
+            _do_retrieval, req, state, emb_model, llm, debug_session_id
         )
 
         if _is_very_low_confidence_context(ctx_items):
@@ -273,6 +323,7 @@ async def api_ask_stream(req: AskReq, request: Request):
             llm_model_id, "generation",
             {"question_length": len(q), "max_tokens": 1200, "temperature": 0.1, "streaming": True},
         )
+        sessions_to_clean.append(llm_session_id)
 
         # Build prompts
         sys_prompt, user_prompt, session = _build_prompts(req, state, context, q, ctx_items)
@@ -301,22 +352,14 @@ async def api_ask_stream(req: AskReq, request: Request):
         error_msg = str(e)
         rag_logger.error("ASK_STREAM", f"Streaming request failed: {error_msg}")
         rag_debugger.end_session(debug_session_id)
-
-        def error_generator():
-            data = {"type": "error", "data": {"error": error_msg, "session_id": debug_session_id}}
-            yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
-
-        return StreamingResponse(
-            error_generator(), media_type="text/plain",
-            headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
-            background=_release_task,
-        )
+        raise
 
 
 @router.post("/ask")
-def api_ask(req: AskReq):
+def api_ask(req: AskReq, request: Request):
     """Main RAG query endpoint - retrieval, context formatting, and LLM generation."""
     state = get_app_state()
+    _acquire_rate_limit_sync(request, state)
 
     # Phase 9 — auto-routing dispatch. Only fires when req.kb == "auto".
     auto = maybe_resolve_auto_kb(req, state)
@@ -586,7 +629,7 @@ def api_ask(req: AskReq):
     debug_summary = rag_debugger.end_session(debug_session_id)
 
     if session:
-        session.add_exchange(req.question, ans)
+        state.conversation_manager.save_exchange(session.session_id, escape_user_query(req.question), ans)
 
     response = {"answer": ans, "citations": cites, "mode": "rag", "kb": req.kb}
     if auto.routing_metadata:

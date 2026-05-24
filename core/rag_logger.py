@@ -302,22 +302,26 @@ class RAGLogger:
     def info(self, category: str, message: str, **kwargs):
         """General info logging"""
         if self.config.enabled:
-            self.logger.info(_redact_if_needed(f"[{category}] {message}"), extra=kwargs)
+            exc_info = kwargs.pop("exc_info", None)
+            self.logger.info(_redact_if_needed(f"[{category}] {message}"), exc_info=exc_info, extra=kwargs)
 
     def debug(self, category: str, message: str, **kwargs):
         """Debug logging"""
         if self.config.enabled:
-            self.logger.debug(_redact_if_needed(f"[{category}] {message}"), extra=kwargs)
+            exc_info = kwargs.pop("exc_info", None)
+            self.logger.debug(_redact_if_needed(f"[{category}] {message}"), exc_info=exc_info, extra=kwargs)
 
     def warning(self, category: str, message: str, **kwargs):
         """Warning logging"""
         if self.config.enabled:
-            self.logger.warning(_redact_if_needed(f"[{category}] {message}"), extra=kwargs)
+            exc_info = kwargs.pop("exc_info", None)
+            self.logger.warning(_redact_if_needed(f"[{category}] {message}"), exc_info=exc_info, extra=kwargs)
 
     def error(self, category: str, message: str, **kwargs):
         """Error logging"""
         if self.config.enabled:
-            self.logger.error(_redact_if_needed(f"[{category}] {message}"), extra=kwargs)
+            exc_info = kwargs.pop("exc_info", None)
+            self.logger.error(_redact_if_needed(f"[{category}] {message}"), exc_info=exc_info, extra=kwargs)
     
     # Performance tracking methods
     def start_timer(self, name: str):

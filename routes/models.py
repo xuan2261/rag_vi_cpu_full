@@ -5,9 +5,9 @@ Model management endpoints - LLM and Embedding model operations
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from core.auth import require_admin
@@ -16,7 +16,8 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Models"], dependencies=[Depends(require_admin)])
+router = APIRouter(tags=["Models"])
+_ADMIN = [Depends(require_admin)]
 
 
 # Phase 01 Cycle 13 — model_path must resolve under the configured
@@ -51,15 +52,37 @@ def _validate_model_path(raw: str, base_dir: Path, kind: str) -> Path:
     return resolved
 
 
+from pydantic import BaseModel, Field, ConfigDict
+from typing import Literal
+
+def _strict_mode() -> str:
+    from core.config_values import get_config
+    mode = get_config().STRICT_CONFIG_SCHEMA
+    if mode == "warn":
+        return "ignore"
+    return "forbid"
+
+
+def _warn_on_unknown_keys(model_instance: BaseModel, raw_body: dict):
+    defined_keys = set(model_instance.__class__.model_fields.keys())
+    unknown_keys = set(raw_body.keys()) - defined_keys
+    if unknown_keys:
+        logger.warning(f"Detected unknown keys: {unknown_keys}")
+        from core.health import get_metrics
+        get_metrics().inc_counter("config_unknown_keys_total", len(unknown_keys))
+
+
 class ModelChangeReq(BaseModel):
-    model_config = {"protected_namespaces": ()}
-    model_type: str  # "llm" or "embedding"
-    model_path: str
+    model_type: Literal["llm", "embedding", "reranker"]
+    model_path: str = Field(..., max_length=4096)
+
+    model_config = ConfigDict(extra=_strict_mode(), protected_namespaces=())
 
 
 # Directory constants - will be set from main app
 LLM_MODELS_DIR = None
 EMBEDDING_MODELS_DIR = None
+RERANKER_MODELS_DIR = None
 MODELS_DIR = None
 ROOT = None
 
@@ -68,13 +91,14 @@ _current_llm_path = None
 _current_emb_path = None
 
 
-def init_model_dirs(root: Path, models_dir: Path, llm_dir: Path, emb_dir: Path):
+def init_model_dirs(root: Path, models_dir: Path, llm_dir: Path, emb_dir: Path, reranker_dir: Path = None):
     """Initialize model directory paths"""
-    global ROOT, MODELS_DIR, LLM_MODELS_DIR, EMBEDDING_MODELS_DIR
+    global ROOT, MODELS_DIR, LLM_MODELS_DIR, EMBEDDING_MODELS_DIR, RERANKER_MODELS_DIR
     ROOT = root
     MODELS_DIR = models_dir
     LLM_MODELS_DIR = llm_dir
     EMBEDDING_MODELS_DIR = emb_dir
+    RERANKER_MODELS_DIR = reranker_dir
 
 
 def get_current_paths():
@@ -149,7 +173,7 @@ def api_get_models():
     }
 
 
-@router.post("/models/change")
+@router.post("/models/change", dependencies=_ADMIN)
 def api_change_model(req: ModelChangeReq):
     """Change active model and save to configuration"""
     state = get_app_state()
@@ -166,10 +190,12 @@ def api_change_model(req: ModelChangeReq):
             resolved = _validate_model_path(req.model_path, LLM_MODELS_DIR, "LLM")
         elif req.model_type == "embedding":
             resolved = _validate_model_path(req.model_path, EMBEDDING_MODELS_DIR, "EMBEDDING")
+        elif req.model_type == "reranker":
+            resolved = _validate_model_path(req.model_path, RERANKER_MODELS_DIR, "RERANKER")
         else:
             return error_response(
                 ErrorCode.VALIDATION_ERROR,
-                "Invalid model_type. Use 'llm' or 'embedding'",
+                "Invalid model_type. Use 'llm', 'embedding' or 'reranker'",
                 status_code=400,
             )
     except HTTPException:
@@ -186,11 +212,29 @@ def api_change_model(req: ModelChangeReq):
                 app_config.set_setting("llm_model_path", str(resolved))
             return {"ok": True, "message": "LLM model changed", "path": str(resolved)}
 
-        # embedding
-        load_emb(str(resolved))
-        if app_config is not None:
-            app_config.set_setting("embedding_model_path", str(resolved))
-        return {"ok": True, "message": "Embedding model changed", "path": str(resolved)}
+        elif req.model_type == "embedding":
+            if not resolved.exists():
+                return error_response(ErrorCode.NOT_FOUND, "Embedding model not found", status_code=404)
+            load_emb(str(resolved))
+            if app_config is not None:
+                app_config.set_setting("embedding_model_path", str(resolved))
+            
+            # Rebuild KB Router and ChitchatGate centroid after embedding swap
+            from routes.state import rebuild_kb_routing_components
+            rebuild_kb_routing_components(state, str(resolved))
+            
+            return {"ok": True, "message": "Embedding model changed", "path": str(resolved)}
+
+        elif req.model_type == "reranker":
+            if not resolved.exists():
+                return error_response(ErrorCode.NOT_FOUND, "Reranker model not found", status_code=404)
+            load_reranker = state._reranker_loader
+            if load_reranker is None:
+                from core.model_initializer import load_reranker
+            load_reranker(str(resolved))
+            if app_config is not None:
+                app_config.set_setting("reranker_model_path", str(resolved))
+            return {"ok": True, "message": "Reranker model changed", "path": str(resolved)}
 
     except HTTPException:
         raise
@@ -211,15 +255,39 @@ def api_get_model_config():
     return {"ok": True, "model_settings": model_settings.__dict__}
 
 
-@router.post("/config/models")
-def api_update_model_config(model_updates: Dict[str, Any]):
+class ModelConfigUpdateReq(BaseModel):
+    llm_model_path: Optional[str] = Field(None, max_length=4096)
+    embedding_model_path: Optional[str] = Field(None, max_length=4096)
+    reranker_model_path: Optional[str] = Field(None, max_length=4096)
+    normalize_embeddings: Optional[bool] = None
+
+    model_config = ConfigDict(extra=_strict_mode(), protected_namespaces=())
+
+
+class CompareReq(BaseModel):
+    model_ids: List[str] = Field(..., min_length=2, max_length=10)
+    metric_type: Literal["response_time", "tokens_per_sec", "tokens_per_second", "throughput"] = "response_time"
+
+    model_config = ConfigDict(extra=_strict_mode())
+
+
+@router.post("/config/models", dependencies=_ADMIN)
+async def api_update_model_config(req: ModelConfigUpdateReq, request: Request):
     """Update model configuration"""
     app_config = get_app_state().app_config
 
     if app_config is None:
         return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
+    if _strict_mode() == "ignore":
+        try:
+            raw_body = await request.json()
+            _warn_on_unknown_keys(req, raw_body)
+        except Exception:
+            pass
+
     try:
+        model_updates = req.model_dump(exclude_none=True)
         success = app_config.update_model_settings(**model_updates)
         if success:
             return {
@@ -267,13 +335,20 @@ def api_get_specific_model_performance(model_id: str):
         return error_response(ErrorCode.NOT_FOUND, f"Model {model_id} not found", status_code=404)
 
 
-@router.post("/performance/compare")
-def api_compare_models(model_ids: List[str], metric_type: str = "response_time"):
+@router.post("/performance/compare", dependencies=_ADMIN)
+async def api_compare_models(req: CompareReq, request: Request):
     """Compare performance between multiple models"""
     model_tracker = get_app_state().model_tracker
 
+    if _strict_mode() == "ignore":
+        try:
+            raw_body = await request.json()
+            _warn_on_unknown_keys(req, raw_body)
+        except Exception:
+            pass
+
     try:
-        comparison = model_tracker.compare_models(model_ids, metric_type)
+        comparison = model_tracker.compare_models(req.model_ids, req.metric_type)
         return comparison
     except Exception as e:
         logger.exception("Unexpected error in /performance/compare")

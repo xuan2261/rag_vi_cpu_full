@@ -12,6 +12,7 @@ validation log). Multi-worker shared state is a Phase 2+ concern.
 
 from __future__ import annotations
 
+import threading
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -71,9 +72,11 @@ class SessionKBStore:
     def __init__(self, ttl_minutes: int = 30):
         self.ttl_seconds = max(0.0, ttl_minutes * 60.0)
         self._sessions: Dict[str, SessionKBState] = {}
+        self._lock = threading.RLock()
 
     def get(self, session_id: str) -> Optional[SessionKBState]:
-        return self._sessions.get(session_id)
+        with self._lock:
+            return self._sessions.get(session_id)
 
     def update(
         self,
@@ -82,26 +85,27 @@ class SessionKBStore:
         mode: RoutingMode,
         query_embedding: np.ndarray,
     ) -> SessionKBState:
-        state = self._sessions.get(session_id)
-        if state is None:
-            state = SessionKBState()
-            self._sessions[session_id] = state
+        with self._lock:
+            state = self._sessions.get(session_id)
+            if state is None:
+                state = SessionKBState()
+                self._sessions[session_id] = state
 
-        emb = np.asarray(query_embedding, dtype=np.float32).copy()
-        state.recent_routes.append(kb_name)
-        state.recent_modes.append(mode)
-        state.recent_embeddings.append(emb)
-        if len(state.recent_routes) > _CENTROID_WINDOW:
-            state.recent_routes = state.recent_routes[-_CENTROID_WINDOW:]
-            state.recent_modes = state.recent_modes[-_CENTROID_WINDOW:]
-            state.recent_embeddings = state.recent_embeddings[-_CENTROID_WINDOW:]
+            emb = np.asarray(query_embedding, dtype=np.float32).copy()
+            state.recent_routes.append(kb_name)
+            state.recent_modes.append(mode)
+            state.recent_embeddings.append(emb)
+            if len(state.recent_routes) > _CENTROID_WINDOW:
+                state.recent_routes = state.recent_routes[-_CENTROID_WINDOW:]
+                state.recent_modes = state.recent_modes[-_CENTROID_WINDOW:]
+                state.recent_embeddings = state.recent_embeddings[-_CENTROID_WINDOW:]
 
-        if state.recent_embeddings:
-            stacked = np.vstack(state.recent_embeddings)
-            state.query_centroid = stacked.mean(axis=0).astype(np.float32)
-        state.locked_kb = self._compute_lock(state)
-        state.last_updated = time.monotonic()
-        return state
+            if state.recent_embeddings:
+                stacked = np.vstack(state.recent_embeddings)
+                state.query_centroid = stacked.mean(axis=0).astype(np.float32)
+            state.locked_kb = self._compute_lock(state)
+            state.last_updated = time.monotonic()
+            return state
 
     @staticmethod
     def _compute_lock(state: SessionKBState) -> Optional[str]:
@@ -121,32 +125,35 @@ class SessionKBStore:
         query: str,
         query_embedding: np.ndarray,
     ) -> Optional[str]:
-        state = self._sessions.get(session_id)
-        if state is None or state.locked_kb is None:
+        with self._lock:
+            state = self._sessions.get(session_id)
+            if state is None or state.locked_kb is None:
+                return None
+            emb = np.asarray(query_embedding, dtype=np.float32)
+            topic_shift = (
+                state.query_centroid is not None
+                and _cosine_distance(emb, state.query_centroid) > _TOPIC_SHIFT_THRESHOLD
+            )
+            if not topic_shift:
+                return state.locked_kb
+            token_count = len((query or "").split())
+            if _has_pronoun_ref(query) and token_count <= _PRONOUN_MAX_TOKENS:
+                return state.locked_kb
             return None
-        emb = np.asarray(query_embedding, dtype=np.float32)
-        topic_shift = (
-            state.query_centroid is not None
-            and _cosine_distance(emb, state.query_centroid) > _TOPIC_SHIFT_THRESHOLD
-        )
-        if not topic_shift:
-            return state.locked_kb
-        token_count = len((query or "").split())
-        if _has_pronoun_ref(query) and token_count <= _PRONOUN_MAX_TOKENS:
-            return state.locked_kb
-        return None
 
     def unlock(self, session_id: str) -> None:
-        self._sessions.pop(session_id, None)
+        with self._lock:
+            self._sessions.pop(session_id, None)
 
     def cleanup_expired(self) -> int:
         if self.ttl_seconds == float("inf"):
             return 0
         cutoff = time.monotonic() - self.ttl_seconds
-        expired = [sid for sid, state in self._sessions.items() if state.last_updated <= cutoff]
-        for sid in expired:
-            self._sessions.pop(sid, None)
-        return len(expired)
+        with self._lock:
+            expired = [sid for sid, state in list(self._sessions.items()) if state.last_updated <= cutoff]
+            for sid in expired:
+                self._sessions.pop(sid, None)
+            return len(expired)
 
 
 _session_kb_store: Optional[SessionKBStore] = None

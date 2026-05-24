@@ -100,7 +100,10 @@ def test_rerank_winner_extracts_kb_from_top1_chunk():
     from core.kb_router_tiebreak import pick_rerank_winner
 
     def rerank_fn(_query, passages, top_k):
-        return [passages[1], passages[0]][:top_k]
+        res = [dict(passages[1]), dict(passages[0])]
+        res[0]["rerank_score"] = 0.9
+        res[1]["rerank_score"] = 0.8
+        return res[:top_k]
 
     passages = [
         {"text": "a", "_source_kb": "kb_a", "meta": {"_source_kb": "kb_a"}},
@@ -125,7 +128,7 @@ def test_rerank_winner_breaks_tie_by_higher_top1_score():
     ]
     assert pick_rerank_winner("q", passages, rerank_fn, ["kb_a", "kb_b"]) == "kb_b"
 
-def test_resolve_tiebreak_returns_first_kb_when_rerank_unavailable():
+def test_resolve_tiebreak_returns_none_when_rerank_unavailable():
     from core.kb_router import KBRouter
 
     def search_fn(_query, kb_name, _top_k):
@@ -136,7 +139,7 @@ def test_resolve_tiebreak_returns_first_kb_when_rerank_unavailable():
 
     router = KBRouter(FakeEmbedding({"q": [1, 0]}), FakeManager({}))
     winner = router.resolve_tiebreak("q", ["kb_a", "kb_b"], search_fn, broken_rerank)
-    assert winner == "kb_a"
+    assert winner is None
 
 def test_resolve_tiebreak_accepts_candidate_score_inputs():
     from core.kb_router import CandidateScore, KBRouter
@@ -145,7 +148,12 @@ def test_resolve_tiebreak_accepts_candidate_score_inputs():
         return [{"text": kb_name, "meta": {"source": kb_name, "order": 1}}]
 
     def rerank_fn(_query, passages, top_k):
-        return passages[:top_k]
+        res = []
+        for p in passages:
+            copy = dict(p)
+            copy["rerank_score"] = 0.9 if p["_source_kb"] == "kb_a" else 0.5
+            res.append(copy)
+        return res[:top_k]
 
     router = KBRouter(FakeEmbedding({"q": [1, 0]}), FakeManager({}))
     winner = router.resolve_tiebreak(
@@ -171,7 +179,12 @@ def test_resolve_tiebreak_composes_search_rrf_and_rerank():
 
     def rerank_fn(_query, passages, top_k):
         ranked = sorted(passages, key=lambda item: item["_source_kb"] == "kb_b", reverse=True)
-        return ranked[:top_k]
+        res = []
+        for i, p in enumerate(ranked):
+            copy = dict(p)
+            copy["rerank_score"] = 1.0 - i / 10
+            res.append(copy)
+        return res[:top_k]
 
     router = KBRouter(FakeEmbedding({"q": [1, 0]}), FakeManager({}))
     assert router.resolve_tiebreak("q", ["kb_a", "kb_b"], search_fn, rerank_fn, top_k=2) == "kb_b"
@@ -183,7 +196,12 @@ def test_resolve_tiebreak_latency_under_1s_for_2_kbs():
         return [{"text": kb_name, "meta": {"source": kb_name, "order": 1}}]
 
     def rerank_fn(_query, passages, top_k):
-        return passages[:top_k]
+        res = []
+        for p in passages:
+            copy = dict(p)
+            copy["rerank_score"] = 0.8
+            res.append(copy)
+        return res[:top_k]
 
     router = KBRouter(FakeEmbedding({"q": [1, 0]}), FakeManager({}))
     start = time.perf_counter()

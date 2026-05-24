@@ -425,6 +425,50 @@
                 </div>
             </div>
 
+            </div>
+
+            <!-- Routing Analytics Section -->
+            <div class="header" style="margin-top: 40px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 12px;">
+                <h2>⚙️ Bộ định tuyến Knowledge Base (KB Auto-Routing)</h2>
+            </div>
+
+            <div class="stats-grid" style="margin-bottom: 24px;">
+                <div class="stat-card">
+                    <div class="stat-icon">🔀</div>
+                    <div class="stat-value" id="overrideRate">--</div>
+                    <div class="stat-label">Tỷ lệ Ghi đè Định tuyến</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">⚠️</div>
+                    <div class="stat-value" id="downgradeRate">--</div>
+                    <div class="stat-label">Tỷ lệ Hạ cấp Định tuyến</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">🔄</div>
+                    <div class="stat-value" id="cragRetryRate">--</div>
+                    <div class="stat-label">Tỷ lệ CRAG Retry</div>
+                </div>
+            </div>
+
+            <!-- Mismatched Queries and Confidence Timeline -->
+            <div class="charts-grid" style="margin-bottom: 32px;">
+                <!-- Confidence Timeline Chart -->
+                <div class="chart-card">
+                    <div class="chart-title">📈 Độ tin cậy định tuyến gần đây</div>
+                    <div class="chart-container">
+                        <canvas id="confidenceTimelineChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Mismatched Queries List -->
+                <div class="chart-card">
+                    <div class="chart-title">🚨 Truy vấn bị ghi đè (Mismatched)</div>
+                    <div style="overflow-y: auto; max-height: 280px;" id="mismatchedList">
+                        <div class="loading">Đang tải...</div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Recent Queries Table -->
             <div class="table-card">
                 <div class="table-header">
@@ -457,7 +501,7 @@
 
         <script>
             // Chart instances
-            let timeSeriesChart, responseTimeChart, kbChart;
+            let timeSeriesChart, responseTimeChart, kbChart, confidenceTimelineChart;
 
             // Colors
             const colors = {
@@ -580,6 +624,44 @@
                         },
                     },
                 });
+
+                // Confidence Timeline Chart
+                const ctx4 = document
+                    .getElementById("confidenceTimelineChart")
+                    .getContext("2d");
+                confidenceTimelineChart = new Chart(ctx4, {
+                    type: "line",
+                    data: {
+                        labels: [],
+                        datasets: [
+                            {
+                                label: "Độ tin cậy",
+                                data: [],
+                                borderColor: colors.warning,
+                                backgroundColor: "rgba(237, 137, 54, 0.1)",
+                                fill: true,
+                                tension: 0.3,
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: {
+                                grid: { color: "rgba(255,255,255,0.1)" },
+                                ticks: { color: "#a0aec0" },
+                            },
+                            y: {
+                                grid: { color: "rgba(255,255,255,0.1)" },
+                                ticks: { color: "#a0aec0" },
+                                min: 0,
+                                max: 1.1,
+                            },
+                        },
+                    },
+                });
             }
 
             // Fetch and update data
@@ -618,6 +700,8 @@
                     const rqRes = await fetch("/api/analytics/recent?limit=15");
                     const rqData = await rqRes.json();
                     if (rqData.ok) updateRecentQueries(rqData.queries);
+                    // Routing metrics
+                    fetchRoutingMetrics();
                 } catch (error) {
                     console.error("Error fetching data:", error);
                 }
@@ -663,6 +747,83 @@
                     (s) => s.total_queries,
                 );
                 kbChart.update();
+            }
+
+            async function fetchRoutingMetrics() {
+                try {
+                    // Override rate
+                    const orRes = await fetch("/api/analytics/routing/override-rate");
+                    const orData = await orRes.json();
+                    if (orData.ok) {
+                        const ratePercent = (orData.override_rate * 100).toFixed(1) + "%";
+                        document.getElementById("overrideRate").textContent = ratePercent;
+                    }
+
+                    // CRAG Retry rate
+                    const crRes = await fetch("/api/analytics/routing/crag-retry-rate");
+                    const crData = await crRes.json();
+                    if (crData.ok) {
+                        const ratePercent = (crData.retry_rate * 100).toFixed(1) + "%";
+                        document.getElementById("cragRetryRate").textContent = ratePercent;
+                    }
+
+                    // Confidence timeline + Downgrade rate
+                    const ctRes = await fetch("/api/analytics/routing/confidence-timeline");
+                    const ctData = await ctRes.json();
+                    if (ctData.ok) {
+                        const points = ctData.points || [];
+                        
+                        // Downgrade rate
+                        const total = points.length;
+                        const downgrades = points.filter(p => p.mode_downgrade === true).length;
+                        const dgPercent = total > 0 ? ((downgrades / total) * 100).toFixed(1) + "%" : "0.0%";
+                        document.getElementById("downgradeRate").textContent = dgPercent;
+
+                        // Update Chart
+                        confidenceTimelineChart.data.labels = points.map((p, idx) => {
+                            const t = new Date(p.timestamp);
+                            return t.toLocaleTimeString("vi-VN", { hour: '2-digit', minute: '2-digit' });
+                        });
+                        confidenceTimelineChart.data.datasets[0].data = points.map(p => p.confidence);
+                        confidenceTimelineChart.update();
+                    }
+
+                    // Mismatched queries
+                    const mqRes = await fetch("/api/analytics/routing/mismatched-queries?limit=10");
+                    const mqData = await mqRes.json();
+                    if (mqData.ok) {
+                        updateMismatchedList(mqData.mismatched || []);
+                    }
+                } catch (error) {
+                    console.error("Error fetching routing metrics:", error);
+                }
+            }
+
+            function updateMismatchedList(mismatched) {
+                const container = document.getElementById("mismatchedList");
+                if (!mismatched || mismatched.length === 0) {
+                    container.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--text-muted);">Không có truy vấn bị mismatched</div>';
+                    return;
+                }
+
+                container.innerHTML = '<table style="width: 100%; border-collapse: collapse;">' +
+                    '<thead><tr><th style="padding:8px; font-size: 12px; color: var(--text-muted);">Mã băm truy vấn (hash)</th><th style="padding:8px; font-size: 12px; color: var(--text-muted);">Auto KB</th><th style="padding:8px; font-size: 12px; color: var(--text-muted);">User KB</th></tr></thead><tbody>' +
+                    mismatched.map(m => {
+                        const hash = m.query_redacted?.sha256_16 ?? '(redacted)';
+                        const len = m.query_redacted?.len ?? 0;
+                        const autoKb = sanitize(m.auto_kb || "N/A");
+                        const userKb = sanitize(m.user_kb || "N/A");
+                        return `
+                            <tr style="border-bottom: 1px solid var(--border);">
+                                <td style="padding:8px; font-family: monospace;">
+                                    <span style="color: var(--warning);">${hash}</span>
+                                    <span style="font-size:11px; color: var(--text-muted); background: var(--bg-secondary); padding: 2px 6px; border-radius: 4px; margin-left: 6px;">len=${len}</span>
+                                </td>
+                                <td style="padding:8px; color: var(--danger); font-weight: 500;">${autoKb}</td>
+                                <td style="padding:8px; color: var(--success); font-weight: 500;">${userKb}</td>
+                            </tr>
+                        `;
+                    }).join('') + '</tbody></table>';
             }
 
             // Helper function to sanitize text content

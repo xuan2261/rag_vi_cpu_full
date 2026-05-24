@@ -21,6 +21,22 @@ router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
 # Every other endpoint is admin-gated below.
 ADMIN_DEP = [Depends(require_admin)]
 
+import threading
+import hashlib
+from core.analytics_store import AnalyticsBuffer
+
+_analytics_buffer = None
+_buffer_lock = threading.Lock()
+
+def get_analytics_buffer() -> AnalyticsBuffer:
+    global _analytics_buffer
+    with _buffer_lock:
+        if _analytics_buffer is None:
+            from core.config_values import get_config
+            db_path = get_config().DATA_DIR / "shared_state.db"
+            _analytics_buffer = AnalyticsBuffer(db_path)
+        return _analytics_buffer
+
 # In-memory analytics storage (for simplicity)
 # In production, use a database
 _analytics_store: List[Dict[str, Any]] = []
@@ -53,6 +69,25 @@ def record_query(
     # Keep store size limited
     if len(_analytics_store) > _max_store_size:
         _analytics_store = _analytics_store[-_max_store_size:]
+
+    # Step 0.1 wiring: dual-write to AnalyticsBuffer
+    try:
+        q_hash = hashlib.sha256(question.encode("utf-8")).hexdigest()[:16]
+        buf = get_analytics_buffer()
+        buf.record(
+            event_type="rag_query",
+            question_hash=q_hash,
+            kb=kb,
+            response_time=response_time,
+            payload={
+                "num_sources": num_sources,
+                "answer_length": answer_length,
+                "session_id": session_id,
+            }
+        )
+    except Exception:
+        # Dual-write must be non-blocking and safe
+        pass
 
 
 def get_analytics_store() -> List[Dict[str, Any]]:

@@ -489,6 +489,22 @@ async def api_info():
 
 
 # =============================================================================
+#                           ANALYTICS STATS (Step 6.5)
+# =============================================================================
+
+
+@router.get("/analytics/stats", dependencies=ADMIN_DEP)
+async def get_analytics_stats():
+    """Get internal analytics buffer statistics. Admin only."""
+    try:
+        from routes.analytics import get_analytics_buffer
+        buf = get_analytics_buffer()
+        return success_response(buf.get_stats())
+    except Exception as e:
+        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to get analytics stats: {e}")
+
+
+# =============================================================================
 #                           CACHE MANAGEMENT
 # =============================================================================
 

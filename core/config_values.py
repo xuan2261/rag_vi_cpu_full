@@ -53,16 +53,18 @@ class RAGConfig:
         """Doc toan bo config tu env vars. Goi lai khi reload()."""
 
         # --- Thu muc ---
-        self.DATA_DIR = self.ROOT / "data"          # Thu muc chua tai lieu goc
-        self.INDEX_DIR = self.ROOT / "index"        # Thu muc chua FAISS index + BM25
-        self.STATIC_DIR = self.ROOT / "static"      # Thu muc frontend
-        self.MODELS_DIR = self.ROOT / "models"      # Thu muc goc chua models
+        self.DATA_DIR = Path(os.environ.get("DATA_DIR", str(self.ROOT / "data")))          # Thu muc chua tai lieu goc
+        self.INDEX_DIR = Path(os.environ.get("INDEX_DIR", str(self.ROOT / "index")))        # Thu muc chua FAISS index + BM25
+        self.STATIC_DIR = Path(os.environ.get("STATIC_DIR", str(self.ROOT / "static")))      # Thu muc frontend
+        self.MODELS_DIR = Path(os.environ.get("MODELS_DIR", str(self.ROOT / "models")))      # Thu muc goc chua models
         self.LLM_MODELS_DIR = self.MODELS_DIR / "model"        # GGUF models
         self.EMBEDDING_MODELS_DIR = self.MODELS_DIR / "embedding"  # Embedding models
+        self.RERANKER_MODELS_DIR = self.MODELS_DIR / "reranker"  # Reranker models
 
         # Tao thu muc neu chua co
         self.LLM_MODELS_DIR.mkdir(parents=True, exist_ok=True)
         self.EMBEDDING_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        self.RERANKER_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
         # --- Duong dan model ---
         self.GGUF_PATH = os.environ.get(                    # File GGUF cua LLM
@@ -72,7 +74,7 @@ class RAGConfig:
             "EMB_MODEL", str(self.EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder")
         )
         self.RERANKER_PATH = os.environ.get(                # Duong dan reranker model
-            "RERANKER_PATH", str(self.MODELS_DIR / "bge-reranker-v2-m3")
+            "RERANKER_PATH", str(self.RERANKER_MODELS_DIR / "bge-reranker-v2-m3")
         )
 
         # --- LLM runtime ---
@@ -136,6 +138,7 @@ class RAGConfig:
         # --- Server ---
         self.HOST = safe_str("HOST", "0.0.0.0")            # Dia chi server listen
         self.PORT = safe_int("PORT", 8000)                  # Cong server
+        self.RATE_LIMIT_ASK_WINDOW_SEC = safe_float("RATE_LIMIT_ASK_WINDOW_SEC", 5.0)
 
         # --- Tim kiem hybrid (FAISS semantic + BM25 keyword) ---
         self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.85, 0.0, 1.0)  # Ty trong FAISS (0=BM25, 1=FAISS)
@@ -210,6 +213,11 @@ class RAGConfig:
 
         # --- Canonical QA ---
         self.CANON_QA = self.ROOT / "canon_qa.csv"  # File cau hoi-tra loi chuan
+
+        # --- Strict schema validation ---
+        self.STRICT_CONFIG_SCHEMA = safe_str("STRICT_CONFIG_SCHEMA", "warn").lower()
+        if self.STRICT_CONFIG_SCHEMA not in ("warn", "forbid"):
+            self.STRICT_CONFIG_SCHEMA = "warn"
 
     def reload(self):
         """Hot-reload: doc lai .env va cap nhat toan bo config.

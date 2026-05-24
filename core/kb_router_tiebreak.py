@@ -104,34 +104,48 @@ def _kb_of(passage: Dict[str, Any]) -> Optional[str]:
     return meta.get("_source_kb")
 
 
+def _log_tiebreak_failed(reason: str, kb_names: Sequence[str], error: Optional[str] = None) -> None:
+    payload = {
+        "event": "tiebreak_failed",
+        "reason": reason,
+        "kb_count": len(kb_names),
+        "kb_names": list(kb_names),
+    }
+    if error:
+        payload["error"] = error
+    logger.warning("Rerank tiebreak failed: %s | Payload: %s", reason, payload)
+
+
 def pick_rerank_winner(
     query: str,
     passages: List[Dict[str, Any]],
     rerank_fn: Callable[[str, List[Dict[str, Any]], int], List[Dict[str, Any]]],
     kb_order: Sequence[str],
 ) -> Optional[str]:
-    """Return the KB of the rerank top-1; tie-break by original ``score`` field."""
-    fallback = kb_order[0] if kb_order else None
+    """Return the KB of the rerank top-1; tie-break by original ``score`` field.
+    
+    Returns None if no passages, empty ranked, or no scored winner can be determined (fail-closed).
+    """
     if not passages:
-        return fallback
+        return None
     try:
         ranked = rerank_fn(query, passages, len(passages)) or []
     except Exception as exc:
         logger.warning("rerank failed in pick_rerank_winner: %s", exc)
-        return fallback
+        return None
     if not ranked:
-        return fallback
+        return None
 
     top_score = ranked[0].get("rerank_score")
     if top_score is None:
-        return _kb_of(ranked[0]) or fallback
+        return None
     tied = [p for p in ranked if p.get("rerank_score") == top_score]
     winner = (
         tied[0]
         if len(tied) == 1
         else max(tied, key=lambda p: p.get("score", 0.0))
     )
-    return _kb_of(winner) or fallback
+    return _kb_of(winner)
 
 
 __all__ = [
@@ -148,10 +162,10 @@ def resolve_tiebreak(
     search_fn: Callable[[str, str, int], List[Dict[str, Any]]],
     rerank_fn: Optional[Callable[[str, List[Dict[str, Any]], int], List[Dict[str, Any]]]],
     top_k: int = 5,
-) -> str:
+) -> Optional[str]:
     """Run cross-KB search → RRF → rerank to break a tie between candidates.
 
-    Falls back to the first candidate when reranker is missing/unavailable.
+    Returns None if reranker is missing, merged results are empty, or rerank fails (fail-closed).
     """
     if not candidates:
         raise ValueError("resolve_tiebreak requires at least one KB candidate")
@@ -163,9 +177,24 @@ def resolve_tiebreak(
     if not kb_names:
         raise ValueError("resolve_tiebreak requires at least one KB candidate")
 
+    if rerank_fn is None:
+        _log_tiebreak_failed("no_reranker", kb_names)
+        return None
+
     result_sets = parallel_kb_search(query, kb_names, search_fn, top_k=top_k)
     merged = rrf_merge_by_kb(result_sets, top_n=max(top_k * 2, 10))
-    if rerank_fn is None or not merged:
-        return kb_names[0]
-    winner = pick_rerank_winner(query, merged, rerank_fn, kb_names)
-    return winner or kb_names[0]
+    if not merged:
+        _log_tiebreak_failed("empty_merged", kb_names)
+        return None
+
+    try:
+        winner = pick_rerank_winner(query, merged, rerank_fn, kb_names)
+    except Exception as exc:
+        _log_tiebreak_failed("rerank_exception", kb_names, error=type(exc).__name__)
+        return None
+
+    if winner is None:
+        _log_tiebreak_failed("rerank_no_winner", kb_names)
+        return None
+
+    return winner

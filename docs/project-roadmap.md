@@ -16,15 +16,27 @@
 | 2.5.0 | 2025-02-14 | Completed | Prompt Templates, Conversation Memory, LangChain, Semantic Router |
 | 2.5.1 | 2025-02-13 | Completed | Gemma-4-E2B model integration |
 | 2.5.2 | 2026-04-29 | Completed | Streaming render stability, Qwen3 answer quality hardening |
-| 2.5.x | 2026-05 | In Progress | Context-starvation fix, hybrid-rag-fix, answer render polish |
-| 2.6.0 | TBD | Planned | Authentication, Rate limiting |
+| 2.5.3 | 2026-05-22 | Completed | Sprint 1 Security, Concurrency & Quality Hardening |
+| 2.5.4 | 2026-05-23 | Completed | Sprint 3 Security, Validation & Delimiter Hardening |
+| 2.6.0 | TBD | Planned | Authentication & Multi-worker deployment support |
 | 3.0.0 | TBD | Planned | Multi-language, GPU support |
 
 ---
 
 ## Completed Features
 
-### v2.5.x - May 2026 Quality & Render Polish (In Progress)
+### v2.5.4 - May 2026 Security & Delimiter Hardening (Completed)
+- [x] Vá 7 lỗi bảo mật trung bình: Gated require_admin trên GET/DELETE/POST session endpoints; Áp dụng Pydantic strict schemas (extra="forbid") bảo vệ config endpoints.
+- [x] Khắc phục traversal trên endpoint DELETE document bằng safe_join containment.
+- [x] Mở rộng bộ lọc prompt delimiters chặn đứng Qwen, ChatML, Alpaca, Mistral, Gemma, Phi, Llama3 và bọc escape_user_query tại Conversation History Store boundary để chống bypass đa tầng.
+- [x] Triển khai ZIP-Bomb structural validation chặn entry > 50MB, tổng > 200MB, nén > 100x và PDF > 2000 trang, tự động dọn dẹp file rác tránh DoS đĩa.
+- [x] Loại bỏ timing attack trên token bằng constant_time_equal đệm cố định 256 ký tự và so sánh timing-safe không rẽ nhánh.
+- [x] Viết thêm 30+ unit test mới và 6 test attacks mô phỏng chặn đứng các kịch bản tấn công nguy hiểm, tổng test suite đạt 1519 PASS.
+
+### v2.5.3 - May 2026 Quality & Security Hardening (Completed)
+- [x] Vá 7 lỗi Critical bảo mật và hiệu năng: Rate Limiting, SSE Slot Leak, Event-Loop responsive, Atomic Config, Path Injection Validation, Session/Conversation Thread-Safety, Semantic Router Leak.
+- [x] Bổ sung 9 bộ test integration, smoke, và attack DoS/Directory Traversal bảo mật.
+- [x] Triển khai Startup Worker-Count Guardrail ngăn chặn WEB_CONCURRENCY > 1 bảo vệ state.
 - [x] Token budget coefficient unified to 3 chars/token end-to-end; per-passage floor 2000→1000 chars.
 - [x] Relaxed system prompt for hybrid RAG; fixed frontend regex breaking list rendering.
 - [x] Institution group `=== HEADER ===` separation in retrieved context.
@@ -32,7 +44,7 @@
 - [x] Expanded `thi lại`/`trưởng khoa` queries with negated retake guard and duty expansion.
 - [x] `raw_to_clean_changed`, `clean_to_final_changed`, `time_to_first_token` observability flags.
 - [x] Model profiles in `config_values.py`: arcee-vylinh, vi-qwen2, qwen3.
-- [ ] Code review audit fixes: TTFT optimization, max_tokens reset, `<think>` stripping, Vietnamese token estimation, dead code removal.
+- [x] Code review audit fixes: TTFT optimization, max_tokens reset, `<think>` stripping, Vietnamese token estimation, dead code removal.
 
 ### v2.5.2 - Streaming & Answer Quality Hardening (Apr 2026)
 - [x] Removed fake citation placeholders from prompts.

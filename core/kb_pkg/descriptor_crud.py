@@ -61,7 +61,14 @@ class KBDescriptorCrudMixin:
             metadata.updated_at = metadata.last_descriptor_update
             return self._save_metadata(kb_name, metadata)
 
-    def set_descriptor_vector(self, kb_name: str, vector: List[float]) -> bool:
+    def set_descriptor_vector(
+        self,
+        kb_name: str,
+        vector: List[float],
+        *,
+        hash: Optional[str] = None,
+        expected_go_live: Optional[bool] = None,
+    ) -> bool:
         with self.lock:
             metadata = self._load_metadata(kb_name)
             if metadata is None:
@@ -69,7 +76,18 @@ class KBDescriptorCrudMixin:
                     "KB_MANAGER", f"set_descriptor_vector: KB {kb_name} not found"
                 )
                 return False
+            
+            # TOCTOU guard
+            if expected_go_live is not None and metadata.go_live != expected_go_live:
+                rag_logger.warning(
+                    "KB_MANAGER",
+                    f"set_descriptor_vector: Guard rejected. expected_go_live={expected_go_live} but metadata.go_live={metadata.go_live}"
+                )
+                return False
+                
             metadata.descriptor_vector = list(vector)
+            if hash is not None:
+                metadata.embedding_model_hash = hash
             metadata.last_descriptor_update = datetime.now().isoformat()
             metadata.updated_at = metadata.last_descriptor_update
             return self._save_metadata(kb_name, metadata)
@@ -133,4 +151,62 @@ class KBDescriptorCrudMixin:
         }
 
 
+    def descriptor_status(self) -> List[Dict[str, Any]]:
+        """Get status of all descriptors, including whether they are stale."""
+        status_list = []
+        for kb_name in self.list_kbs():
+            metadata = self._load_metadata(kb_name)
+            if metadata is None:
+                continue
+                
+            from routes.state import get_app_state
+            from core.kb_descriptor import DescriptorBuilder
+            state = get_app_state()
+            current_emb_path = state.current_emb_path
+            try:
+                current_hash = DescriptorBuilder.compute_embedding_model_hash(current_emb_path)
+            except Exception:
+                current_hash = None
+                
+            hash_matches = (
+                metadata.embedding_model_hash == current_hash
+                if current_hash is not None and metadata.embedding_model_hash is not None
+                else False
+            )
+            
+            status_list.append({
+                "kb_name": kb_name,
+                "has_descriptor": metadata.descriptor_vector is not None,
+                "hash_matches_current": hash_matches,
+                "last_recompute_at": metadata.last_descriptor_update,
+            })
+        return status_list
+
+    def recompute_stale_descriptors(self, current_hash: str) -> None:
+        """Loop sequentially through go_live KBs and recompute stale descriptors."""
+        from routes.state import get_app_state
+        state = get_app_state()
+        
+        for kb_name in self.list_kbs():
+            metadata = self._load_metadata(kb_name)
+            if metadata is None or not metadata.go_live:
+                continue
+                
+            if metadata.embedding_model_hash != current_hash or metadata.descriptor_vector is None:
+                try:
+                    from core.kb_descriptor import precompute_for_kb
+                    emb = state.get_emb()
+                    precompute_for_kb(
+                        kb_name,
+                        emb,
+                        self,
+                        current_hash=current_hash,
+                        expected_go_live=True,
+                    )
+                    rag_logger.info("KB_MANAGER", f"Successfully recomputed stale descriptor for {kb_name}")
+                except Exception as e:
+                    rag_logger.warning("KB_MANAGER", f"Failed to recompute descriptor for {kb_name}: {e}")
+
+
 __all__ = ["KBDescriptorCrudMixin"]
+

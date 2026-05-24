@@ -46,7 +46,7 @@ class FakeManager:
     def get_kb_info(self, kb_name):
         return self.infos.get(kb_name)
 
-    def set_descriptor_vector(self, kb_name, vector):
+    def set_descriptor_vector(self, kb_name, vector, *args, **kwargs):
         self.saved_vectors[kb_name] = list(vector)
         self.descriptors[kb_name]["descriptor_vector"] = list(vector)
         return True
@@ -58,11 +58,11 @@ def test_score_candidates_returns_sorted_by_similarity():
     emb = FakeEmbedding({"query": [1, 0]})
     mgr = FakeManager(
         {
-            "b": {"go_live": True, "descriptor_vector": _unit([0.8, 0.2])},
-            "a": {"go_live": True, "descriptor_vector": _unit([1, 0])},
+            "b": {"go_live": True, "descriptor_vector": _unit([0.8, 0.2]), "embedding_model_hash": "HASH_TEST"},
+            "a": {"go_live": True, "descriptor_vector": _unit([1, 0]), "embedding_model_hash": "HASH_TEST"},
         }
     )
-    scores = KBRouter(emb, mgr)._score_candidates(np.array([1, 0], dtype=np.float32))
+    scores = KBRouter(emb, mgr, current_embedding_model_hash="HASH_TEST")._score_candidates(np.array([1, 0], dtype=np.float32))
     assert [item.kb_name for item in scores] == ["a", "b"]
     assert scores[0].similarity > scores[1].similarity
 
@@ -72,11 +72,11 @@ def test_score_candidates_skips_go_live_false_kbs():
 
     mgr = FakeManager(
         {
-            "live": {"go_live": True, "descriptor_vector": _unit([1, 0])},
+            "live": {"go_live": True, "descriptor_vector": _unit([1, 0]), "embedding_model_hash": "HASH_TEST"},
             "draft": {"go_live": False, "descriptor_vector": _unit([0, 1])},
         }
     )
-    scores = KBRouter(FakeEmbedding({"q": [1, 0]}), mgr)._score_candidates(
+    scores = KBRouter(FakeEmbedding({"q": [1, 0]}), mgr, current_embedding_model_hash="HASH_TEST")._score_candidates(
         np.array([1, 0], dtype=np.float32)
     )
     assert [item.kb_name for item in scores] == ["live"]
@@ -97,13 +97,13 @@ def test_score_candidates_recomputes_when_descriptor_vector_missing():
         "tags": ["hoc-vu"], "go_live": True,
     }
     mgr = FakeManager(
-        {"kb": {"go_live": True, "descriptor_vector": None}},
+        {"kb": {"go_live": True, "descriptor_vector": None, "embedding_model_hash": "h"}},
         infos={"kb": {"metadata": metadata_dict}},
     )
     metadata = KBMetadata.from_dict(mgr.infos["kb"]["metadata"])
     descriptor_text = DescriptorBuilder.compute_descriptor_text(metadata)
     emb = FakeEmbedding({"query": [1, 0], descriptor_text: [1, 0]})
-    scores = KBRouter(emb, mgr)._score_candidates(np.array([1, 0], dtype=np.float32))
+    scores = KBRouter(emb, mgr, current_embedding_model_hash="h")._score_candidates(np.array([1, 0], dtype=np.float32))
     assert scores[0].kb_name == "kb"
     assert "kb" in mgr.saved_vectors
 
@@ -140,13 +140,13 @@ def test_route_full_pipeline_and_top3_debug():
 
     mgr = FakeManager(
         {
-            "a": {"go_live": True, "descriptor_vector": _unit([1, 0])},
-            "b": {"go_live": True, "descriptor_vector": _unit([0.5, 0.866])},
-            "c": {"go_live": True, "descriptor_vector": _unit([0.1, 0.9])},
-            "d": {"go_live": True, "descriptor_vector": _unit([0, 1])},
+            "a": {"go_live": True, "descriptor_vector": _unit([1, 0]), "embedding_model_hash": "HASH_TEST"},
+            "b": {"go_live": True, "descriptor_vector": _unit([0.5, 0.866]), "embedding_model_hash": "HASH_TEST"},
+            "c": {"go_live": True, "descriptor_vector": _unit([0.1, 0.9]), "embedding_model_hash": "HASH_TEST"},
+            "d": {"go_live": True, "descriptor_vector": _unit([0, 1]), "embedding_model_hash": "HASH_TEST"},
         }
     )
-    decision = KBRouter(FakeEmbedding({"query": [1, 0]}), mgr).route("query")
+    decision = KBRouter(FakeEmbedding({"query": [1, 0]}), mgr, current_embedding_model_hash="HASH_TEST").route("query")
     assert decision.kb_name == "a"
     assert decision.mode == RoutingMode.SILENT
     assert len(decision.top3_candidates) == 3
@@ -157,8 +157,8 @@ def test_route_uses_cached_query_embedding_and_no_short_query_bm25():
     from core.kb_router import KBRouter
 
     emb = FakeEmbedding({"x": [1, 0]})
-    mgr = FakeManager({"kb": {"go_live": True, "descriptor_vector": _unit([1, 0])}})
-    decision = KBRouter(emb, mgr).route("x", query_embedding=np.array([1, 0]))
+    mgr = FakeManager({"kb": {"go_live": True, "descriptor_vector": _unit([1, 0]), "embedding_model_hash": "HASH_TEST"}})
+    decision = KBRouter(emb, mgr, current_embedding_model_hash="HASH_TEST").route("x", query_embedding=np.array([1, 0]))
     assert decision.kb_name == "kb"
     assert emb.calls == []
 
@@ -178,10 +178,10 @@ def test_score_candidates_recomputes_mismatched_vector_dimension():
     }
     text = DescriptorBuilder.compute_descriptor_text(KBMetadata.from_dict(metadata_dict))
     mgr = FakeManager(
-        {"kb": {"go_live": True, "descriptor_vector": [1, 0, 0]}},
+        {"kb": {"go_live": True, "descriptor_vector": [1, 0, 0], "embedding_model_hash": "h"}},
         infos={"kb": {"metadata": metadata_dict}},
     )
-    scores = KBRouter(FakeEmbedding({text: [1, 0]}), mgr)._score_candidates(
+    scores = KBRouter(FakeEmbedding({text: [1, 0]}), mgr, current_embedding_model_hash="h")._score_candidates(
         np.array([1, 0], dtype=np.float32)
     )
     assert scores[0].kb_name == "kb"
@@ -191,9 +191,9 @@ def test_score_candidates_recomputes_mismatched_vector_dimension():
 def test_route_latency_under_50ms_for_n_20_kbs():
     from core.kb_router import KBRouter
     descriptors = {
-        f"kb{i}": {"go_live": True, "descriptor_vector": _unit([1, i / 100])}
+        f"kb{i}": {"go_live": True, "descriptor_vector": _unit([1, i / 100]), "embedding_model_hash": "HASH_TEST"}
         for i in range(20)
     }
     start = time.perf_counter()
-    KBRouter(FakeEmbedding({"query": [1, 0]}), FakeManager(descriptors)).route("query")
+    KBRouter(FakeEmbedding({"query": [1, 0]}), FakeManager(descriptors), current_embedding_model_hash="HASH_TEST").route("query")
     assert (time.perf_counter() - start) * 1000 < 50

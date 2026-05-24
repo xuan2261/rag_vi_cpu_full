@@ -65,31 +65,34 @@ class ConversationSession:
         """
         db_path = getattr(self, "_db_path", None)
         if db_path:
-            from core.shared_store import open_durable_connection
+            from core.shared_store import open_durable_immediate
+            import sqlite3
+            from core.rag_logger import rag_logger
 
             now = time.time()
-            conn = open_durable_connection(db_path)
             try:
-                conn.execute(
-                    "INSERT INTO conversation_messages"
-                    "(session_id, role, content, timestamp, seq) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (self.session_id, "user", user_msg, now, 0),
-                )
-                conn.execute(
-                    "INSERT INTO conversation_messages"
-                    "(session_id, role, content, timestamp, seq) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (self.session_id, "assistant", assistant_msg, now, 0),
-                )
-                conn.execute(
-                    "UPDATE conversation_sessions SET last_active=? "
-                    "WHERE session_id=?",
-                    (now, self.session_id),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+                with open_durable_immediate(db_path) as conn:
+                    cur = conn.execute(
+                        "SELECT coalesce(max(seq), -1) FROM conversation_messages WHERE session_id = ?",
+                        (self.session_id,)
+                    )
+                    base = cur.fetchone()[0] + 1
+                    
+                    conn.executemany(
+                        "INSERT INTO conversation_messages "
+                        "(session_id, role, content, timestamp, seq) VALUES (?, ?, ?, ?, ?)",
+                        [
+                            (self.session_id, "user", user_msg, now, base),
+                            (self.session_id, "assistant", assistant_msg, now, base + 1),
+                        ]
+                    )
+                    conn.execute(
+                        "UPDATE conversation_sessions SET last_active=? WHERE session_id=?",
+                        (now, self.session_id),
+                    )
+            except sqlite3.IntegrityError as e:
+                rag_logger.error("CONV_MEMORY", f"seq collision for session {self.session_id}: {e}")
+                raise
             self.last_active = now
             return
 
@@ -107,7 +110,7 @@ class ConversationSession:
             try:
                 rows = conn.execute(
                     "SELECT role, content FROM conversation_messages "
-                    "WHERE session_id=? ORDER BY timestamp ASC, id ASC",
+                    "WHERE session_id=? ORDER BY seq ASC, id ASC",
                     (self.session_id,),
                 ).fetchall()
             finally:
@@ -298,7 +301,7 @@ class ConversationManager:
                     "SELECT id, role, content, timestamp "
                     "FROM conversation_messages "
                     "WHERE session_id=? "
-                    "ORDER BY timestamp ASC, id ASC",
+                    "ORDER BY seq ASC, id ASC",
                     (session_id,),
                 ).fetchall()
             finally:
@@ -331,24 +334,26 @@ class ConversationManager:
 
     def clear_session_history(self, session_id: str) -> bool:
         """Clear history but keep session."""
-        session = self.sessions.get(session_id)
-        if session:
-            session.clear()
-            if self.auto_save and self.storage_dir:
-                self._save_session(session)
-            logger.debug(f"Cleared history: {session_id}")
-            return True
-        return False
+        with self._lock:
+            session = self.sessions.get(session_id)
+            if session:
+                session.clear()
+                if self.auto_save and self.storage_dir:
+                    self._save_session(session)
+                logger.debug(f"Cleared history: {session_id}")
+                return True
+            return False
 
     def save_exchange(
         self, session_id: str, user_msg: str, assistant_msg: str
     ) -> None:
         """Save an exchange and persist if auto_save enabled."""
-        session = self.get_session(session_id)
-        if session:
-            session.add_exchange(user_msg, assistant_msg)
-            if self.auto_save and self.storage_dir:
-                self._save_session(session)
+        with self._lock:
+            session = self.get_or_create_session(session_id)
+            if session:
+                session.add_exchange(user_msg, assistant_msg)
+                if self.auto_save and self.storage_dir:
+                    self._save_session(session)
 
     def _generate_session_id(self) -> str:
         """Generate unique session ID."""

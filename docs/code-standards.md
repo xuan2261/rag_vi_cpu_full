@@ -476,6 +476,25 @@ def hybrid_search(query: str, kb_name: str = "default", top_k: int = 5) -> List[
 
 ---
 
+## Async/Sync I/O Concurrency Rules
+
+### 1. Nguyên Tắc Bất Đồng Bộ
+- Mọi hàm xử lý API route dạng `async def` thực hiện các cuộc gọi I/O đồng bộ (SQLite, đọc/ghi tệp tin cấu hình tải nặng, FAISS search, model loading) **BẮT BUỘC** phải bọc cuộc gọi đó bằng `core.async_helpers.to_thread_safe` để chuyển tiếp xử lý sang ThreadPool chuyên dụng.
+- **KHÔNG** sử dụng trực tiếp các cuộc gọi chặn (blocking) SQLite/File I/O trên event loop chính của FastAPI để tránh hiện tượng stall (chặn nghẽn) event loop (stall > 50ms p95).
+- **KHÔNG** lạm dụng raw `asyncio.to_thread` cho các tác vụ SQLite/File I/O để tránh làm tràn ngập default ThreadPoolExecutor của FastAPI khi tải cao. Thay vào đó, dùng `to_thread_safe` sử dụng executor giới hạn `SQLITE_IO_EXECUTOR(max_workers=16)` nhằm cô lập và kiểm soát hàng đợi ghi SQLite.
+
+Ví dụ đúng:
+```python
+from core.async_helpers import to_thread_safe
+
+async def _acquire_rate_limit_async(request: Request, state) -> None:
+    await to_thread_safe(_acquire_rate_limit_sync, request, state)
+```
+
+Quy tắc này được thực thi nghiêm ngặt thông qua bài kiểm thử tĩnh AST tại [test_async_audit_static_check_no_blocking_calls.py](../tests/test_async_audit_static_check_no_blocking_calls.py).
+
+---
+
 ## Xem Thêm
 
 - [codebase-summary.md](./codebase-summary.md) - Tổng quan codebase

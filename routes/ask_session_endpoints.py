@@ -14,9 +14,10 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from core.auth import require_admin
-from core.conversation_memory import get_conversation_manager
+from core.conversation_memory import get_conversation_manager, SESSION_ID_PATTERN
 from core.intent_classifier import get_intent_classifier
 from core.responses import ErrorCode, error_response
+from pydantic import BaseModel, Field, field_validator
 
 
 logger = logging.getLogger(__name__)
@@ -24,24 +25,25 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["ask-session"])
 
 
-_UUID4_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-    re.IGNORECASE,
-)
-
-
-def _require_uuid4(session_id: str) -> None:
+def _require_valid_session_id(session_id: str) -> None:
     from fastapi import HTTPException
-    if not isinstance(session_id, str) or not _UUID4_RE.match(session_id):
-        raise HTTPException(status_code=400, detail="session_id must be a UUID4")
+    if not isinstance(session_id, str) or not SESSION_ID_PATTERN.match(session_id):
+        raise HTTPException(status_code=422, detail="Invalid session_id format")
 
 
 class ClearHistoryRequest(BaseModel):
     session_id: str = Field(..., description="Session ID to clear history for")
 
+    @field_validator("session_id")
+    @classmethod
+    def validate_session_id(cls, v: str) -> str:
+        if not isinstance(v, str) or not SESSION_ID_PATTERN.match(v):
+            raise ValueError("Invalid session_id format")
+        return v
+
 
 @router.post("/ask/clear-history")
-def clear_conversation_history(req: ClearHistoryRequest):
+def clear_conversation_history(req: ClearHistoryRequest, _admin=Depends(require_admin)):
     """Clear conversation history for a session."""
     conv_manager = get_conversation_manager()
     success = conv_manager.clear_session_history(req.session_id)
@@ -51,9 +53,9 @@ def clear_conversation_history(req: ClearHistoryRequest):
 
 
 @router.get("/ask/session/{session_id}")
-def get_session_info(session_id: str):
+def get_session_info(session_id: str, _admin=Depends(require_admin)):
     """Get information about a conversation session."""
-    _require_uuid4(session_id)
+    _require_valid_session_id(session_id)
     conv_manager = get_conversation_manager()
     session = conv_manager.get_session(session_id)
     if not session:
@@ -68,9 +70,9 @@ def get_session_info(session_id: str):
 
 
 @router.delete("/ask/session/{session_id}")
-def delete_session(session_id: str):
+def delete_session(session_id: str, _admin=Depends(require_admin)):
     """Delete a conversation session completely."""
-    _require_uuid4(session_id)
+    _require_valid_session_id(session_id)
     conv_manager = get_conversation_manager()
     success = conv_manager.delete_session(session_id)
     if not success:

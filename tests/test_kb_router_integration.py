@@ -48,9 +48,9 @@ def test_route_kb_public_contract_accepts_metadata_candidates():
         sample_queries=["Câu hỏi?"] * 8, descriptor_vector=_unit([1, 0]),
         go_live=True,
     )
-    decision = KBRouter(FakeEmbedding({"q": [1, 0]}), FakeManager({})).route_kb(
-        "q", [metadata]
-    )
+    decision = KBRouter(
+        FakeEmbedding({"q": [1, 0]}), FakeManager({}), current_embedding_model_hash="h"
+    ).route_kb("q", [metadata])
     assert decision.kb_name == "kb"
 
 
@@ -67,15 +67,14 @@ def test_route_kb_public_contract_applies_stale_hash_guard():
         sample_queries=["Câu hỏi?"] * 8, descriptor_vector=_unit([1, 0]),
         go_live=True,
     )
+    from core.kb_router import KBRouter, NoLiveKBCandidates, RoutingMode
     router = KBRouter(
         FakeEmbedding({"q": [1, 0]}), FakeManager({}),
         current_embedding_model_hash="new",
     )
-    try:
-        router.route_kb("q", [metadata])
-    except NoLiveKBCandidates:
-        return
-    raise AssertionError("public route_kb must enforce stale hash guard")
+    decision = router.route_kb("q", [metadata])
+    assert decision.kb_name is None
+    assert decision.mode == RoutingMode.DISAMBIGUATE
 
 
 def test_app_config_persists_kb_router_thresholds(tmp_path):
@@ -101,13 +100,16 @@ def test_init_app_state_sets_kb_router_when_dependencies_available():
     from routes.state import init_app_state
 
     emb = FakeEmbedding({"q": [1, 0]})
-    mgr = FakeManager({"kb": {"go_live": True, "descriptor_vector": _unit([1, 0])}})
+    from core.kb_descriptor import DescriptorBuilder
+    emb_hash = DescriptorBuilder.compute_embedding_model_hash("")
+    mgr = FakeManager({"kb": {"go_live": True, "descriptor_vector": _unit([1, 0]), "embedding_model_hash": emb_hash}})
     state = init_app_state(emb_loader=lambda _path=None: emb, kb_manager=mgr)
     assert state.kb_router.route("q").kb_name == "kb"
 
 
 def test_router_skips_descriptor_when_embedding_hash_mismatches():
-    from core.kb_router import KBRouter, NoLiveKBCandidates
+    from core.kb_router import KBRouter, NoLiveKBCandidates, RoutingMode
+    from core.kb_descriptor import DescriptorBuilder
 
     mgr = FakeManager(
         {
@@ -123,8 +125,6 @@ def test_router_skips_descriptor_when_embedding_hash_mismatches():
         mgr,
         current_embedding_model_hash="new",
     )
-    try:
-        router.route("q")
-    except NoLiveKBCandidates:
-        return
-    raise AssertionError("stale descriptor hash must not be routed")
+    decision = router.route("q")
+    assert decision.kb_name is None
+    assert decision.mode == RoutingMode.DISAMBIGUATE

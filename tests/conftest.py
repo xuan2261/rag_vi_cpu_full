@@ -47,9 +47,6 @@ SINGLETON_RESET_REGISTRY: List[Tuple[str, Optional[str], str]] = [
     ("core.model_initializer", None, "_llm_cache"),
     ("core.model_initializer", None, "_emb_cache"),
     ("core.model_initializer", None, "_reranker_cache"),
-    ("core.sse_concurrency", None, "_capacity"),
-    ("core.sse_concurrency", None, "_max_tokens"),
-    ("core.sse_concurrency", None, "_active"),
     # core.app_config & routes.state legacy module globals
     ("core.app_config", None, "app_config_manager"),
     ("routes.state", None, "_app_state"),
@@ -62,6 +59,9 @@ SINGLETON_RESET_REGISTRY: List[Tuple[str, Optional[str], str]] = [
     ("routes.models", None, "_current_emb_path"),
     ("routes.system", None, "_llm_cache"),
     ("routes.system", None, "_emb_cache"),
+    ("core.sse_concurrency", None, "_capacity"),
+    ("core.sse_concurrency", None, "_max_tokens"),
+    ("routes.analytics", None, "_analytics_buffer"),
 ]
 
 
@@ -94,6 +94,12 @@ def _reset_singleton(module_name: str, class_name: Optional[str], attr_name: str
 def _reset_all_singletons() -> None:
     for module_name, class_name, attr_name in SINGLETON_RESET_REGISTRY:
         _reset_singleton(module_name, class_name, attr_name)
+    # Reset sse_concurrency cleanly using its own thread-safe _reset helper
+    try:
+        from core.sse_concurrency import _reset as sse_reset
+        sse_reset()
+    except (ImportError, AttributeError):
+        pass
     # Eager module-level instances: clear in-memory state, do NOT replace the
     # global. rag_debugger holds active_sessions; rag_logger keyed loggers stay.
     try:
@@ -195,6 +201,9 @@ def client(admin_token, monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("INDEX_DIR", str(tmp_path / "index"))
 
+    from core.shared_store import init_schema
+    init_schema(tmp_path / "data" / "shared_state.db")
+
     from core.app_factory import create_app
 
     app = create_app(test_mode=True)
@@ -210,7 +219,33 @@ def client_with_routers(admin_token, monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("INDEX_DIR", str(tmp_path / "index"))
 
+    from core.shared_store import init_schema
+    init_schema(tmp_path / "data" / "shared_state.db")
+
     from core.app_factory import create_app, register_routers
+    from core.app_config import AppConfigManager
+    from core.model_performance_tracker import ModelPerformanceTracker
+    from routes.state import get_app_state
+
+    # Initialize app config and model tracker for the active test case
+    config_file = tmp_path / "data" / "app_config.json"
+    config_file.parent.mkdir(parents=True, exist_ok=True)
+    mgr = AppConfigManager(config_file=str(config_file))
+    
+    tracker_file = tmp_path / "data" / "model_performance.json"
+    tracker = ModelPerformanceTracker(str(tracker_file))
+    
+    state = get_app_state()
+    state.set_app_config(mgr)
+    state.set_model_tracker(tracker)
+
+    from routes import init_kb_dependencies
+    init_kb_dependencies(
+        tmp_path / "data",
+        lambda: ["default"],
+        lambda kb: [{"path": str(tmp_path / "data" / "legit_document.txt"), "text": "legit"}],
+        lambda kb: 0
+    )
 
     app = create_app(test_mode=True)
     register_routers(app, data_dir=tmp_path / "data")

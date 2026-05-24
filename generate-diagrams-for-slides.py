@@ -11,7 +11,7 @@ import matplotlib.patheffects as pe
 import numpy as np
 from matplotlib.patches import ArrowStyle
 
-OUT_DIR = r"D:\NCKH_2025\rag_vi_cpu_full\diagrams_competition"
+OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diagrams_competition")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 # ─── Palette ─────────────────────────────────────────────────────────────────

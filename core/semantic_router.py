@@ -8,6 +8,7 @@ with optimized search parameters.
 import logging
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -181,15 +182,19 @@ class SemanticRouter:
             )
 
         except Exception as e:
-            logger.error(f"Pipeline error: {e}", exc_info=True)
+            correlation_id = uuid.uuid4().hex[:12]
+            logger.error(
+                f"Pipeline {pipeline_name} failed [cid={correlation_id}]: {e}",
+                exc_info=True,
+            )
             return RouteResult(
                 intent=classification.intent,
                 confidence=classification.confidence,
                 pipeline_name=pipeline_name,
-                response=f"Loi xu ly: {str(e)}",
+                response="Có lỗi khi xử lý câu hỏi của bạn. Vui lòng thử lại sau.",
                 citations=[],
                 session_id=session.session_id if session else None,
-                metadata={"error": str(e)},
+                metadata={"error": True, "correlation_id": correlation_id},
             )
 
     def classify_only(self, query: str) -> ClassificationResult:

@@ -102,11 +102,6 @@ def compute_thresholds(results: List[Dict[str, Any]]) -> Dict[str, float]:
     }
 
 
-def persist_thresholds(config_manager, thresholds: Dict[str, float]) -> bool:
-    """Atomically persist thresholds via ``AppConfigManager``; reject invalid order."""
-    return bool(config_manager.update_kb_router_thresholds(**thresholds))
-
-
 def _per_kb_accuracy(results: List[Dict[str, Any]]) -> Dict[str, Tuple[int, int, float]]:
     counts: Dict[str, List[int]] = defaultdict(lambda: [0, 0])
     for r in results:
@@ -168,10 +163,171 @@ def generate_report(
     return report_path
 
 
+import random
+import math
+
+def split_train_holdout(
+    results: List[Dict[str, Any]],
+    *,
+    train_ratio: float = 0.8,
+    seed: int = 0,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Deterministically split results into training (fit) and hold-out (validation) sets."""
+    # Deterministic sort first to ensure order is independent of source generation order
+    sorted_results = sorted(results, key=lambda r: (r.get("expected_kb", ""), r.get("query", "")))
+    
+    # Shuffle deterministically
+    rng = random.Random(seed)
+    rng.shuffle(sorted_results)
+    
+    split_idx = int(len(sorted_results) * train_ratio)
+    train_set = sorted_results[:split_idx]
+    holdout_set = sorted_results[split_idx:]
+    return train_set, holdout_set
+
+
+def _wilson_lower_bound(correct: int, total: int, z: float = 1.96) -> float:
+    """Calculate the Wilson score interval lower bound for binomial proportion."""
+    if total == 0:
+        return 0.0
+    p = correct / total
+    denominator = 1 + (z ** 2) / total
+    center = p + (z ** 2) / (2 * total)
+    spread = z * math.sqrt((p * (1 - p)) / total + (z ** 2) / (4 * (total ** 2)))
+    return (center - spread) / denominator
+
+
+def compute_thresholds_with_holdout(
+    results: List[Dict[str, Any]],
+    *,
+    train_ratio: float = 0.8,
+    seed: int = 0,
+) -> Dict[str, Any]:
+    """Calibrate thresholds with train/holdout split, Wilson lower bound gating, and detailed report."""
+    # 1. Filter out cold-start KBs with < 5 samples
+    kb_counts = defaultdict(int)
+    for r in results:
+        kb_counts[r.get("expected_kb")] += 1
+        
+    valid_kbs = {kb for kb, count in kb_counts.items() if count >= 5}
+    filtered_results = [r for r in results if r.get("expected_kb") in valid_kbs]
+    dropped_count = len(results) - len(filtered_results)
+    
+    defaults = {
+        "delta_high": DEFAULT_DELTA_HIGH,
+        "delta_low": DEFAULT_DELTA_LOW,
+        "abs_floor": DEFAULT_ABS_FLOOR,
+    }
+    
+    # Pre-calculate baseline accuracy on filtered results using default thresholds
+    baseline_correct = sum(1 for r in filtered_results if r.get("correct"))
+    baseline_acc = (baseline_correct / len(filtered_results)) if filtered_results else 0.0
+    
+    report = {
+        "thresholds": defaults,
+        "train_size": 0,
+        "holdout_size": 0,
+        "train_accuracy": 0.0,
+        "holdout_accuracy": 0.0,
+        "holdout_lower_bound": 0.0,
+        "baseline_accuracy": baseline_acc,
+        "per_kb_accuracy": {},
+        "correct_margin_quantiles": {"p25": 0.0, "p50": 0.0, "p75": 0.0},
+        "incorrect_top1_quantiles": {"p25": 0.0, "p50": 0.0, "p75": 0.0},
+        "dropped_samples_count": dropped_count,
+        "accept": False,
+        "reject_reason": None,
+    }
+    
+    # 2. Check dataset floor of 80 samples
+    if len(filtered_results) < 80:
+        report["reject_reason"] = f"Insufficient data: active dataset size {len(filtered_results)} is below the floor of 80 samples."
+        return report
+        
+    # 3. Deterministic split
+    train_set, holdout_set = split_train_holdout(filtered_results, train_ratio=train_ratio, seed=seed)
+    report["train_size"] = len(train_set)
+    report["holdout_size"] = len(holdout_set)
+    
+    # 4. Compute thresholds from train_set
+    thresholds = compute_thresholds(train_set)
+    report["thresholds"] = thresholds
+    
+    # 5. Evaluate accuracies
+    # Train accuracy
+    train_correct = sum(1 for r in train_set if r.get("correct"))
+    report["train_accuracy"] = train_correct / len(train_set) if train_set else 0.0
+    
+    # Holdout accuracy (correct under new thresholds)
+    # A prediction is correct if original is correct and it is not disambiguated by new abs_floor
+    holdout_correct = sum(1 for r in holdout_set if r.get("correct") and r.get("top1_sim", 0.0) >= thresholds["abs_floor"])
+    holdout_acc = holdout_correct / len(holdout_set) if holdout_set else 0.0
+    report["holdout_accuracy"] = holdout_acc
+    
+    # Wilson lower bound
+    holdout_lower = _wilson_lower_bound(holdout_correct, len(holdout_set))
+    report["holdout_lower_bound"] = holdout_lower
+    
+    # 6. Quantiles and report details
+    correct_margins = [r["margin"] for r in filtered_results if r.get("correct")]
+    if correct_margins:
+        report["correct_margin_quantiles"] = {
+            "p25": float(np.percentile(correct_margins, 25)),
+            "p50": float(np.percentile(correct_margins, 50)),
+            "p75": float(np.percentile(correct_margins, 75)),
+        }
+        
+    incorrect_top1s = [r["top1_sim"] for r in filtered_results if not r.get("correct")]
+    if incorrect_top1s:
+        report["incorrect_top1_quantiles"] = {
+            "p25": float(np.percentile(incorrect_top1s, 25)),
+            "p50": float(np.percentile(incorrect_top1s, 50)),
+            "p75": float(np.percentile(incorrect_top1s, 75)),
+        }
+        
+    # Per-KB accuracy calculation
+    counts = defaultdict(lambda: [0, 0])
+    for r in filtered_results:
+        counts[r["expected_kb"]][1] += 1
+        if r.get("correct"):
+            counts[r["expected_kb"]][0] += 1
+    for kb, (correct, total) in counts.items():
+        acc = (correct / total) if total else 0.0
+        report["per_kb_accuracy"][kb] = (correct, total, acc)
+        
+    # 7. Gating accept decision
+    # Accept only when Wilson lower bound is >= baseline_accuracy * 0.95
+    gate_limit = baseline_acc * 0.95
+    if holdout_lower >= gate_limit:
+        report["accept"] = True
+    else:
+        report["accept"] = False
+        report["reject_reason"] = (
+            f"Holdout accuracy Wilson lower bound {holdout_lower:.4f} "
+            f"is below the baseline accuracy gate limit {gate_limit:.4f}."
+        )
+        
+    return report
+
+
+def persist_thresholds(
+    config_manager,
+    thresholds: Dict[str, float],
+    *,
+    accept: bool = True,
+) -> bool:
+    """Atomically persist thresholds via ``AppConfigManager``; reject invalid order or if accept is False."""
+    if not accept:
+        return False
+    return bool(config_manager.update_kb_router_thresholds(**thresholds))
+
+
 __all__ = [
     "collect_labeled_dataset",
     "compute_thresholds",
     "generate_report",
     "persist_thresholds",
     "run_router_on_dataset",
+    "split_train_holdout",
+    "compute_thresholds_with_holdout",
 ]

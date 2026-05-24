@@ -8,7 +8,7 @@ from datetime import datetime
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-DEBUG_DIR = Path("D:/NCKH_2025/rag_vi_cpu_full/debug")
+DEBUG_DIR = Path(__file__).resolve().parent.parent / "debug"
 OLD_DIR = DEBUG_DIR / "Old"
 
 SESSION_FILES = {

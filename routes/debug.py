@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from core.auth import require_admin
@@ -312,6 +312,38 @@ def api_update_breakpoint(
     }
 
 
+from pydantic import BaseModel, Field, ConfigDict
+
+def _strict_mode() -> str:
+    from core.config_values import get_config
+    mode = get_config().STRICT_CONFIG_SCHEMA
+    if mode == "warn":
+        return "ignore"
+    return "forbid"
+
+
+def _warn_on_unknown_keys(model_instance: BaseModel, raw_body: dict):
+    defined_keys = set(model_instance.__class__.model_fields.keys())
+    unknown_keys = set(raw_body.keys()) - defined_keys
+    if unknown_keys:
+        logger.warning(f"Detected unknown debug config keys: {unknown_keys}")
+        from core.health import get_metrics
+        get_metrics().inc_counter("config_unknown_keys_total", len(unknown_keys))
+
+
+class DebugConfigUpdateReq(BaseModel):
+    enabled: Optional[bool] = None
+    max_sessions: Optional[int] = Field(None, ge=1, le=1000)
+    max_traces_per_session: Optional[int] = Field(None, ge=1, le=10000)
+    capture_variables: Optional[bool] = None
+    capture_stack_trace: Optional[bool] = None
+    auto_save: Optional[bool] = None
+    save_interval: Optional[int] = Field(None, ge=1, le=3600)
+    detailed_logging: Optional[bool] = None
+
+    model_config = ConfigDict(extra=_strict_mode())
+
+
 @router.get("/config")
 def api_get_debug_config():
     """Get debug configuration"""
@@ -320,12 +352,20 @@ def api_get_debug_config():
 
 
 @router.post("/config")
-def api_update_debug_config(config_updates: dict):
+async def api_update_debug_config(req: DebugConfigUpdateReq, request: Request):
     """Update debug configuration"""
     rag_debugger = get_debugger()
 
+    if _strict_mode() == "ignore":
+        try:
+            raw_body = await request.json()
+            _warn_on_unknown_keys(req, raw_body)
+        except Exception:
+            pass
+
     try:
-        rag_debugger.config.update(config_updates)
+        updates = req.model_dump(exclude_none=True)
+        rag_debugger.config.update(updates)
         rag_debugger.save_config()
         return {"ok": True, "config": rag_debugger.config}
     except (ValueError, KeyError) as e:

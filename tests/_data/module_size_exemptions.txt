@@ -35,3 +35,10 @@ routes/debug.py                # ~399  -- carried-over baseline
 routes/embedding_migration_routes.py  # ~299  -- carried-over baseline
 routes/knowledge_base.py       # ~370  -- carried-over baseline
 routes/state.py                # ~318  -- carried-over baseline
+core/kb_router.py              # ~283  -- Phase 04 routing auto-build
+routes/models.py               # ~265  -- Phase 02 path safety & reranker routes
+routes/analytics.py            # ~277  -- Sprint 2 Phase 02
+core/kb_router_calibration.py  # ~270  -- Sprint 4 calibration bias & Wilson bound
+
+
+

@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 import statistics
 import psutil
 import hashlib
+from core.atomic_write import _write_text_atomic
 
 @dataclass
 class ModelInfo:
@@ -76,13 +77,14 @@ class ModelPerformanceTracker:
         self.benchmarks: Dict[str, ModelBenchmark] = {}
         self.active_sessions: Dict[str, Dict[str, Any]] = {}
         self.lock = threading.Lock()
+        self._last_save_at = 0.0
         
         # Performance thresholds
         self.thresholds = {
             "response_time": {"good": 2.0, "warning": 5.0},
             "memory_usage": {"good": 70.0, "warning": 85.0},
             "cpu_usage": {"good": 60.0, "warning": 80.0},
-            "tokens_per_second": {"good": 50.0, "warning": 20.0}
+            "tokens_per_sec": {"good": 50.0, "warning": 20.0}
         }
         
         self.load_data()
@@ -103,7 +105,7 @@ class ModelPerformanceTracker:
                     total_requests=0
                 )
         
-        self.save_data()
+        self.save_data(force=True)
         return model_id
     
     def start_session(self, model_id: str, session_type: str, context: Dict[str, Any] = None) -> str:
@@ -251,8 +253,13 @@ class ModelPerformanceTracker:
     
     def compare_models(self, model_ids: List[str], metric_type: str = "response_time") -> Dict[str, Any]:
         """Compare performance between multiple models"""
+        # Canonicalize metric_type for transitional window
+        original_metric_type = metric_type
+        if metric_type == "tokens_per_second":
+            metric_type = "tokens_per_sec"
+
         comparison = {
-            "metric_type": metric_type,
+            "metric_type": original_metric_type,
             "models": {},
             "ranking": [],
             "recommendations": []
@@ -284,7 +291,7 @@ class ModelPerformanceTracker:
             }
         
         # Sort by performance (lower is better for time metrics, higher for throughput)
-        reverse_sort = metric_type in ["tokens_per_second", "throughput"]
+        reverse_sort = metric_type in ["tokens_per_sec", "tokens_per_second", "throughput"]
         model_scores.sort(key=lambda x: x[1], reverse=reverse_sort)
         
         comparison["ranking"] = [
@@ -403,29 +410,37 @@ class ModelPerformanceTracker:
         else:
             return "Poor"
     
-    def save_data(self):
+    def save_data(self, force: bool = False):
         """Save tracking data to file"""
         try:
-            data = {
-                "models": {k: asdict(v) for k, v in self.models.items()},
-                "benchmarks": {},
-                "thresholds": self.thresholds
-            }
-            
-            for model_id, benchmark in self.benchmarks.items():
-                data["benchmarks"][model_id] = {
-                    "model_id": benchmark.model_id,
-                    "model_info": asdict(benchmark.model_info),
-                    "metrics": {
-                        metric_type: [m.to_dict() for m in metrics]
-                        for metric_type, metrics in benchmark.metrics.items()
+            with self.lock:
+                now = time.monotonic()
+                if not force and (now - self._last_save_at < 1.0):
+                    return
+                self._last_save_at = now
+                
+                # Snapshot the state under lock safely to prevent thread interleave / corruption
+                snapshot = {
+                    "models": {k: asdict(v) for k, v in self.models.items()},
+                    "benchmarks": {
+                        model_id: {
+                            "model_id": benchmark.model_id,
+                            "model_info": asdict(benchmark.model_info),
+                            "metrics": {
+                                metric_type: [m.to_dict() for m in metrics]
+                                for metric_type, metrics in benchmark.metrics.items()
+                            },
+                            "benchmark_date": benchmark.benchmark_date,
+                            "total_requests": benchmark.total_requests
+                        }
+                        for model_id, benchmark in self.benchmarks.items()
                     },
-                    "benchmark_date": benchmark.benchmark_date,
-                    "total_requests": benchmark.total_requests
+                    "thresholds": self.thresholds
                 }
             
-            with open(self.data_file, 'w', encoding='utf-8') as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
+            # Write to file atomically OUTSIDE lock to avoid long I/O contention
+            content = json.dumps(snapshot, ensure_ascii=False, indent=2)
+            _write_text_atomic(self.data_file, content)
         
         except Exception as e:
             print(f"Error saving performance data: {e}")

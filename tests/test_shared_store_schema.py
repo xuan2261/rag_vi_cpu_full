@@ -144,11 +144,11 @@ class TestDbVersionGuard:
             open_durable_connection(tmp_db_path, app_max_version=1)
 
     def test_db_version_at_or_below_app_max_opens(self, tmp_db_path):
-        from core.shared_store import init_schema, open_durable_connection
+        from core.shared_store import init_schema, open_durable_connection, APP_SCHEMA_VERSION
 
         init_schema(tmp_db_path)
-        # user_version was set to 1 by init_schema
-        conn = open_durable_connection(tmp_db_path, app_max_version=1)
+        # user_version was set to APP_SCHEMA_VERSION by init_schema
+        conn = open_durable_connection(tmp_db_path, app_max_version=APP_SCHEMA_VERSION)
         conn.close()
 
 

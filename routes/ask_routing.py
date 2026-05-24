@@ -76,6 +76,7 @@ def _record_event(decision, query: str, session_id) -> None:
             top3=top3,
             session_id=session_id,
             query=query,
+            mode_downgrade=bool(getattr(decision, "mode_downgrade", False)),
         )
     except Exception:
         pass
@@ -121,6 +122,7 @@ def maybe_resolve_auto_kb(req, state) -> AutoRoutingOutcome:
         )
 
     if decision.mode == "disambiguate":
+        _record_event(decision, query, session_id)
         return AutoRoutingOutcome(
             early_response={
                 "answer": "",

@@ -17,7 +17,7 @@ import os
 import time
 from typing import Union
 
-from core.shared_store import open_durable_connection
+from core.shared_store import open_durable_immediate
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +43,7 @@ def run_cleanup_pass(db_path: PathLike, max_idle_seconds: int = 1800) -> int:
     Returns the number of sessions deleted. Idempotent — safe to call repeatedly.
     """
     cutoff = time.time() - max_idle_seconds
-    conn = open_durable_connection(db_path)
-    try:
+    with open_durable_immediate(db_path) as conn:
         expired = [
             r[0]
             for r in conn.execute(
@@ -56,17 +55,10 @@ def run_cleanup_pass(db_path: PathLike, max_idle_seconds: int = 1800) -> int:
         if not expired:
             return 0
 
-        # Delete messages first (no FK cascade in current schema), then sessions.
-        conn.executemany(
-            "DELETE FROM conversation_messages WHERE session_id=?",
-            [(sid,) for sid in expired],
+        # ON DELETE CASCADE on conversation_messages will automatically clean up messages.
+        conn.execute(
+            "DELETE FROM conversation_sessions WHERE last_active < ?",
+            (cutoff,),
         )
-        conn.executemany(
-            "DELETE FROM conversation_sessions WHERE session_id=?",
-            [(sid,) for sid in expired],
-        )
-        conn.commit()
         logger.info("cleanup: removed %d expired conversation sessions", len(expired))
         return len(expired)
-    finally:
-        conn.close()

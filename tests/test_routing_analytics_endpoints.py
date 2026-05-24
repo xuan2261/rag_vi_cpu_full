@@ -259,7 +259,10 @@ def test_mismatched_queries_endpoint(auth_client_with_routers):
     assert body["count"] >= 1
     rows = body["mismatched"]
     assert any(
-        r.get("query") == "what is X" and r.get("auto_kb") == "kb_a"
+        "query" not in r
+        and r.get("query_redacted", {}).get("len") == len("what is X")
+        and len(r.get("query_redacted", {}).get("sha256_16", "")) == 16
+        and r.get("auto_kb") == "kb_a"
         and r.get("user_kb") == "kb_b"
         for r in rows
     )

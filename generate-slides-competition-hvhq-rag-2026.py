@@ -42,7 +42,7 @@ PURPLE      = RGBColor(0x6A, 0x1B, 0x9A)   # #6A1B9A  Purple accent
 # ─────────────────────────────────────────────
 SLIDE_W = Inches(13.33)
 SLIDE_H = Inches(7.5)
-DIAGRAM_DIR = r"D:\NCKH_2025\rag_vi_cpu_full\diagrams_competition"
+DIAGRAM_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diagrams_competition")
 
 
 # ─────────────────────────────────────────────
@@ -1364,7 +1364,7 @@ def main():
     slide_29_thankyou(prs, blank_layout)
 
     output_path = os.path.join(
-        r"D:\NCKH_2025\rag_vi_cpu_full",
+        os.path.dirname(os.path.abspath(__file__)),
         "BaoCaoThuyetMinh_HVHQ_RAG_Slides_2026.pptx"
     )
     prs.save(output_path)

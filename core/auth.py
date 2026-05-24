@@ -54,6 +54,24 @@ def validate_token_strength() -> None:
     _log.info("[STARTUP] Admin auth: ENABLED (token len=%d)", len(expected))
 
 
+MAX_ADMIN_TOKEN_LEN = 256
+
+
+def constant_time_equal(presented: str, expected: str, max_len: int = MAX_ADMIN_TOKEN_LEN) -> bool:
+    """Truncate + pad both inputs to exactly max_len, run ONE compare_digest.
+
+    MAX_ADMIN_TOKEN_LEN bounds the constant-time work; tokens longer than this
+    can't be admin tokens by definition.
+    """
+    pres = (presented or "")[:max_len].ljust(max_len, "\x00")
+    exp = (expected or "")[:max_len].ljust(max_len, "\x00")
+    match = hmac.compare_digest(pres, exp)
+    
+    # Length-equality check AFTER compare_digest does not leak timing
+    # (compare_digest already ran for full max_len).
+    return match and len(presented or "") == len(expected or "")
+
+
 def require_admin(authorization: Optional[str] = Header(None)) -> None:
     """FastAPI dependency: enforce Bearer admin token on mutation endpoints.
 
@@ -80,17 +98,7 @@ def require_admin(authorization: Optional[str] = Header(None)) -> None:
     if not token:
         raise HTTPException(status_code=401, detail="Empty bearer token")
 
-    # Length pre-check + decoy compare to mitigate timing attack.
-    # When lengths differ, hmac.compare_digest short-circuits, so we run a
-    # second decoy compare against `expected` itself to keep total work
-    # roughly constant. (Python timing is noisy enough that this is best-
-    # effort; transport-layer TLS mitigates real attackers.)
-    if len(token) != len(expected):
-        # decoy: identical-length compare to keep timing flat
-        hmac.compare_digest(expected, expected)
-        raise HTTPException(status_code=403, detail="Invalid token")
-
-    if not hmac.compare_digest(token, expected):
+    if not constant_time_equal(token, expected):
         raise HTTPException(status_code=403, detail="Invalid token")
 
     # Success: dependency returns None and FastAPI proceeds.

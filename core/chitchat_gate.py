@@ -97,6 +97,12 @@ class ChitchatGate:
         stacked = np.vstack(vectors)
         return stacked.mean(axis=0).astype(np.float32)
 
+    def rebuild_centroid(self, embedding_model: Any) -> None:
+        """Rebuild the centroid representation when embedding model changes."""
+        self.embedding_model = embedding_model
+        samples: List[str] = list(self.config.get("samples") or [])
+        self.centroid = self._build_centroid(samples)
+
     def _keyword_match(self, query: str) -> bool:
         norm = _normalize_query(query)
         if not norm:
@@ -128,6 +134,15 @@ class ChitchatGate:
             )
         else:
             vec = np.asarray(query_emb_or_text, dtype=np.float32)
+            
+        if vec.shape[-1] != self.centroid.shape[-1]:
+            from core.rag_logger import rag_logger
+            rag_logger.warning(
+                "CHITCHAT",
+                f"embedding dim mismatch — gate disabled until rebuild (query dim {vec.shape[-1]} != centroid dim {self.centroid.shape[-1]})"
+            )
+            return float("inf")
+            
         norm_vec = float(np.linalg.norm(vec))
         norm_centroid = float(np.linalg.norm(self.centroid))
         if norm_vec <= 0 or norm_centroid <= 0:

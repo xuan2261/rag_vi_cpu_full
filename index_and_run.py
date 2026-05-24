@@ -14,6 +14,15 @@ import argparse
 import glob
 import json
 import os
+_workers = int(os.environ.get("WEB_CONCURRENCY", "1"))
+if _workers > 1:
+    raise SystemExit(
+        f"FATAL: Sprint 1 fixes assume single-worker uvicorn. "
+        f"WEB_CONCURRENCY={_workers} detected. "
+        f"SSE slot counter, conversation memory, KB router, embedding cache "
+        f"are per-process and will desynchronise across workers. "
+        f"Run with WEB_CONCURRENCY=1 or wait for Sprint 2 multi-worker rework."
+    )
 import pickle
 import threading
 import time
@@ -58,6 +67,7 @@ from core.kb_manager import get_kb_manager
 from core.model_performance_tracker import ModelInfo, model_tracker
 from core.rag_debugger import rag_debugger
 from core.rag_logger import rag_logger
+from core.shared_store import init_schema
 
 try:
     from rank_bm25 import BM25Okapi
@@ -77,6 +87,7 @@ STATIC_DIR = _cfg.STATIC_DIR
 MODELS_DIR = _cfg.MODELS_DIR
 LLM_MODELS_DIR = _cfg.LLM_MODELS_DIR
 EMBEDDING_MODELS_DIR = _cfg.EMBEDDING_MODELS_DIR
+RERANKER_MODELS_DIR = _cfg.RERANKER_MODELS_DIR
 
 # Initialize App Config Manager
 try:
@@ -104,32 +115,82 @@ rag_logger.info("STARTUP", "Model configurations loaded")
 # Current model paths
 _current_llm_path = GGUF_PATH
 _current_emb_path = EMB_MODEL_NAME
+_current_reranker_path = RERANKER_PATH
+
+
+def validate_and_heal_saved_paths(config_manager, config_values):
+    """
+    Xác thực các đường dẫn model được lưu trong cấu hình và tự động sửa chữa (heal) về giá trị mặc định nếu không an toàn.
+    """
+    from routes.models import _validate_model_path
+    
+    # 1. LLM Model Path
+    saved_llm = config_manager.get_setting("llm_model_path")
+    if saved_llm:
+        try:
+            _validate_model_path(saved_llm, config_values.LLM_MODELS_DIR, "LLM")
+        except Exception as e:
+            rag_logger.warning("STARTUP", f"LLM model path không an toàn: {e}. Phục hồi về default.")
+            config_manager.set_setting("llm_model_path", config_values.GGUF_PATH)
+            
+    # 2. Embedding Model Path
+    saved_emb = config_manager.get_setting("embedding_model_path")
+    if saved_emb:
+        try:
+            _validate_model_path(saved_emb, config_values.EMBEDDING_MODELS_DIR, "EMBEDDING")
+        except Exception as e:
+            rag_logger.warning("STARTUP", f"Embedding model path không an toàn: {e}. Phục hồi về default.")
+            config_manager.set_setting("embedding_model_path", config_values.EMB_MODEL_NAME)
+            
+    # 3. Reranker Model Path
+    saved_reranker = config_manager.get_setting("reranker_model_path")
+    if saved_reranker:
+        try:
+            _validate_model_path(saved_reranker, config_values.RERANKER_MODELS_DIR, "RERANKER")
+        except Exception as e:
+            rag_logger.warning("STARTUP", f"Reranker model path không an toàn: {e}. Phục hồi về default.")
+            config_manager.set_setting("reranker_model_path", config_values.RERANKER_PATH)
+
 
 # Load saved model paths from config
 rag_logger.info("STARTUP", "Loading saved model paths from config...")
 if app_config is not None:
+    # 1. Tự động xác thực và phục hồi (self-heal) các đường dẫn model bị nhiễm độc trước khi load
+    try:
+        validate_and_heal_saved_paths(app_config, _cfg)
+    except Exception as e:
+        rag_logger.warning("STARTUP", f"Lỗi trong quá trình xác thực/sửa chữa model paths tại startup: {e}")
+
+    # 2. Tải các giá trị đã được sửa chữa/xác thực an toàn
     saved_llm_path = app_config.get_setting("llm_model_path")
     saved_emb_path = app_config.get_setting("embedding_model_path")
+    saved_reranker_path = app_config.get_setting("reranker_model_path")
 
     if saved_llm_path and Path(saved_llm_path).exists():
         _current_llm_path = saved_llm_path
         rag_logger.info("INIT", f"Loaded saved LLM model path: {saved_llm_path}")
+    else:
+        _current_llm_path = GGUF_PATH
+        app_config.set_setting("llm_model_path", _current_llm_path)
 
     if saved_emb_path and Path(saved_emb_path).exists():
         _current_emb_path = saved_emb_path
         rag_logger.info("INIT", f"Loaded saved embedding model path: {saved_emb_path}")
+    else:
+        _current_emb_path = EMB_MODEL_NAME
+        app_config.set_setting("embedding_model_path", _current_emb_path)
 
-    try:
-        if not saved_llm_path:
-            app_config.set_setting("llm_model_path", _current_llm_path)
-        if not saved_emb_path:
-            app_config.set_setting("embedding_model_path", _current_emb_path)
-    except Exception as e:
-        rag_logger.warning("STARTUP", f"Failed to update config: {e}")
+    if saved_reranker_path and Path(saved_reranker_path).exists():
+        _current_reranker_path = saved_reranker_path
+        rag_logger.info("INIT", f"Loaded saved reranker model path: {saved_reranker_path}")
+    else:
+        _current_reranker_path = RERANKER_PATH
+        app_config.set_setting("reranker_model_path", _current_reranker_path)
+
     rag_logger.info("STARTUP", "Model paths configuration completed")
 
 # Initialize model paths in model_initializer module
-init_model_paths(_current_llm_path, _current_emb_path)
+init_model_paths(_current_llm_path, _current_emb_path, _current_reranker_path)
 
 
 # =============================================================================
@@ -378,11 +439,14 @@ init_app_state(
     conversation_manager=get_conversation_manager(),
 )
 
-init_model_dirs(ROOT, MODELS_DIR, LLM_MODELS_DIR, EMBEDDING_MODELS_DIR)
+init_model_dirs(ROOT, MODELS_DIR, LLM_MODELS_DIR, EMBEDDING_MODELS_DIR, RERANKER_MODELS_DIR)
 init_kb_dependencies(DATA_DIR, list_kbs, load_docs_for_kb, build_index_for_kb)
 init_system_dependencies(DATA_DIR, INDEX_DIR, build_index_for_kb, load_emb, None, None)
 
 rag_logger.info("STARTUP", "App state initialized successfully")
+
+init_schema(DATA_DIR / "shared_state.db")
+rag_logger.info("STARTUP", "shared_state.db schema initialized")
 
 # Register all routers
 register_routers(app, DATA_DIR)

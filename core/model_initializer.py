@@ -25,13 +25,15 @@ _cache_lock = threading.Lock()
 # Current model paths
 _current_llm_path = ""
 _current_emb_path = ""
+_current_reranker_path = ""
 
 
-def init_model_paths(llm_path: str, emb_path: str):
+def init_model_paths(llm_path: str, emb_path: str, reranker_path: str = ""):
     """Set initial model paths from config."""
-    global _current_llm_path, _current_emb_path
+    global _current_llm_path, _current_emb_path, _current_reranker_path
     _current_llm_path = llm_path
     _current_emb_path = emb_path
+    _current_reranker_path = reranker_path
 
 
 def get_current_llm_path() -> str:
@@ -40,6 +42,10 @@ def get_current_llm_path() -> str:
 
 def get_current_emb_path() -> str:
     return _current_emb_path
+
+
+def get_current_reranker_path() -> str:
+    return _current_reranker_path
 
 
 def normalize_llm_model_path(model_path: str) -> str:
@@ -287,11 +293,22 @@ def load_emb(model_path=None):
                 )
 
                 rag_logger.model_loading(f"Đang tải embedding model: {model_path}")
-                if _emb_cache is not None:
-                    del _emb_cache
-
-                _emb_cache = SentenceTransformer(model_path)
-                _current_emb_path = model_path
+                
+                previous_cache = _emb_cache
+                previous_path = _current_emb_path
+                
+                try:
+                    new_cache = SentenceTransformer(model_path)
+                    _emb_cache = new_cache
+                    _current_emb_path = model_path
+                    if previous_cache is not None:
+                        del previous_cache
+                except Exception as e:
+                    _emb_cache = previous_cache
+                    _current_emb_path = previous_path
+                    rag_logger.error("MODEL_INIT", f"Embedding reload failed: {e}")
+                    model_tracker.end_session(session_id)
+                    raise
 
                 load_metrics = model_tracker.end_session(session_id)
                 rag_logger.model_loading(
@@ -301,19 +318,23 @@ def load_emb(model_path=None):
     return _emb_cache
 
 
-def load_reranker():
+def load_reranker(model_path=None):
     """Load reranker with singleton caching, GPU support, and FP16 optimization."""
-    global _reranker_cache
-    if _reranker_cache is not None:
+    global _reranker_cache, _current_reranker_path
+    
+    cfg = get_config()
+    if model_path is None:
+        model_path = _current_reranker_path or cfg.RERANKER_PATH
+
+    if _reranker_cache is not None and model_path == _current_reranker_path:
         return _reranker_cache
+
     if FlagReranker is None:
         rag_logger.warning("RERANK", "FlagEmbedding not installed; reranker OFF")
         return None
 
-    cfg = get_config()
     use_gpu = cfg.RERANKER_USE_GPU
     use_fp16 = cfg.RERANKER_USE_FP16
-    RERANKER_PATH = cfg.RERANKER_PATH
 
     device = "cpu"
     if use_gpu:
@@ -333,19 +354,27 @@ def load_reranker():
         use_fp16 = False
 
     try:
+        # Giải phóng cache cũ nếu đổi model
+        if _reranker_cache is not None:
+            del _reranker_cache
+            _reranker_cache = None
+
         try:
-            _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=use_fp16, device=device)
-            rag_logger.model_loading(f"Reranker loaded: {RERANKER_PATH} (device={device}, fp16={use_fp16})")
+            _reranker_cache = FlagReranker(model_path, use_fp16=use_fp16, device=device)
+            rag_logger.model_loading(f"Reranker loaded: {model_path} (device={device}, fp16={use_fp16})")
         except TypeError:
-            _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=use_fp16)
-            rag_logger.model_loading(f"Reranker loaded: {RERANKER_PATH} (fp16={use_fp16}, device param not supported)")
+            _reranker_cache = FlagReranker(model_path, use_fp16=use_fp16)
+            rag_logger.model_loading(f"Reranker loaded: {model_path} (fp16={use_fp16}, device param not supported)")
+        
+        _current_reranker_path = model_path
         return _reranker_cache
     except Exception as e:
         if use_gpu or use_fp16:
             rag_logger.warning("RERANK", f"GPU/FP16 loading failed: {e}, trying CPU fallback")
             try:
-                _reranker_cache = FlagReranker(RERANKER_PATH, use_fp16=False)
-                rag_logger.model_loading(f"Reranker loaded (CPU fallback): {RERANKER_PATH}")
+                _reranker_cache = FlagReranker(model_path, use_fp16=False)
+                rag_logger.model_loading(f"Reranker loaded (CPU fallback): {model_path}")
+                _current_reranker_path = model_path
                 return _reranker_cache
             except Exception as e2:
                 rag_logger.error("RERANK", f"CPU fallback also failed: {e2}; reranker OFF")

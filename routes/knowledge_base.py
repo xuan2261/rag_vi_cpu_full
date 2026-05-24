@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable, List
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from core.auth import require_admin
 from core.kb_pkg.models import GO_LIVE_MIN_SAMPLE_QUERIES
@@ -19,7 +19,16 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Knowledge Base"], dependencies=[Depends(require_admin)])
+router = APIRouter(tags=["Knowledge Base"])
+_ADMIN = [Depends(require_admin)]
+
+
+def _strict_mode() -> str:
+    from core.config_values import get_config
+    mode = get_config().STRICT_CONFIG_SCHEMA
+    if mode == "warn":
+        return "ignore"
+    return "forbid"
 
 
 # These will be set from main app
@@ -48,9 +57,13 @@ class CreateKBRequest(BaseModel):
     display_name: str = ""
     description: str = ""
 
+    model_config = ConfigDict(extra=_strict_mode())
+
 
 class SampleQueriesRequest(BaseModel):
     sample_queries: List[str] = Field(default_factory=list, max_length=50)
+
+    model_config = ConfigDict(extra=_strict_mode())
 
 
 @router.get("/kbs")
@@ -114,6 +127,17 @@ def api_kbs():
     return {"kbs": kbs_list, "kbs_info": kbs_info}
 
 
+@router.get("/kbs/descriptor-status")
+def api_descriptor_status():
+    """Get status of all descriptors, including whether they are stale (admin only)."""
+    kb_manager = get_app_state().kb_manager
+    if kb_manager is None:
+        return error_response(
+            ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503
+        )
+    return {"ok": True, "status": kb_manager.descriptor_status()}
+
+
 @router.get("/kbs/{kb_name}")
 def api_get_kb_info(kb_name: str):
     """Get detailed information about a specific Knowledge Base"""
@@ -129,7 +153,7 @@ def api_get_kb_info(kb_name: str):
     return {"ok": True, "kb_info": kb_info}
 
 
-@router.post("/kbs")
+@router.post("/kbs", dependencies=_ADMIN)
 def api_create_kb(req: CreateKBRequest):
     """Create a new Knowledge Base"""
     kb_manager = get_app_state().kb_manager
@@ -163,7 +187,7 @@ def api_create_kb(req: CreateKBRequest):
         return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to create Knowledge Base '{req.name}'", status_code=500)
 
 
-@router.delete("/kbs/{kb_name}")
+@router.delete("/kbs/{kb_name}", dependencies=_ADMIN)
 def api_delete_kb(kb_name: str, force: bool = Query(False)):
     """Delete a Knowledge Base"""
     kb_manager = get_app_state().kb_manager
@@ -182,7 +206,7 @@ def api_delete_kb(kb_name: str, force: bool = Query(False)):
         return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to delete Knowledge Base '{kb_name}'", status_code=500)
 
 
-@router.post("/build-index")
+@router.post("/build-index", dependencies=_ADMIN)
 def api_build_index(kb: str = Query("default")):
     """Build index for Knowledge Base with enhanced metadata tracking"""
     state = get_app_state()
@@ -220,7 +244,7 @@ def api_check_kb_consistency(kb_name: str):
     return {"ok": True, "consistency_check": consistency_check}
 
 
-@router.post("/kbs/{kb_name}/migrate")
+@router.post("/kbs/{kb_name}/migrate", dependencies=_ADMIN)
 def api_migrate_kb(kb_name: str):
     """Migrate Knowledge Base from legacy structure to new structure"""
     kb_manager = get_app_state().kb_manager
@@ -246,7 +270,7 @@ def api_migrate_kb(kb_name: str):
         return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to migrate KB '{kb_name}'", status_code=500)
 
 
-@router.post("/kbs/migrate-all")
+@router.post("/kbs/migrate-all", dependencies=_ADMIN)
 def api_migrate_all_kbs():
     """Migrate all Knowledge Bases from legacy structure to new structure"""
     kb_manager = get_app_state().kb_manager
@@ -283,7 +307,7 @@ def api_get_kb_statistics():
 # =============================================================================
 
 
-@router.post("/kbs/{kb_name}/generate-samples")
+@router.post("/kbs/{kb_name}/generate-samples", dependencies=_ADMIN)
 def api_generate_kb_samples(kb_name: str, n: int = Query(15, ge=1, le=30)):
     """Generate candidate sample queries for a KB using the local LLM."""
     state = get_app_state()
@@ -340,7 +364,7 @@ def api_generate_kb_samples(kb_name: str, n: int = Query(15, ge=1, le=30)):
     return {"ok": True, **result}
 
 
-@router.post("/kbs/{kb_name}/sample-queries")
+@router.post("/kbs/{kb_name}/sample-queries", dependencies=_ADMIN)
 def api_set_kb_sample_queries(kb_name: str, req: SampleQueriesRequest):
     """Persist admin-approved sample queries; toggles go_live by threshold."""
     if not req.sample_queries:
@@ -428,38 +452,44 @@ def api_get_kb_documents(kb_name: str):
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.delete("/kbs/{kb_name}/documents")
+@router.delete("/kbs/{kb_name}/documents", dependencies=_ADMIN)
 def api_delete_kb_document(kb_name: str, file_path: str = Query(...)):
     """Delete a document from Knowledge Base"""
+    import re
+    from fastapi import HTTPException
+    from core.path_safety import safe_join
+ 
+    # Validate kb_name against strict regex to refuse weird KB names
+    if not re.match(r"^[a-z0-9_-]{1,64}$", kb_name):
+        raise HTTPException(400, "Invalid file path")
+ 
     try:
-        # Validate file path
-        full_path = Path(file_path)
-        if not full_path.exists():
-            return error_response(ErrorCode.NOT_FOUND, f"File not found: {file_path}", status_code=404)
-
-        # Check if file is in the correct KB directory
+        # Check if file is in the correct KB directory using realpath-based containment
         kb_data_dir = DATA_DIR / (kb_name if kb_name != "default" else "")
-        if not str(full_path).startswith(str(kb_data_dir)):
-            return error_response(
-                ErrorCode.VALIDATION_ERROR,
-                "File is not in the specified Knowledge Base directory",
-                status_code=400,
-            )
+        
+        # If absolute path, convert to relative regarding kb_data_dir to satisfy safe_join.
+        # relative_to raises ValueError if path is not inside kb_data_dir (clean 400).
+        path_obj = Path(file_path)
+        if path_obj.is_absolute():
+            rel_path = str(path_obj.relative_to(kb_data_dir))
+        else:
+            rel_path = file_path
 
-        # Delete the file
-        full_path.unlink()
-
+        safe_path = safe_join(kb_data_dir, rel_path)
+        
+        # Collapse delete & existence check to single try/except block to avoid TOCTOU
+        safe_path.unlink()
+ 
         return {
             "ok": True,
             "message": f"Document deleted successfully: {file_path}",
             "kb_name": kb_name,
         }
-    except Exception as e:
-        logger.exception("Unexpected error deleting document")
-        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
+    except (ValueError, OSError):
+        raise HTTPException(400, "Invalid file path")
 
 
-@router.post("/kbs/{kb_name}/upload")
+@router.post("/kbs/{kb_name}/upload", dependencies=_ADMIN)
 def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
     """Upload a document to specific Knowledge Base"""
     kb_manager = get_app_state().kb_manager
@@ -586,3 +616,90 @@ def api_analyze_kb_documents(kb_name: str):
     except Exception as e:
         logger.exception("Unexpected error analyzing documents for KB '%s'", kb_name)
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
+
+
+import time
+from fastapi import status, Response
+
+def precompute_then_flip(kb_name: str):
+    from routes.state import get_app_state
+    from core.kb_descriptor import precompute_for_kb, DescriptorBuilder
+    
+    state = get_app_state()
+    emb = state.get_emb()
+    kb_manager = state.kb_manager
+    
+    try:
+        new_hash = DescriptorBuilder.compute_embedding_model_hash(state.current_emb_path)
+    except Exception:
+        new_hash = None
+        
+    success = precompute_for_kb(
+        kb_name,
+        emb,
+        kb_manager,
+        current_hash=new_hash,
+        expected_go_live=False,
+    )
+    if success:
+        kb_manager.set_go_live(kb_name, True)
+        logger.info(f"Successfully eager precomputed and flipped go_live=True for KB {kb_name}")
+    else:
+        kb_manager.set_go_live(kb_name, True)
+        logger.warning(f"Eager precompute failed for KB {kb_name}, but go_live=True was flipped anyway (will use lazy fallback).")
+        raise RuntimeError("Eager precompute failed")
+
+
+@router.post("/kbs/{kb_name}/go-live", status_code=202, dependencies=_ADMIN)
+def api_go_live_kb(kb_name: str, response: Response):
+    """Transition a Knowledge Base to go_live with eager descriptor pre-compute."""
+    state = get_app_state()
+    kb_manager = state.kb_manager
+    if kb_manager is None:
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
+        
+    if not kb_manager.kb_exists(kb_name):
+        return error_response(ErrorCode.NOT_FOUND, f"Knowledge Base '{kb_name}' not found", status_code=404)
+        
+    descriptor = kb_manager.get_descriptor(kb_name) or {}
+    sample_queries = descriptor.get("sample_queries") or []
+    if len(sample_queries) < GO_LIVE_MIN_SAMPLE_QUERIES:
+        return error_response(
+            ErrorCode.VALIDATION_ERROR,
+            f"KB '{kb_name}' has only {len(sample_queries)} sample queries, minimum {GO_LIVE_MIN_SAMPLE_QUERIES} required to go live.",
+            status_code=400
+        )
+        
+    fut = state.kb_descriptor_executor.submit(precompute_then_flip, kb_name)
+    state.kb_precompute_status[kb_name] = (fut, time.time())
+    
+    response.status_code = status.HTTP_202_ACCEPTED
+    return {
+        "ok": True,
+        "message": f"Go-live transition scheduled for KB '{kb_name}'",
+        "status_url": f"/kbs/{kb_name}/go-live/status",
+    }
+
+
+@router.get("/kbs/{kb_name}/go-live/status")
+def api_go_live_status(kb_name: str):
+    """Poll status of eager precompute for a KB."""
+    state = get_app_state()
+    status_entry = state.kb_precompute_status.get(kb_name)
+    if status_entry is None:
+        return error_response(ErrorCode.NOT_FOUND, f"No go-live transition found for KB '{kb_name}'", status_code=404)
+        
+    fut, started_at = status_entry
+    elapsed_ms = int((time.time() - started_at) * 1000)
+    
+    if fut.running():
+        return {"ok": True, "state": "running", "elapsed_ms": elapsed_ms}
+    elif fut.done():
+        exc = fut.exception()
+        if exc is None:
+            return {"ok": True, "state": "done", "elapsed_ms": elapsed_ms}
+        else:
+            return {"ok": True, "state": "failed", "error": type(exc).__name__, "elapsed_ms": elapsed_ms}
+    else:
+        return {"ok": True, "state": "pending", "elapsed_ms": elapsed_ms}
+

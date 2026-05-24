@@ -14,7 +14,8 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Embedding & Migration"], dependencies=[Depends(require_admin)])
+router = APIRouter(tags=["Embedding & Migration"])
+_ADMIN = [Depends(require_admin)]
 
 # Dependencies set from main app
 load_emb: Callable = None
@@ -88,7 +89,7 @@ def api_check_all_embedding_consistency():
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.post("/embedding/consistency/fix-all")
+@router.post("/embedding/consistency/fix-all", dependencies=_ADMIN)
 def api_fix_all_embedding_consistency():
     """Rebuild index for all Knowledge Bases with embedding inconsistencies"""
     state = get_app_state()
@@ -216,7 +217,7 @@ def api_compare_embedding_models():
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.post("/embedding/models/validate")
+@router.post("/embedding/models/validate", dependencies=_ADMIN)
 def api_validate_embedding_model(model_path: str = Query(...)):
     """Validate an embedding model before switching"""
     try:

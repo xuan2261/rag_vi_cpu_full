@@ -302,7 +302,7 @@ def add_image_with_caption(slide, img_path, l, t, w, h,
 
 # ─── Generate Diagrams ───────────────────────────────────────────────────────
 
-DIAGRAM_DIR = "D:\\NCKH_2025\\rag_vi_cpu_full\\diagrams_competition"
+DIAGRAM_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diagrams_competition")
 os.makedirs(DIAGRAM_DIR, exist_ok=True)
 
 print("Using pre-generated diagrams from diagrams_competition/")
@@ -1182,7 +1182,7 @@ add_textbox(sl, "Sản phẩm dự thi — Cuộc thi Sáng tạo KH&CN 2026",
             font_size=11, color=GOLD, align=PP_ALIGN.CENTER)
 
 # ─── Save ────────────────────────────────────────────────────────────────────
-out_pptx = r"D:\NCKH_2025\rag_vi_cpu_full\BaoCaoThuyetMinh_HVHQ_RAG_Slides_2026.pptx"
+out_pptx = os.path.join(os.path.dirname(os.path.abspath(__file__)), "BaoCaoThuyetMinh_HVHQ_RAG_Slides_2026.pptx")
 prs.save(out_pptx)
 print(f"\n✅ PPTX saved: {out_pptx}")
 print(f"   Total slides: {len(prs.slides)}")

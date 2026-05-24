@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """HVHQ Competition Presentation Generator - 33 slides v2.5.1"""
 import sys
+from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 from pptx import Presentation
 from pptx.util import Inches, Pt
@@ -907,7 +908,7 @@ txt(sl, 'Cuộc thi Sáng tạo KH&CN lần thứ 3 năm 2026', 0.5, 4.55, 9, 0.
 # =====================================================================
 # SAVE
 # =====================================================================
-out_path = 'D:/NCKH_2025/rag_vi_cpu_full/docs/BaoCao_SangTao_KHCN_HVHQ_2026.pptx'
+out_path = str(Path(__file__).resolve().parent.parent / 'docs' / 'BaoCao_SangTao_KHCN_HVHQ_2026.pptx')
 prs.save(out_path)
 print(f'Đã lưu: {out_path}')
 print(f'Tổng số slide: {len(prs.slides)}')

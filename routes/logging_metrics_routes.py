@@ -4,7 +4,9 @@ Logging configuration and metrics API endpoints.
 
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field, ConfigDict
+from typing import Optional, Literal
 
 from core.auth import require_admin
 from core.responses import error_response, ErrorCode
@@ -12,7 +14,53 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Logging"], dependencies=[Depends(require_admin)])
+router = APIRouter(tags=["Logging"])
+_ADMIN = [Depends(require_admin)]
+
+
+def _strict_mode() -> str:
+    from core.config_values import get_config
+    mode = get_config().STRICT_CONFIG_SCHEMA
+    if mode == "warn":
+        return "ignore"
+    return "forbid"
+
+
+def _warn_on_unknown_keys(model_instance: BaseModel, raw_body: dict):
+    defined_keys = set(model_instance.__class__.model_fields.keys())
+    unknown_keys = set(raw_body.keys()) - defined_keys
+    if unknown_keys:
+        logger.warning(f"Detected unknown logging config keys: {unknown_keys}")
+        from core.health import get_metrics
+        get_metrics().inc_counter("config_unknown_keys_total", len(unknown_keys))
+
+
+class LoggingConfigUpdateReq(BaseModel):
+    enabled: Optional[bool] = None
+    level: Optional[Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]] = None
+    to_file: Optional[bool] = None
+    file_path: Optional[str] = Field(None, max_length=4096)
+    
+    # Granular controls
+    model_loading: Optional[bool] = None
+    retrieval_performance: Optional[bool] = None
+    llm_generation: Optional[bool] = None
+    timing_benchmark: Optional[bool] = None
+    model_evaluation: Optional[bool] = None
+    step_debugging: Optional[bool] = None
+    quality_analysis: Optional[bool] = None
+    
+    # Advanced settings
+    trace_level: Optional[bool] = None
+    performance_level: Optional[bool] = None
+    model_eval_level: Optional[bool] = None
+    
+    # Hot reload
+    config_file: Optional[str] = Field(None, max_length=4096)
+    auto_reload: Optional[bool] = None
+    reload_interval: Optional[float] = Field(None, ge=0.1, le=3600.0)
+ 
+    model_config = ConfigDict(extra=_strict_mode())
 
 
 @router.get("/logging/config")
@@ -29,16 +77,24 @@ def api_get_logging_config():
     }
 
 
-@router.post("/logging/config")
-def api_update_logging_config(config_updates: dict):
+@router.post("/logging/config", dependencies=_ADMIN)
+async def api_update_logging_config(req: LoggingConfigUpdateReq, request: Request):
     """Update logging configuration"""
     rag_logger = get_app_state().rag_logger
-
+ 
+    if _strict_mode() == "ignore":
+        try:
+            raw_body = await request.json()
+            _warn_on_unknown_keys(req, raw_body)
+        except Exception:
+            pass
+ 
     try:
+        config_updates = req.model_dump(exclude_none=True)
         for key, value in config_updates.items():
             if hasattr(rag_logger.config, key):
                 setattr(rag_logger.config, key, value)
-
+ 
         rag_logger._setup_loggers()
         rag_logger.save_config()
         return {"ok": True, "message": "Logging configuration updated"}
@@ -71,7 +127,7 @@ def api_get_metrics(category: str | None = None, limit: int = 100):
     return result
 
 
-@router.post("/logging/metrics/clear")
+@router.post("/logging/metrics/clear", dependencies=_ADMIN)
 def api_clear_metrics(category: str | None = None):
     """Clear performance metrics"""
     rag_logger = get_app_state().rag_logger

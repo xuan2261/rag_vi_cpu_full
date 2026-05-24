@@ -1,11 +1,11 @@
 {
   "version": "2.0",
-  "created_at": "2025-09-19T13:49:06.358213",
-  "updated_at": "2026-04-19T10:42:14.956588",
+  "created_at": "2026-05-23T11:04:58.395893",
+  "updated_at": "2026-05-23T19:39:31.611589",
   "model_settings": {
-    "llm_model_path": "D:\\NCKH_2025\\rag_vi_cpu_full\\models\\model\\Qwen3-1.7B-Q4_K_M.gguf",
-    "embedding_model_path": "D:\\NCKH_2025\\rag_vi_cpu_full\\models\\embedding\\vietnamese-bi-encoder",
-    "reranker_model_path": "d:\\NCKH_2025\\rag_vi_cpu_full\\models\\bge-reranker-v2-m3",
+    "llm_model_path": "models/model/Arcee-VyLinh.Q4_K_M.gguf",
+    "embedding_model_path": "vietnamese-bi-encoder",
+    "reranker_model_path": "models/bge-reranker-v2-m3",
     "normalize_embeddings": true
   },
   "ui_settings": {

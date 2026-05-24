@@ -15,7 +15,8 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["System"], dependencies=[Depends(require_admin)])
+router = APIRouter(tags=["System"])
+_ADMIN = [Depends(require_admin)]
 
 # Dependencies set from main app
 DATA_DIR = None

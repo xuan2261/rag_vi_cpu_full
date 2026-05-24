@@ -29,6 +29,7 @@ class ResolverDecision:
     from_session_lock: bool = False
     routing_decision: Optional[Any] = None
     query_embedding: Optional[np.ndarray] = None
+    mode_downgrade: bool = False
 
 
 def _encode_query(embedding, query: str) -> Optional[np.ndarray]:
@@ -102,18 +103,24 @@ def _route_via_kb_router(
         return None
 
 
+_DOWNGRADE_TO_DISAMBIGUATE = object()
+
+
 def _maybe_tiebreak(
     kb_router, query: str, decision, search_fn, rerank_fn, top_k: int
-) -> Optional[str]:
+) -> Optional[Any]:
     candidates = decision.top3_candidates[:2] if decision.top3_candidates else []
     if not candidates or search_fn is None or kb_router is None:
         return None
     try:
-        return kb_router.resolve_tiebreak(
+        winner = kb_router.resolve_tiebreak(
             query, candidates, search_fn, rerank_fn, top_k=top_k
         )
+        if winner is None:
+            return _DOWNGRADE_TO_DISAMBIGUATE
+        return winner
     except Exception:
-        return None
+        return _DOWNGRADE_TO_DISAMBIGUATE
 
 
 def _update_session(
@@ -171,11 +178,20 @@ def resolve_kb(
     mode = getattr(routed.mode, "value", routed.mode)
     kb_name = routed.kb_name
 
+    mode_downgrade = False
     if mode == "rerank_tiebreak":
         winner = _maybe_tiebreak(
             kb_router, query, routed, search_fn, rerank_fn, top_k
         )
-        kb_name = winner or kb_name
+        if winner is _DOWNGRADE_TO_DISAMBIGUATE:
+            mode = "disambiguate"
+            kb_name = None
+            mode_downgrade = True
+            routed.mode = "disambiguate"
+            routed.kb_name = None
+            routed.mode_downgrade = True
+        else:
+            kb_name = winner or kb_name
 
     if mode == "disambiguate":
         return ResolverDecision(
@@ -186,6 +202,7 @@ def resolve_kb(
             margin=routed.margin,
             routing_decision=routed,
             query_embedding=query_emb,
+            mode_downgrade=mode_downgrade,
         )
 
     _update_session(session_kb_store, session_id, kb_name, routed, query_emb)
@@ -198,6 +215,7 @@ def resolve_kb(
         margin=routed.margin,
         routing_decision=routed,
         query_embedding=query_emb,
+        mode_downgrade=mode_downgrade,
     )
 
 

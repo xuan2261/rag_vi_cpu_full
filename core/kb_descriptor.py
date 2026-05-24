@@ -91,4 +91,59 @@ class DescriptorBuilder:
             return "unknown"
 
 
-__all__ = ["DescriptorBuilder"]
+def precompute_for_kb(
+    kb_name: str,
+    embedding,
+    kb_manager,
+    *,
+    current_hash: Optional[str] = None,
+    expected_go_live: bool = False,
+) -> bool:
+    """Pre-computes descriptor vector for a KB and persists it atomically.
+    Re-reads metadata under lock to ensure it hasn't changed.
+    """
+    if not kb_manager.kb_exists(kb_name):
+        rag_logger.warning("KB_DESCRIPTOR", f"precompute_for_kb: KB {kb_name} not found")
+        return False
+        
+    kb_info = kb_manager.get_kb_info(kb_name) or {}
+    metadata_dict = kb_info.get("metadata")
+    if not metadata_dict:
+        return False
+    try:
+        metadata = KBMetadata.from_dict(metadata_dict)
+    except Exception:
+        return False
+        
+    descriptor_text = DescriptorBuilder.compute_descriptor_text(metadata)
+    if not descriptor_text:
+        return False
+        
+    if current_hash is None:
+        from routes.state import get_app_state
+        try:
+            state = get_app_state()
+            current_hash = DescriptorBuilder.compute_embedding_model_hash(state.current_emb_path)
+        except Exception:
+            current_hash = None
+            
+    try:
+        embedded = embedding.encode(descriptor_text)
+        new_vec = [float(x) for x in embedded]
+        
+        success = kb_manager.set_descriptor_vector(
+            kb_name,
+            new_vec,
+            hash=current_hash,
+            expected_go_live=expected_go_live,
+        )
+        return success
+    except Exception as e:
+        rag_logger.warning("KB_DESCRIPTOR", f"Failed eager precompute for {kb_name}: {e}", exc_info=True)
+        return False
+
+
+from typing import Optional
+
+__all__ = ["DescriptorBuilder", "precompute_for_kb"]
+

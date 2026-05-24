@@ -25,6 +25,14 @@ DEFAULT_DELTA_LOW = 0.05
 DEFAULT_ABS_FLOOR = 0.30
 
 
+import threading
+from concurrent.futures import Future
+
+_inflight_lock = threading.Lock()
+_inflight: dict[tuple, Future] = {}
+_LAZY_TIMEOUT = 2.0
+
+
 class NoLiveKBCandidates(ValueError):
     """No go_live KB survived filtering (empty pool / all stale / dim mismatch)."""
 
@@ -50,6 +58,7 @@ class RoutingDecision:
     top1_sim: float
     margin: float
     top3_candidates: List[CandidateScore] = field(default_factory=list)
+    mode_downgrade: bool = False
 
 
 def _to_unit_vector(vec) -> Optional[np.ndarray]:
@@ -89,9 +98,16 @@ class KBRouter:
 
     def _is_stale_hash(self, descriptor_hash: Optional[str]) -> bool:
         if not self.current_embedding_model_hash:
-            return False
+            from core.rag_logger import rag_logger
+            if not getattr(self, "_warned_none_hash", False):
+                self._warned_none_hash = True
+                rag_logger.warning(
+                    "KB_ROUTER",
+                    "current_embedding_model_hash is None: treating all candidates as stale (fail closed)",
+                )
+            return True
         if not descriptor_hash:
-            return False
+            return True
         return descriptor_hash != self.current_embedding_model_hash
 
     def _ensure_descriptor_vector(
@@ -99,6 +115,7 @@ class KBRouter:
     ) -> Optional[np.ndarray]:
         from core.kb_descriptor import DescriptorBuilder
         from core.kb_pkg.models import KBMetadata
+        from core.rag_logger import rag_logger
 
         descriptor = self.kb_manager.get_descriptor(kb_name) or {}
         existing = descriptor.get("descriptor_vector")
@@ -118,13 +135,46 @@ class KBRouter:
         descriptor_text = DescriptorBuilder.compute_descriptor_text(metadata)
         if not descriptor_text:
             return None
-        embedded = self.embedding.encode(descriptor_text)
-        new_vec = np.asarray(embedded, dtype=np.float32).tolist()
+
+        # Single-flight check
+        key = (kb_name, self.current_embedding_model_hash)
+        with _inflight_lock:
+            fut = _inflight.get(key)
+            if fut is None:
+                fut = Future()
+                _inflight[key] = fut
+                producer = True
+            else:
+                producer = False
+
+        if producer:
+            try:
+                embedded = self.embedding.encode(descriptor_text)
+                self.kb_manager.set_descriptor_vector(
+                    kb_name,
+                    np.asarray(embedded, dtype=np.float32).tolist(),
+                    hash=self.current_embedding_model_hash,
+                    expected_go_live=True,
+                )
+                fut.set_result(embedded)
+            except Exception as exc:
+                fut.set_exception(exc)
+                raise
+            finally:
+                with _inflight_lock:
+                    _inflight.pop(key, None)
+        
         try:
-            self.kb_manager.set_descriptor_vector(kb_name, new_vec)
-        except Exception:
-            pass
-        return _to_unit_vector(new_vec)
+            res = fut.result(timeout=_LAZY_TIMEOUT)
+            return _to_unit_vector(res)
+        except Exception as e:
+            with _inflight_lock:
+                _inflight.pop(key, None)
+            rag_logger.warning(
+                "KB_ROUTER",
+                f"Failed lazy descriptor vector calculation for {kb_name}: {e}"
+            )
+            return None
 
     def _score_candidates(
         self, query_embedding: np.ndarray
@@ -134,22 +184,39 @@ class KBRouter:
             return []
         query_dim = int(q_unit.shape[0])
         scores: List[CandidateScore] = []
+        stale_count = 0
         for kb_name in self._list_candidate_kbs():
             descriptor = self.kb_manager.get_descriptor(kb_name) or {}
             if not descriptor.get("go_live"):
                 continue
             if self._is_stale_hash(descriptor.get("embedding_model_hash")):
+                stale_count += 1
                 continue
             kb_unit = self._ensure_descriptor_vector(kb_name, query_dim)
             if kb_unit is None or kb_unit.shape[0] != query_dim:
                 continue
             similarity = float(np.dot(q_unit, kb_unit))
             scores.append(CandidateScore(kb_name=kb_name, similarity=similarity))
+        if stale_count > 0:
+            from core.rag_logger import rag_logger
+            rag_logger.warning(
+                "KB_ROUTER",
+                f"Filtered out {stale_count} candidates due to embedding model hash drift in _score_candidates."
+            )
         scores.sort(key=lambda c: c.similarity, reverse=True)
         return scores
 
-    def _decide(self, scored: List[CandidateScore]) -> RoutingDecision:
+    def _decide(self, scored: List[CandidateScore], has_original_candidates: bool = False) -> RoutingDecision:
         if not scored:
+            if has_original_candidates:
+                return RoutingDecision(
+                    kb_name=None,
+                    mode=RoutingMode.DISAMBIGUATE,
+                    confidence=0.0,
+                    top1_sim=0.0,
+                    margin=0.0,
+                    top3_candidates=[],
+                )
             raise NoLiveKBCandidates("No go_live KB candidates available")
         top = scored[0]
         if len(scored) == 1:
@@ -191,7 +258,14 @@ class KBRouter:
         else:
             query_embedding = np.asarray(query_embedding, dtype=np.float32)
         scored = self._score_candidates(query_embedding)
-        return self._decide(scored)
+        
+        has_live = False
+        for kb_name in self._list_candidate_kbs():
+            descriptor = self.kb_manager.get_descriptor(kb_name) or {}
+            if descriptor.get("go_live"):
+                has_live = True
+                break
+        return self._decide(scored, has_original_candidates=has_live)
 
     def route_kb(self, query: str, candidates: Iterable[Any]) -> RoutingDecision:
         """Public surface scoring an explicit list of KBMetadata candidates.
@@ -207,10 +281,14 @@ class KBRouter:
             raise NoLiveKBCandidates("query embedding has zero norm")
         query_dim = int(q_unit.shape[0])
         scores: List[CandidateScore] = []
+        stale_count = 0
+        has_live = False
         for metadata in candidates:
             if not getattr(metadata, "go_live", False):
                 continue
+            has_live = True
             if self._is_stale_hash(getattr(metadata, "embedding_model_hash", None)):
+                stale_count += 1
                 continue
             vec = getattr(metadata, "descriptor_vector", None)
             if vec is None or len(vec) != query_dim:
@@ -220,8 +298,14 @@ class KBRouter:
                 continue
             similarity = float(np.dot(q_unit, kb_unit))
             scores.append(CandidateScore(kb_name=metadata.name, similarity=similarity))
+        if stale_count > 0:
+            from core.rag_logger import rag_logger
+            rag_logger.warning(
+                "KB_ROUTER",
+                f"Filtered out {stale_count} candidates due to embedding model hash drift in route_kb."
+            )
         scores.sort(key=lambda c: c.similarity, reverse=True)
-        return self._decide(scores)
+        return self._decide(scores, has_original_candidates=has_live)
 
     def resolve_tiebreak(
         self,
@@ -230,7 +314,7 @@ class KBRouter:
         search_fn: Callable[[str, str, int], List[dict]],
         rerank_fn: Optional[Callable[[str, List[dict], int], List[dict]]],
         top_k: int = 5,
-    ) -> str:
+    ) -> Optional[str]:
         """Thin delegate — see ``core.kb_router_tiebreak.resolve_tiebreak``."""
         from core.kb_router_tiebreak import resolve_tiebreak as _resolve
 

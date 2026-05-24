@@ -15,6 +15,7 @@ Tác giả: Khoa Kỹ thuật Cơ sở - Học viện Hải quân
 Phiên bản: 1.0 - Application Config System
 """
 
+import os
 import json
 import threading
 from dataclasses import asdict, dataclass
@@ -23,6 +24,11 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from core.rag_logger import rag_logger
+
+
+class ConfigCorruptedError(Exception):
+    """Exception raised when the configuration file is corrupted."""
+    pass
 
 
 @dataclass
@@ -125,6 +131,39 @@ class AppConfig:
         return config
 
 
+from core.atomic_write import _write_text_atomic
+
+
+def _validate_config_path(key: str, value: Any) -> bool:
+    """Xác thực model paths sử dụng _validate_model_path chia sẻ từ routes.models."""
+    whitelist = {"llm_model_path", "embedding_model_path", "reranker_model_path"}
+    
+    # Default-Deny: Chặn bất kỳ key nào kết thúc bằng _path hoặc chứa path nhưng không nằm trong whitelist
+    is_path_key = "path" in key.lower() or key.endswith("_path")
+    if is_path_key and key not in whitelist:
+        rag_logger.warning("CONFIG", f"Rejected untrusted path key: {key}")
+        return False
+        
+    if key in whitelist:
+        try:
+            from routes.models import _validate_model_path
+            from core.config_values import get_config
+            config = get_config()
+            
+            # Giải quyết base directory tương ứng
+            if key == "llm_model_path":
+                _validate_model_path(value, config.LLM_MODELS_DIR, "LLM")
+            elif key == "embedding_model_path":
+                _validate_model_path(value, config.EMBEDDING_MODELS_DIR, "EMBEDDING")
+            elif key == "reranker_model_path":
+                _validate_model_path(value, config.RERANKER_MODELS_DIR, "RERANKER")
+        except Exception as e:
+            rag_logger.warning("CONFIG", f"Path validation failed for {key}={value}: {e}")
+            return False
+            
+    return True
+
+
 class AppConfigManager:
     """Application Configuration Manager"""
     
@@ -144,6 +183,8 @@ class AppConfigManager:
 
             rag_logger.info("CONFIG", f"App Config Manager initialized successfully")
 
+        except ConfigCorruptedError:
+            raise
         except Exception as e:
             rag_logger.error("CONFIG", f"Failed to initialize config manager: {e}")
             import traceback
@@ -165,13 +206,17 @@ class AppConfigManager:
                 rag_logger.info("CONFIG", "No existing config file found, using defaults")
                 self.save_config()  # Create default config file
                 return True
+        except (json.JSONDecodeError, OSError, ValueError) as e:
+            rag_logger.error("CONFIG", f"Corrupted config at {self.config_file}: {e}. "
+                                      f"Restore from VCS or filesystem snapshot.")
+            raise ConfigCorruptedError(f"Corrupted config at {self.config_file}: {e}") from e
         except Exception as e:
             rag_logger.error("CONFIG", f"Failed to load config: {e}")
             self.config = AppConfig()  # Use defaults
             return False
-    
+
     def save_config(self) -> bool:
-        """Save configuration to file"""
+        """Save configuration to file atomically"""
         try:
             rag_logger.debug("CONFIG", f"Attempting to save config to {self.config_file}")
 
@@ -185,9 +230,8 @@ class AppConfigManager:
             # Ensure directory exists
             self.config_file.parent.mkdir(parents=True, exist_ok=True)
 
-            # Write to file
-            with open(self.config_file, 'w', encoding='utf-8') as f:
-                json.dump(config_dict, f, ensure_ascii=False, indent=2)
+            content = json.dumps(config_dict, ensure_ascii=False, indent=2)
+            _write_text_atomic(self.config_file, content)
 
             rag_logger.info("CONFIG", f"Successfully saved configuration to {self.config_file}")
             return True
@@ -307,6 +351,10 @@ class AppConfigManager:
     
     def set_setting(self, key: str, value: Any) -> bool:
         """Set a specific setting value"""
+        # Validate path keys first (fail closed)
+        if not _validate_config_path(key, value):
+            return False
+
         try:
             rag_logger.debug("CONFIG", f"Acquiring lock to set {key} = {value}")
 
@@ -339,12 +387,9 @@ class AppConfigManager:
                     rag_logger.debug("CONFIG", f"Set custom setting: {key}")
 
                 rag_logger.debug("CONFIG", f"About to save config after setting {key}")
-
-            # Save config outside of the lock to prevent deadlock
-            rag_logger.debug("CONFIG", f"Lock released, saving config for {key}")
-            result = self.save_config()
-            rag_logger.debug("CONFIG", f"Config save result for {key}: {result}")
-            return result
+                result = self.save_config()
+                rag_logger.debug("CONFIG", f"Config save result for {key}: {result}")
+                return result
 
         except Exception as e:
             rag_logger.error("CONFIG", f"Failed to set setting {key}: {e}")

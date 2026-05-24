@@ -268,7 +268,10 @@ def test_silent_route_records_routing_decided_event():
     e = events[0]
     assert e["kb"] == "kb_a"
     assert e["mode"] == "silent"
-    assert e["query"] == "quy chế"
+    assert "query" not in e
+    assert "query_raw" not in e
+    assert e["query_redacted"]["len"] == len("quy chế")
+    assert len(e["query_redacted"]["sha256_16"]) == 16
 
 
 def test_chitchat_does_not_record_routing_event():
