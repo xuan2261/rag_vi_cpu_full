@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 from typing import Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from core.auth import require_admin
 from core.responses import error_response, ErrorCode
@@ -14,8 +14,8 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Embedding & Migration"])
 _ADMIN = [Depends(require_admin)]
+router = APIRouter(tags=["Embedding & Migration"], dependencies=_ADMIN)
 
 # Dependencies set from main app
 load_emb: Callable = None
@@ -89,9 +89,13 @@ def api_check_all_embedding_consistency():
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.post("/embedding/consistency/fix-all", dependencies=_ADMIN)
-def api_fix_all_embedding_consistency():
-    """Rebuild index for all Knowledge Bases with embedding inconsistencies"""
+@router.post("/embedding/consistency/fix-all")
+def api_fix_all_embedding_consistency(response: Response):
+    """Schedule background index rebuilds for all KBs with embedding
+    inconsistencies. The consistency scan is fast and stays synchronous; the
+    heavy rebuilds run on the shared background pool (isolated from the go-live
+    descriptor pool) so the worker stays responsive. Returns 202 with the list
+    of scheduled KBs; poll /build-index/status?kb=... for each."""
     state = get_app_state()
     kb_manager = state.kb_manager
     current_model = state.current_emb_path
@@ -103,8 +107,6 @@ def api_fix_all_embedding_consistency():
         kbs = kb_manager.list_kbs()
 
         inconsistent_kbs = []
-        rebuild_results = {}
-
         for kb_name in kbs:
             consistency_check = kb_manager.check_embedding_consistency(
                 kb_name, current_model
@@ -117,35 +119,21 @@ def api_fix_all_embedding_consistency():
                 "ok": True,
                 "message": "All Knowledge Bases are already consistent",
                 "inconsistent_count": 0,
-                "rebuild_results": {},
+                "scheduled": [],
             }
 
+        from routes.background_rebuild import submit_rebuild
+
         for kb_name in inconsistent_kbs:
-            try:
-                chunks_count = build_index_for_kb(kb_name)
-                rebuild_results[kb_name] = {
-                    "success": True,
-                    "chunks": chunks_count,
-                    "message": f"Successfully rebuilt with {chunks_count} chunks",
-                }
-            except Exception as rebuild_err:
-                logger.warning("Failed to rebuild KB '%s': %s", kb_name, rebuild_err)
-                rebuild_results[kb_name] = {
-                    "success": False,
-                    "error": str(rebuild_err),
-                    "message": f"Failed to rebuild: {str(rebuild_err)}",
-                }
+            submit_rebuild(kb_name, build_index_for_kb)
 
-        success_count = sum(
-            1 for result in rebuild_results.values() if result["success"]
-        )
-
+        response.status_code = status.HTTP_202_ACCEPTED
         return {
             "ok": True,
-            "message": f"Rebuild completed: {success_count}/{len(inconsistent_kbs)} KBs rebuilt successfully",
+            "message": f"Scheduled background rebuild for {len(inconsistent_kbs)} KB(s)",
             "inconsistent_count": len(inconsistent_kbs),
-            "success_count": success_count,
-            "rebuild_results": rebuild_results,
+            "scheduled": inconsistent_kbs,
+            "status_url": "/build-index/status",
         }
     except Exception as e:
         logger.exception("Unexpected error in /embedding/consistency/fix-all")
@@ -217,7 +205,7 @@ def api_compare_embedding_models():
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.post("/embedding/models/validate", dependencies=_ADMIN)
+@router.post("/embedding/models/validate")
 def api_validate_embedding_model(model_path: str = Query(...)):
     """Validate an embedding model before switching"""
     try:

@@ -19,8 +19,13 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Knowledge Base"])
 _ADMIN = [Depends(require_admin)]
+# Router-level admin removed: GET /kbs is a public list-read (the chat UI calls
+# it with no token). Every other route re-applies dependencies=_ADMIN per-route,
+# including sensitive GETs — see tests/test_auth_route_enumeration.py.
+router = APIRouter(tags=["Knowledge Base"])
+
+from .background_rebuild import submit_rebuild, rebuild_status
 
 
 def _strict_mode() -> str:
@@ -53,9 +58,9 @@ def init_kb_dependencies(
 
 
 class CreateKBRequest(BaseModel):
-    name: str
-    display_name: str = ""
-    description: str = ""
+    name: str = Field(..., max_length=128)
+    display_name: str = Field("", max_length=256)
+    description: str = Field("", max_length=2000)
 
     model_config = ConfigDict(extra=_strict_mode())
 
@@ -127,7 +132,7 @@ def api_kbs():
     return {"kbs": kbs_list, "kbs_info": kbs_info}
 
 
-@router.get("/kbs/descriptor-status")
+@router.get("/kbs/descriptor-status", dependencies=_ADMIN)
 def api_descriptor_status():
     """Get status of all descriptors, including whether they are stale (admin only)."""
     kb_manager = get_app_state().kb_manager
@@ -138,7 +143,7 @@ def api_descriptor_status():
     return {"ok": True, "status": kb_manager.descriptor_status()}
 
 
-@router.get("/kbs/{kb_name}")
+@router.get("/kbs/{kb_name}", dependencies=_ADMIN)
 def api_get_kb_info(kb_name: str):
     """Get detailed information about a specific Knowledge Base"""
     kb_manager = get_app_state().kb_manager
@@ -206,29 +211,21 @@ def api_delete_kb(kb_name: str, force: bool = Query(False)):
         return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to delete Knowledge Base '{kb_name}'", status_code=500)
 
 
-@router.post("/build-index", dependencies=_ADMIN)
+@router.post("/build-index", status_code=202, dependencies=_ADMIN)
 def api_build_index(kb: str = Query("default")):
-    """Build index for Knowledge Base with enhanced metadata tracking"""
-    state = get_app_state()
-    rag_logger = state.rag_logger
-    kb_manager = state.kb_manager
-
-    try:
-        n = build_index_for_kb(kb)
-
-        # Get updated KB info if KB Manager is available
-        kb_info = None
-        if kb_manager is not None:
-            kb_info = kb_manager.get_kb_info(kb)
-
-        return {"ok": True, "kb": kb, "chunks": n, "kb_info": kb_info}
-    except Exception as e:
-        rag_logger.error("API", f"Failed to build index for KB {kb}: {e}")
-        logger.exception("Unexpected error in /build-index")
-        return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
+    """Schedule a background index rebuild. Returns 202 immediately; poll
+    /build-index/status?kb=... for progress. Per-kb_name single-flight."""
+    submit_rebuild(kb, build_index_for_kb)
+    return rebuild_status(kb)
 
 
-@router.get("/kbs/{kb_name}/consistency")
+@router.get("/build-index/status", dependencies=_ADMIN)
+def api_build_index_status(kb: str = Query("default")):
+    """Poll the status of a background index rebuild for a KB."""
+    return rebuild_status(kb)
+
+
+@router.get("/kbs/{kb_name}/consistency", dependencies=_ADMIN)
 def api_check_kb_consistency(kb_name: str):
     """Check embedding model consistency for a Knowledge Base"""
     state = get_app_state()
@@ -290,7 +287,7 @@ def api_migrate_all_kbs():
     }
 
 
-@router.get("/kbs/statistics")
+@router.get("/kbs/statistics", dependencies=_ADMIN)
 def api_get_kb_statistics():
     """Get overall statistics for all Knowledge Bases"""
     kb_manager = get_app_state().kb_manager
@@ -408,7 +405,7 @@ def api_set_kb_sample_queries(kb_name: str, req: SampleQueriesRequest):
 # =============================================================================
 
 
-@router.get("/kbs/{kb_name}/documents")
+@router.get("/kbs/{kb_name}/documents", dependencies=_ADMIN)
 def api_get_kb_documents(kb_name: str):
     """Get list of documents in a Knowledge Base"""
     try:
@@ -482,7 +479,7 @@ def api_delete_kb_document(kb_name: str, file_path: str = Query(...)):
  
         return {
             "ok": True,
-            "message": f"Document deleted successfully: {file_path}",
+            "message": "Document deleted successfully",
             "kb_name": kb_name,
         }
     except (ValueError, OSError):
@@ -525,7 +522,7 @@ def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.get("/kbs/{kb_name}/documents/analyze")
+@router.get("/kbs/{kb_name}/documents/analyze", dependencies=_ADMIN)
 def api_analyze_kb_documents(kb_name: str):
     """Analyze documents in Knowledge Base for content insights"""
     try:
@@ -681,7 +678,7 @@ def api_go_live_kb(kb_name: str, response: Response):
     }
 
 
-@router.get("/kbs/{kb_name}/go-live/status")
+@router.get("/kbs/{kb_name}/go-live/status", dependencies=_ADMIN)
 def api_go_live_status(kb_name: str):
     """Poll status of eager precompute for a KB."""
     state = get_app_state()

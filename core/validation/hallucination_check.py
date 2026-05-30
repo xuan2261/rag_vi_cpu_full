@@ -47,6 +47,7 @@ NOT_FOUND_PHRASES = [
 # Token-overlap calibration — golden pairs in
 # tests/_fixtures/hallucination_golden_pairs keep FP/FN below 10% at
 # threshold 0.5.
+GROUNDEDNESS_THRESHOLD = 0.5
 _VI_STOPWORDS = frozenset({
     "la", "va", "co", "cua", "cho", "voi", "tu", "den", "ve",
     "trong", "tren", "duoi", "se", "da", "dang", "khi", "nay",
@@ -99,6 +100,7 @@ def is_not_found_response(response: str) -> bool:
 
 
 __all__ = [
+    "GROUNDEDNESS_THRESHOLD",
     "HALLUCINATION_PHRASES",
     "NOT_FOUND_PHRASES",
     "assess_hallucination_risk",

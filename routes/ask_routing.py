@@ -112,9 +112,10 @@ def maybe_resolve_auto_kb(req, state) -> AutoRoutingOutcome:
         return AutoRoutingOutcome(resolved_kb=decision.kb_name or "default")
 
     if decision.mode == "chitchat":
+        from core.output_safety import sanitize_answer
         return AutoRoutingOutcome(
             early_response={
-                "answer": decision.chitchat_response or "",
+                "answer": sanitize_answer(decision.chitchat_response or ""),
                 "citations": [],
                 "mode": "chitchat",
                 "kb": None,

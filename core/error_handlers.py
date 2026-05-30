@@ -34,6 +34,25 @@ GENERIC_500_MESSAGE = (
     "with the correlation_id below."
 )
 
+# Strip filesystem paths that would leak host layout (drive letters, usernames,
+# model filenames). Route-style paths like /api/v1/health are NOT sensitive and
+# must survive — only redact Windows drive paths and POSIX paths rooted at a
+# known sensitive directory.
+_WINDOWS_PATH_RE = re.compile(r"[A-Za-z]:\\[^\s'\"]*")
+_POSIX_SENSITIVE_PATH_RE = re.compile(
+    r"/(?:home|Users|root|tmp|var|opt|etc|mnt|usr)/[^\s'\"]*"
+)
+_REDACTED = "<path>"
+
+
+def _redact_paths(text: str) -> str:
+    """Replace absolute filesystem paths in a message with a placeholder."""
+    if not text:
+        return text
+    text = _WINDOWS_PATH_RE.sub(_REDACTED, text)
+    text = _POSIX_SENSITIVE_PATH_RE.sub(_REDACTED, text)
+    return text
+
 
 def _correlation_id_for(request: Request) -> str:
     """Echo a valid inbound UUID4 X-Request-ID; otherwise mint a fresh one.
@@ -95,8 +114,10 @@ def register_exception_handlers(app: FastAPI) -> None:
                 status_code=exc.status_code,
                 correlation_id=cid,
             )
-        # 4xx: detail is the contract — pass it through
+        # 4xx: detail is the contract — pass it through, but never leak
+        # absolute filesystem paths (an OSError detail can carry one).
         detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
+        detail = _redact_paths(detail)
         return _envelope(
             code=f"HTTP_{exc.status_code}",
             message=detail,

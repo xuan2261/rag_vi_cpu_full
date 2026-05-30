@@ -328,6 +328,11 @@ def get_pipeline_config(query: str) -> dict:
             "max_tokens": 1200,
             "use_reranker": True,
             "complexity": "simple",
+            # Simple/factoid queries lean more on lexical (BM25) match, so a
+            # slightly lower FAISS weight. Complexity→alpha mapping; true
+            # per-intent alpha (legal/tech/def in config/intents.yaml) would
+            # need semantic_router wired into _do_retrieval — a follow-up.
+            "alpha": 0.7,
         }
     else:
         return {
@@ -335,5 +340,7 @@ def get_pipeline_config(query: str) -> dict:
             "max_tokens": 1500,
             "use_reranker": True,
             "complexity": "complex",
+            # Complex/multi-clause queries lean more on semantic (FAISS) match.
+            "alpha": 0.85,
         }
 

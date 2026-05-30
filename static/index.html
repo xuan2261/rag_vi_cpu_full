@@ -16,41 +16,41 @@
         <style>
             :root {
                 --radius: 12px;
-                --transition: all 0.3s ease;
+                --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
             }
 
-            /* Dark Theme (default) */
+            /* Dark Theme (Navy Marine Premium) */
             [data-theme="dark"] {
-                --bg-primary: #0f0f23;
-                --bg-secondary: #1a1a2e;
-                --bg-chat: #16213e;
-                --bg-user: #2d3748;
-                --bg-assistant: #1a202c;
-                --text-primary: #ffffff;
-                --text-secondary: #a0aec0;
-                --text-muted: #718096;
-                --accent: #4299e1;
-                --accent-hover: #3182ce;
-                --border: #2d3748;
-                --shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-                --logo-bg: linear-gradient(135deg, #4299e1, #667eea);
+                --bg-primary: #0a1128;      /* Xanh hải quân sâu thẳm */
+                --bg-secondary: #101f42;    /* Xanh navy đậm cho sidebar */
+                --bg-chat: #0d1b3e;         /* Nền hội thoại */
+                --bg-user: #1e295d;         /* Khung chat người dùng */
+                --bg-assistant: #11224d;    /* Khung chat AI trợ lý */
+                --text-primary: #f8fafc;
+                --text-secondary: #cbd5e1;
+                --text-muted: #64748b;
+                --accent: #00f2fe;          /* Xanh ngọc biển công nghệ sáng */
+                --accent-hover: #00d2da;
+                --border: #1e295d;
+                --shadow: 0 10px 30px -10px rgba(0, 242, 254, 0.15);
+                --logo-bg: linear-gradient(135deg, #1e3a8a, #00f2fe);
             }
 
-            /* Light Theme */
+            /* Light Theme (Sea Breeze Premium) */
             [data-theme="light"] {
-                --bg-primary: #ffffff;
-                --bg-secondary: #f8fafc;
-                --bg-chat: #f1f5f9;
-                --bg-user: #e2e8f0;
+                --bg-primary: #f8fafc;
+                --bg-secondary: #ffffff;
+                --bg-chat: #f0f4f8;         /* Xanh biển nhạt dịu mắt */
+                --bg-user: #dbeafe;         /* Khung chat user màu xanh dương nhẹ */
                 --bg-assistant: #ffffff;
-                --text-primary: #1a202c;
-                --text-secondary: #4a5568;
-                --text-muted: #718096;
-                --accent: #3182ce;
-                --accent-hover: #2c5aa0;
-                --border: #e2e8f0;
-                --shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-                --logo-bg: linear-gradient(135deg, #3182ce, #4299e1);
+                --text-primary: #0f172a;
+                --text-secondary: #334155;
+                --text-muted: #64748b;
+                --accent: #0d9488;          /* Xanh ngọc lục bảo biển */
+                --accent-hover: #0f766e;
+                --border: #cbd5e1;
+                --shadow: 0 10px 25px -5px rgba(13, 148, 136, 0.1);
+                --logo-bg: linear-gradient(135deg, #0d9488, #14b8a6);
             }
 
             * {
@@ -61,8 +61,8 @@
 
             body {
                 font-family:
-                    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-                    sans-serif;
+                    "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                    "Helvetica Neue", Arial, sans-serif;
                 background: var(--bg-primary);
                 color: var(--text-primary);
                 height: 100vh;
@@ -303,16 +303,33 @@
                 font-weight: 500;
                 cursor: pointer;
                 transition: var(--transition);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+            }
+
+            .btn:active, .send-btn:active, .theme-toggle:active {
+                transform: scale(0.96) !important;
+            }
+
+            .btn-icon {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
             }
 
             .btn-primary {
                 background: var(--accent);
                 color: white;
+                box-shadow: 0 4px 12px rgba(0, 242, 254, 0.15);
             }
 
             .btn-primary:hover {
                 background: var(--accent-hover);
-                transform: translateY(-1px);
+                transform: translateY(-2px);
+                box-shadow: 0 6px 15px rgba(0, 242, 254, 0.25);
             }
 
             .btn-secondary {
@@ -323,7 +340,7 @@
 
             .btn-secondary:hover {
                 background: var(--border);
-                transform: translateY(-1px);
+                transform: translateY(-2px);
             }
 
             .btn-danger {
@@ -333,7 +350,7 @@
 
             .btn-danger:hover {
                 background: #c53030;
-                transform: translateY(-1px);
+                transform: translateY(-2px);
             }
 
             .btn-success {
@@ -343,7 +360,7 @@
 
             .btn-success:hover {
                 background: #2f855a;
-                transform: translateY(-1px);
+                transform: translateY(-2px);
             }
 
             .btn-warning {
@@ -353,7 +370,7 @@
 
             .btn-warning:hover {
                 background: #b7791f;
-                transform: translateY(-1px);
+                transform: translateY(-2px);
             }
 
             /* KB Management Styles */
@@ -1236,35 +1253,33 @@
             .citations {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 6px;
+                gap: 8px;
                 margin-top: 12px;
+                padding-top: 12px;
+                border-top: 1px dashed var(--border);
             }
 
             .citation {
-                background: var(--bg-chat);
+                background: rgba(0, 242, 254, 0.05);
                 color: var(--text-secondary);
                 padding: 6px 12px;
-                border-radius: 16px;
+                border-radius: 20px;
                 font-size: 12px;
                 cursor: pointer;
-                border: 1px solid var(--border);
-                transition: all 0.3s ease;
+                border: 1px solid rgba(0, 242, 254, 0.15);
+                transition: var(--transition);
                 font-weight: 500;
                 display: inline-flex;
                 align-items: center;
-                gap: 4px;
+                gap: 6px;
             }
 
             .citation:hover {
-                background: var(--accent);
-                color: white;
-                transform: translateY(-1px);
-                box-shadow: 0 2px 8px rgba(66, 153, 225, 0.3);
-            }
-
-            .citation::before {
-                content: "📄";
-                font-size: 10px;
+                background: rgba(0, 242, 254, 0.15);
+                color: var(--text-primary);
+                border-color: var(--accent);
+                transform: translateY(-2px);
+                box-shadow: 0 4px 12px rgba(0, 242, 254, 0.2);
             }
 
             /* Enhanced typography for answers */
@@ -1550,6 +1565,99 @@
                     max-width: 85%;
                 }
             }
+
+            /* Upload Drag & Drop Zone */
+            .upload-drag-zone {
+                border: 2px dashed var(--border);
+                border-radius: var(--radius);
+                padding: 24px;
+                text-align: center;
+                background: rgba(0, 242, 254, 0.02);
+                cursor: pointer;
+                transition: var(--transition);
+                margin-bottom: 15px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                font-size: 13px;
+                color: var(--text-secondary);
+            }
+
+            .upload-drag-zone:hover, .upload-drag-zone.dragover {
+                border-color: var(--accent);
+                background: rgba(0, 242, 254, 0.06);
+                color: var(--text-primary);
+                transform: translateY(-1px);
+                box-shadow: var(--shadow);
+            }
+
+            /* Custom Citation Popover Styling */
+            .custom-popover {
+                position: absolute;
+                z-index: 10000;
+                background: var(--bg-secondary);
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                padding: 12px 16px;
+                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), var(--shadow);
+                width: 320px;
+                max-width: calc(100vw - 40px);
+                opacity: 0;
+                visibility: hidden;
+                transition: opacity 0.2s ease, transform 0.2s ease;
+                transform: translateY(8px);
+                pointer-events: none;
+                backdrop-filter: blur(10px);
+                -webkit-backdrop-filter: blur(10px);
+            }
+
+            .custom-popover.show {
+                opacity: 1;
+                visibility: visible;
+                transform: translateY(0);
+                pointer-events: auto;
+            }
+
+            .popover-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin-bottom: 8px;
+                padding-bottom: 6px;
+                border-bottom: 1px solid var(--border);
+                font-weight: 600;
+                font-size: 12px;
+                color: var(--accent);
+            }
+
+            .popover-title {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                max-width: 80%;
+            }
+
+            .popover-score {
+                font-size: 10px;
+                background: var(--border);
+                padding: 2px 6px;
+                border-radius: 10px;
+                color: var(--text-muted);
+            }
+
+            .popover-body {
+                font-size: 12px;
+                color: var(--text-secondary);
+                line-height: 1.5;
+                max-height: 120px;
+                overflow-y: auto;
+                word-wrap: break-word;
+            }
+
+            .popover-body strong {
+                color: var(--accent);
+            }
         </style>
     </head>
 
@@ -1578,7 +1686,7 @@
                         id="themeToggle"
                         title="Chuyển đổi theme"
                     >
-                        🌙
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
                     </button>
                 </div>
 
@@ -1641,14 +1749,14 @@
                                 id="createKbBtn"
                                 style="width: 100%; margin-bottom: 8px"
                             >
-                                ➕ Tạo KB mới
+                                <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Tạo KB mới
                             </button>
                             <button
                                 class="btn btn-secondary btn-small"
                                 id="refreshKbBtn"
                                 style="width: 100%; margin-bottom: 8px"
                             >
-                                🔄 Làm mới danh sách
+                                <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg> Làm mới danh sách
                             </button>
                         </div>
 
@@ -1675,21 +1783,21 @@
                                 id="uploadBtn"
                                 style="width: 100%; margin-bottom: 8px"
                             >
-                                📁 Tải tài liệu
+                                <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"></path></svg> Tải tài liệu
                             </button>
                             <button
                                 class="btn btn-secondary btn-small"
                                 id="rebuild"
                                 style="width: 100%; margin-bottom: 8px"
                             >
-                                🔄 Xây lại chỉ mục
+                                <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg> Xây lại chỉ mục
                             </button>
                             <button
                                 class="btn btn-danger btn-small"
                                 id="clearHistory"
                                 style="width: 100%"
                             >
-                                🗑️ Xóa lịch sử
+                                <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg> Xóa lịch sử
                             </button>
                         </div>
                     </div>
@@ -1726,14 +1834,14 @@
                             target="_blank"
                             class="dashboard-btn"
                         >
-                            📊 Logging Dashboard
+                            <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg> Logging Dashboard
                         </a>
                         <a
                             href="/static/enhanced_debug_dashboard.html"
                             target="_blank"
                             class="dashboard-btn"
                         >
-                            🔍 Enhanced RAG Debug Dashboard
+                            <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg> Enhanced RAG Debug Dashboard
                         </a>
                     </div>
                 </div>
@@ -1741,7 +1849,8 @@
                 <div class="chat-container">
                     <div class="chat-messages" id="chatMessages">
                         <div class="empty-state" id="emptyState">
-                            <h3>👋 Chào mừng đến với HVHQ RAG Assistant</h3>
+                            <svg class="welcome-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 16px;"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"></path><path d="M12 6a3.5 3.5 0 0 0-3.5 3.5v1a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5v-1A3.5 3.5 0 0 0 12 6z"></path><circle cx="9" cy="13" r="1"></circle><circle cx="15" cy="13" r="1"></circle></svg>
+                            <h3>Chào mừng đến với HVHQ RAG Assistant</h3>
                             <p>
                                 Hãy bắt đầu cuộc hội thoại bằng cách đặt câu hỏi
                                 bên dưới
@@ -1756,7 +1865,7 @@
                                         )
                                     "
                                 >
-                                    <h4>📚 Quy chế đào tạo</h4>
+                                    <h4><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5v-15z"></path></svg> Quy chế đào tạo</h4>
                                     <p>Hỏi về quy định học tập, thi cử</p>
                                 </div>
                                 <div
@@ -1767,7 +1876,7 @@
                                         )
                                     "
                                 >
-                                    <h4>🌐 Miễn ngoại ngữ</h4>
+                                    <h4><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg> Miễn ngoại ngữ</h4>
                                     <p>Tìm hiểu điều kiện miễn học</p>
                                 </div>
                                 <div
@@ -1778,7 +1887,7 @@
                                         )
                                     "
                                 >
-                                    <h4>📈 Nâng ngạch</h4>
+                                    <h4><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg> Nâng ngạch</h4>
                                     <p>Hướng dẫn thủ tục nâng ngạch</p>
                                 </div>
                                 <div
@@ -1789,7 +1898,7 @@
                                         )
                                     "
                                 >
-                                    <h4>👨‍🏫 Chức danh</h4>
+                                    <h4><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c0 2 2 3 6 3s6-1 6-3v-5"></path></svg> Chức danh</h4>
                                     <p>Tìm hiểu tiêu chuẩn nghề nghiệp</p>
                                 </div>
                             </div>
@@ -1935,53 +2044,58 @@
                             id="kbInfoTab"
                             onclick="showKbInfoTab()"
                         >
-                            📊 Thông tin
+                            <svg class="btn-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg> Thông tin
                         </button>
                         <button
                             class="btn btn-secondary btn-small"
                             id="kbDocsTab"
                             onclick="showKbDocsTab()"
                         >
-                            📁 Tài liệu
+                            <svg class="btn-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg> Tài liệu
                         </button>
                         <button
                             class="btn btn-secondary btn-small"
                             id="kbAnalysisTab"
                             onclick="showKbAnalysisTab()"
                         >
-                            🔍 Phân tích
+                            <svg class="btn-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg> Phân tích
                         </button>
                     </div>
 
                     <div id="kbDocsContent" style="display: none">
+                        <div class="upload-drag-zone" id="uploadDragZone" onclick="document.getElementById('kbDocUploader').click()">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent); margin-bottom:8px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <div>Kéo & thả tài liệu vào đây hoặc click để chọn tệp</div>
+                            <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Hỗ trợ: PDF, DOC, DOCX, TXT</div>
+                        </div>
+                        <input
+                            type="file"
+                            id="kbDocUploader"
+                            style="display: none"
+                            accept=".pdf,.doc,.docx,.txt"
+                        />
+                        <div id="uploadProgressBarContainer" style="display: none; margin-bottom: 15px; padding: 12px; background: var(--bg-chat); border-radius: 6px; border: 1px solid var(--border);">
+                            <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+                                <span id="uploadStatusText" style="font-weight:500;">Đang tải lên...</span>
+                                <span id="uploadProgressText">0%</span>
+                            </div>
+                            <div style="width:100%; height:6px; background:var(--border); border-radius:3px; overflow:hidden;">
+                                <div id="uploadProgressBar" style="width:0%; height:100%; background:var(--accent); transition:width 0.2s ease;"></div>
+                            </div>
+                        </div>
                         <div
                             style="
                                 display: flex;
                                 gap: 10px;
                                 margin-bottom: 15px;
+                                justify-content: flex-end;
                             "
                         >
-                            <input
-                                type="file"
-                                id="kbDocUploader"
-                                style="display: none"
-                                accept=".pdf,.doc,.docx,.txt"
-                            />
-                            <button
-                                class="btn btn-success btn-small"
-                                onclick="
-                                    document
-                                        .getElementById('kbDocUploader')
-                                        .click()
-                                "
-                            >
-                                📤 Tải tài liệu
-                            </button>
                             <button
                                 class="btn btn-secondary btn-small"
                                 onclick="refreshKbDocuments()"
                             >
-                                🔄 Làm mới
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; margin-right:4px;"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg> Làm mới
                             </button>
                         </div>
                         <div id="kbDocumentsList">
@@ -2093,7 +2207,9 @@
             function updateThemeToggle() {
                 const toggle = document.getElementById("themeToggle");
                 if (toggle) {
-                    toggle.textContent = currentTheme === "dark" ? "☀️" : "🌙";
+                    toggle.innerHTML = currentTheme === "dark" 
+                        ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>`
+                        : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>`;
                     toggle.title =
                         currentTheme === "dark"
                             ? "Chuyển sang giao diện sáng"
@@ -2300,7 +2416,7 @@
                             citationText.length > 60
                                 ? citationText.substring(0, 60) + "..."
                                 : citationText;
-                        return `<span class="citation" data-citation-id="${citationNumber}" title="${escapeHtml(citationText)}">${escapeHtml(shortText)}</span>`;
+                        return `<span class="citation" data-citation-id="${citationNumber}" title="${escapeHtml(citationText)}"><svg class="citation-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; opacity:0.8;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>${escapeHtml(shortText)}</span>`;
                     })
                     .join("");
             }
@@ -2420,6 +2536,12 @@
                                 "data-citation-ref",
                                 String(citationNum),
                             );
+                            if (citation) {
+                                const snippetText = citation.content || citation.text || "";
+                                if (snippetText) span.setAttribute("data-snippet", snippetText);
+                                if (citation.score !== undefined) span.setAttribute("data-score", String(citation.score));
+                                span.setAttribute("data-title", getCitationDisplayText(citation, citationNum));
+                            }
                             span.title =
                                 citation?.title ||
                                 `Nguồn tham khảo ${citationNum}`;
@@ -2732,11 +2854,15 @@
                             "data-citation-id",
                             citationNumber,
                         );
+                        const snippetText = c.content || c.text || "";
+                        if (snippetText) citation.setAttribute("data-snippet", snippetText);
+                        if (c.score !== undefined) citation.setAttribute("data-score", String(c.score));
 
                         const displayText = getCitationDisplayText(
                             c,
                             citationNumber,
                         );
+                        citation.setAttribute("data-title", displayText);
 
                         citation.textContent = displayText;
                         citation.title = displayText;
@@ -3611,6 +3737,98 @@
                 },
             };
 
+            // =============================================================================
+            //                           CITATION POPOVER MANAGER
+            // =============================================================================
+            const PopoverManager = {
+                popover: null,
+                activeTarget: null,
+
+                init() {
+                    if (this.popover) return;
+                    this.popover = document.createElement("div");
+                    this.popover.className = "custom-popover";
+                    this.popover.id = "citationPopover";
+                    document.body.appendChild(this.popover);
+
+                    // Add dynamic delegation on chatMessages container
+                    const chat = document.getElementById("chatMessages");
+                    if (chat) {
+                        chat.addEventListener("mouseover", (e) => {
+                            const target = e.target.closest(".citation, .citation-ref");
+                            if (target) this.show(target);
+                        });
+
+                        chat.addEventListener("mouseout", (e) => {
+                            const target = e.target.closest(".citation, .citation-ref");
+                            if (target) this.hide();
+                        });
+                    }
+                },
+
+                show(target) {
+                    this.activeTarget = target;
+                    const snippet = target.getAttribute("data-snippet") || "Không có đoạn trích chi tiết cho tài liệu này.";
+                    const scoreVal = target.getAttribute("data-score");
+                    const title = target.getAttribute("data-title") || target.title || "Tài liệu tham khảo";
+
+                    const scoreText = scoreVal ? `Độ khớp: ${(parseFloat(scoreVal) * 100).toFixed(1)}%` : "Nguồn tin cậy";
+
+                    this.popover.innerHTML = `
+                        <div class="popover-header">
+                            <span class="popover-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+                            <span class="popover-score">${escapeHtml(scoreText)}</span>
+                        </div>
+                        <div class="popover-body">
+                            ${this.highlightKeywords(escapeHtml(snippet))}
+                        </div>
+                    `;
+
+                    this.popover.classList.add("show");
+                    this.position(target);
+                },
+
+                hide() {
+                    if (this.popover) {
+                        this.popover.classList.remove("show");
+                    }
+                    this.activeTarget = null;
+                },
+
+                position(target) {
+                    const rect = target.getBoundingClientRect();
+                    const popoverRect = this.popover.getBoundingClientRect();
+                    
+                    let top = rect.bottom + window.scrollY + 8;
+                    let left = rect.left + window.scrollX - (popoverRect.width / 2) + (rect.width / 2);
+
+                    // Prevent clipping left/right edges of window
+                    if (left < 10) left = 10;
+                    if (left + popoverRect.width > window.innerWidth - 10) {
+                        left = window.innerWidth - popoverRect.width - 10;
+                    }
+
+                    // Show above target if it clips bottom edge of window
+                    if (rect.bottom + popoverRect.height + 20 > window.innerHeight) {
+                        top = rect.top + window.scrollY - popoverRect.height - 8;
+                    }
+
+                    this.popover.style.top = `${top}px`;
+                    this.popover.style.left = `${left}px`;
+                },
+
+                highlightKeywords(text) {
+                    // Simple highlight for academic terms
+                    const keywords = ["Điều", "Khoản", "Học viện", "Hải quân", "Quy định", "Quy chế", "Giảng viên", "Tiêu chuẩn"];
+                    let highlighted = text;
+                    keywords.forEach(kw => {
+                        const regex = new RegExp(`(${kw})`, "g");
+                        highlighted = highlighted.replace(regex, "<strong>$1</strong>");
+                    });
+                    return highlighted;
+                }
+            };
+
             // Auto-save settings on change
             document.addEventListener("DOMContentLoaded", () => {
                 SettingsManager.applyToUI();
@@ -4226,23 +4444,25 @@
                     }
 
                     // Determine KB icon based on name or type
-                    let kbIcon = "📚";
-                    if (kb.name === "default") kbIcon = "🏠";
-                    else if (
+                    let kbIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; display:inline-block;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5v-15z"></path></svg>`;
+                    if (kb.name === "default") {
+                        kbIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; display:inline-block;"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>`;
+                    } else if (
                         kb.name.includes("regulation") ||
                         kb.name.includes("quy")
-                    )
-                        kbIcon = "📋";
-                    else if (
+                    ) {
+                        kbIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; display:inline-block;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>`;
+                    } else if (
                         kb.name.includes("law") ||
                         kb.name.includes("luat")
-                    )
-                        kbIcon = "⚖️";
-                    else if (
+                    ) {
+                        kbIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; display:inline-block;"><path d="M12 22a7 7 0 0 0 5-2 7 7 0 0 0 2-5h-3a4 4 0 0 1-4 4 4 4 0 0 1-4-4H4a7 7 0 0 0 2 5 7 7 0 0 0 5 2z"></path><path d="M12 2v15"></path><path d="M12 2L9 5h6L12 2z"></path></svg>`;
+                    } else if (
                         kb.name.includes("guide") ||
                         kb.name.includes("huong")
-                    )
-                        kbIcon = "📖";
+                    ) {
+                        kbIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle; display:inline-block;"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>`;
+                    }
 
                     // Determine status
                     const statusClass = kb.has_index ? "indexed" : "building";
@@ -4258,12 +4478,12 @@
             </div>
             <div class="kb-card-actions">
               <button class="kb-card-btn" onclick="showKBInfo('${kb.name}')" title="Xem thông tin">
-                ℹ️
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
               </button>
               <button class="kb-card-btn" onclick="rebuildKB('${kb.name}')" title="Rebuild index">
-                🔄
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
               </button>
-              ${kb.name !== "default" ? `<button class="kb-card-btn" onclick="confirmDeleteKB('${kb.name}')" title="Xóa KB">🗑️</button>` : ""}
+              ${kb.name !== "default" ? `<button class="kb-card-btn" onclick="confirmDeleteKB('${kb.name}')" title="Xóa KB"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>` : ""}
             </div>
           </div>
           <div class="kb-card-info">
@@ -4400,6 +4620,7 @@
                     "none";
 
                 loadKbDocuments();
+                setTimeout(initDragAndDrop, 50); // Delay slightly to ensure element is in DOM
             }
 
             function showKbAnalysisTab() {
@@ -4465,7 +4686,7 @@
               <div style="flex: 1; min-width: 0;">
                 <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">
                   ${doc.filename}
-                  ${!doc.exists ? ' <span style="color: #e53e3e;">❌ Không tồn tại</span>' : ""}
+                  ${!doc.exists ? ' <span style="color: #e53e3e; font-size:11px; font-weight:500; display:inline-flex; align-items:center; gap:2px;"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>Không tồn tại</span>' : ""}
                 </div>
                 <div style="font-size: 12px; color: var(--text-muted);">
                   ${doc.size_mb} MB • ${doc.text_length.toLocaleString()} ký tự
@@ -4473,8 +4694,8 @@
                 </div>
               </div>
               <div style="display: flex; gap: 5px; margin-left: 10px;">
-                <button class="kb-action-btn btn-danger" onclick="deleteKbDocument('${doc.path}')" title="Xóa tài liệu">
-                  🗑️
+                <button class="kb-action-btn btn-danger" onclick="deleteKbDocument('${doc.path}')" title="Xóa tài liệu" style="display:flex; align-items:center; justify-content:center;">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
               </div>
             </div>
@@ -4504,13 +4725,13 @@
                     const data = await response.json();
 
                     if (data.ok) {
-                        alert("✅ Xóa tài liệu thành công!");
+                        showNotification("✅ Xóa tài liệu thành công!", "success");
                         loadKbDocuments(); // Refresh documents list
                     } else {
-                        alert(`❌ Lỗi xóa tài liệu: ${data.error}`);
+                        showNotification(`❌ Lỗi xóa tài liệu: ${data.error}`, "error");
                     }
                 } catch (error) {
-                    alert(`❌ Lỗi xóa tài liệu: ${error.message}`);
+                    showNotification(`❌ Lỗi xóa tài liệu: ${error.message}`, "error");
                 }
             }
 
@@ -4518,36 +4739,103 @@
                 loadKbDocuments();
             }
 
-            // Document upload handler
-            document.getElementById("kbDocUploader").onchange = async (e) => {
-                const file = e.target.files[0];
+            // File upload logic with real-time progress and drag-and-drop
+            function uploadFile(file) {
                 if (!file || !currentKbName) return;
 
-                try {
-                    const formData = new FormData();
-                    formData.append("file", file);
+                const progressContainer = document.getElementById("uploadProgressBarContainer");
+                const progressBar = document.getElementById("uploadProgressBar");
+                const progressText = document.getElementById("uploadProgressText");
+                const statusText = document.getElementById("uploadStatusText");
 
-                    const response = await fetch(
-                        `/kbs/${currentKbName}/upload`,
-                        {
-                            method: "POST",
-                            body: formData,
-                        },
-                    );
+                // Show progress bar
+                progressContainer.style.display = "block";
+                statusText.textContent = "Đang tải lên...";
+                progressBar.style.width = "0%";
+                progressText.textContent = "0%";
 
-                    const data = await response.json();
+                const formData = new FormData();
+                formData.append("file", file);
 
-                    if (data.ok) {
-                        alert(
-                            `✅ Tải tài liệu thành công!\nFile: ${data.filename}\nKích thước: ${(data.size_bytes / 1024 / 1024).toFixed(2)} MB`,
-                        );
-                        loadKbDocuments(); // Refresh documents list
-                    } else {
-                        alert(`❌ Lỗi tải tài liệu: ${data.error}`);
+                const xhr = new XMLHttpRequest();
+                xhr.open("POST", `/kbs/${currentKbName}/upload`, true);
+
+                // Track upload progress
+                xhr.upload.onprogress = (e) => {
+                    if (e.lengthComputable) {
+                        const percent = Math.round((e.loaded / e.total) * 100);
+                        progressBar.style.width = `${percent}%`;
+                        progressText.textContent = `${percent}%`;
+                        if (percent === 100) {
+                            statusText.textContent = "Đang xử lý chỉ mục tài liệu...";
+                        }
                     }
-                } catch (error) {
-                    alert(`❌ Lỗi tải tài liệu: ${error.message}`);
-                } finally {
+                };
+
+                xhr.onload = () => {
+                    progressContainer.style.display = "none";
+                    if (xhr.status === 200) {
+                        try {
+                            const data = JSON.parse(xhr.responseText);
+                            if (data.ok) {
+                                showNotification(
+                                    `✅ Tải tài liệu thành công!\nFile: ${data.filename} (${(data.size_bytes / 1024 / 1024).toFixed(2)} MB)`,
+                                    "success"
+                                );
+                                loadKbDocuments(); // Refresh documents list
+                            } else {
+                                showNotification(`❌ Lỗi tải tài liệu: ${data.error}`, "error");
+                            }
+                        } catch (e) {
+                            showNotification("❌ Phản hồi từ máy chủ không hợp lệ.", "error");
+                        }
+                    } else {
+                        showNotification(`❌ Lỗi tải tài liệu: HTTP ${xhr.status}`, "error");
+                    }
+                };
+
+                xhr.onerror = () => {
+                    progressContainer.style.display = "none";
+                    showNotification("❌ Lỗi kết nối mạng khi tải tài liệu.", "error");
+                };
+
+                xhr.send(formData);
+            }
+
+            // Drag and drop event listeners
+            function initDragAndDrop() {
+                const dragZone = document.getElementById("uploadDragZone");
+                if (!dragZone) return;
+
+                ["dragenter", "dragover"].forEach(eventName => {
+                    dragZone.addEventListener(eventName, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dragZone.classList.add("dragover");
+                    }, false);
+                });
+
+                ["dragleave", "drop"].forEach(eventName => {
+                    dragZone.addEventListener(eventName, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dragZone.classList.remove("dragover");
+                    }, false);
+                });
+
+                dragZone.addEventListener("drop", (e) => {
+                    const dt = e.dataTransfer;
+                    const files = dt.files;
+                    if (files && files[0]) {
+                        uploadFile(files[0]);
+                    }
+                }, false);
+            }
+
+            // Document upload handler
+            document.getElementById("kbDocUploader").onchange = (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    uploadFile(e.target.files[0]);
                     e.target.value = ""; // Clear file input
                 }
             };

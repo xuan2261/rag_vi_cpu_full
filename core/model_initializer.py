@@ -21,11 +21,40 @@ _llm_cache = None
 _emb_cache = None
 _reranker_cache = None
 _cache_lock = threading.Lock()
+# Dedicated lock for the reranker cache — load_reranker is called per-request
+# (pipeline_executor) and on runtime swap (models.py); without it a concurrent
+# load double-constructs a multi-GB model (OOM) or a reader sees None.
+_reranker_cache_lock = threading.Lock()
 
 # Current model paths
 _current_llm_path = ""
 _current_emb_path = ""
 _current_reranker_path = ""
+
+# n_ctx precedence (decision 2026-05-30, option A): env CTX_LEN wins.
+# RAGConfig.CTX_LEN (env) is authoritative; app_config.json 'context_length' is
+# only a fallback consulted when CTX_LEN is still at its default (treated as
+# unset). DEFAULT_CTX_LEN is single-sourced from config_values (the sentinel
+# that means "env unset").
+from core.config_values import DEFAULT_CTX_LEN
+
+
+def resolve_context_length(config, app_config) -> int:
+    """Resolve n_ctx with env-wins precedence.
+
+    env (config.CTX_LEN) is authoritative. app_config.json 'context_length' is
+    consulted ONLY when env is still at its default (DEFAULT_CTX_LEN, i.e. unset).
+    A missing/failing app_config never raises — it falls back to the env value.
+    """
+    env_ctx = getattr(config, "CTX_LEN", DEFAULT_CTX_LEN)
+    if env_ctx != DEFAULT_CTX_LEN:
+        return env_ctx
+    try:
+        app_value = app_config.get_setting("context_length")
+    except Exception as e:
+        rag_logger.warning("MODEL", f"Failed to get context_length from app config: {e}")
+        return env_ctx
+    return app_value or env_ctx
 
 
 def init_model_paths(llm_path: str, emb_path: str, reranker_path: str = ""):
@@ -140,15 +169,14 @@ def load_llm(model_path=None):
                 previous_path = _current_llm_path
                 _llm_cache = None
 
-                # Get context length from app config or use default
+                # Get context length — env CTX_LEN wins, app_config is fallback.
                 from core.app_config import get_app_config
-                context_length = config.CTX_LEN
                 try:
-                    app_config = get_app_config()
-                    context_length = app_config.get_setting("context_length") or config.CTX_LEN
-                    rag_logger.model_loading(f"Using context_length from config: {context_length}")
+                    context_length = resolve_context_length(config, get_app_config())
                 except Exception as e:
-                    rag_logger.warning("MODEL", f"Failed to get context_length from config: {e}")
+                    rag_logger.warning("MODEL", f"Failed to resolve context_length: {e}")
+                    context_length = config.CTX_LEN
+                rag_logger.model_loading(f"Using context_length: {context_length}")
 
                 # KV cache quantization — map string config to GGML integer type
                 # GGML type enum: f32=0, f16=1, q4_0=2, q5_0=6, q5_1=7, q8_0=8
@@ -319,13 +347,20 @@ def load_emb(model_path=None):
 
 
 def load_reranker(model_path=None):
-    """Load reranker with singleton caching, GPU support, and FP16 optimization."""
+    """Load reranker with singleton caching, GPU support, and FP16 optimization.
+
+    Thread-safe via a dedicated double-checked lock so concurrent per-request
+    calls + a runtime swap don't double-load a multi-GB model. On a failed swap
+    the PREVIOUS working reranker is restored — a bad path must not silently
+    disable reranking until process restart.
+    """
     global _reranker_cache, _current_reranker_path
-    
+
     cfg = get_config()
     if model_path is None:
         model_path = _current_reranker_path or cfg.RERANKER_PATH
 
+    # Fast path: already cached for this path (cheap read, no lock).
     if _reranker_cache is not None and model_path == _current_reranker_path:
         return _reranker_cache
 
@@ -333,51 +368,66 @@ def load_reranker(model_path=None):
         rag_logger.warning("RERANK", "FlagEmbedding not installed; reranker OFF")
         return None
 
-    use_gpu = cfg.RERANKER_USE_GPU
-    use_fp16 = cfg.RERANKER_USE_FP16
+    with _reranker_cache_lock:
+        # Double-check inside the lock — another thread may have just loaded it.
+        if _reranker_cache is not None and model_path == _current_reranker_path:
+            return _reranker_cache
 
-    device = "cpu"
-    if use_gpu:
-        try:
-            import torch
-            if torch.cuda.is_available():
-                device = "cuda"
-                rag_logger.info("RERANK", "GPU detected, using CUDA for reranker")
-            else:
-                rag_logger.info("RERANK", "GPU requested but not available, falling back to CPU")
+        use_gpu = cfg.RERANKER_USE_GPU
+        use_fp16 = cfg.RERANKER_USE_FP16
+
+        device = "cpu"
+        if use_gpu:
+            try:
+                import torch
+                if torch.cuda.is_available():
+                    device = "cuda"
+                    rag_logger.info("RERANK", "GPU detected, using CUDA for reranker")
+                else:
+                    rag_logger.info("RERANK", "GPU requested but not available, falling back to CPU")
+                    use_fp16 = False
+            except ImportError:
+                rag_logger.info("RERANK", "PyTorch not available, using CPU")
                 use_fp16 = False
-        except ImportError:
-            rag_logger.info("RERANK", "PyTorch not available, using CPU")
+
+        if device == "cpu":
             use_fp16 = False
 
-    if device == "cpu":
-        use_fp16 = False
-
-    try:
-        # Giải phóng cache cũ nếu đổi model
-        if _reranker_cache is not None:
-            del _reranker_cache
-            _reranker_cache = None
+        # Save previous working reranker so a failed swap can restore it.
+        previous_cache = _reranker_cache
+        previous_path = _current_reranker_path
+        _reranker_cache = None
 
         try:
-            _reranker_cache = FlagReranker(model_path, use_fp16=use_fp16, device=device)
-            rag_logger.model_loading(f"Reranker loaded: {model_path} (device={device}, fp16={use_fp16})")
-        except TypeError:
-            _reranker_cache = FlagReranker(model_path, use_fp16=use_fp16)
-            rag_logger.model_loading(f"Reranker loaded: {model_path} (fp16={use_fp16}, device param not supported)")
-        
-        _current_reranker_path = model_path
-        return _reranker_cache
-    except Exception as e:
-        if use_gpu or use_fp16:
-            rag_logger.warning("RERANK", f"GPU/FP16 loading failed: {e}, trying CPU fallback")
             try:
-                _reranker_cache = FlagReranker(model_path, use_fp16=False)
-                rag_logger.model_loading(f"Reranker loaded (CPU fallback): {model_path}")
-                _current_reranker_path = model_path
-                return _reranker_cache
-            except Exception as e2:
-                rag_logger.error("RERANK", f"CPU fallback also failed: {e2}; reranker OFF")
-                return None
-        rag_logger.error("RERANK", f"Failed to load: {e}; reranker OFF")
-        return None
+                _reranker_cache = FlagReranker(model_path, use_fp16=use_fp16, device=device)
+                rag_logger.model_loading(f"Reranker loaded: {model_path} (device={device}, fp16={use_fp16})")
+            except TypeError:
+                _reranker_cache = FlagReranker(model_path, use_fp16=use_fp16)
+                rag_logger.model_loading(f"Reranker loaded: {model_path} (fp16={use_fp16}, device param not supported)")
+
+            _current_reranker_path = model_path
+            if previous_cache is not None and previous_cache is not _reranker_cache:
+                del previous_cache
+            return _reranker_cache
+        except Exception as e:
+            if use_gpu or use_fp16:
+                rag_logger.warning("RERANK", f"GPU/FP16 loading failed: {e}, trying CPU fallback")
+                try:
+                    _reranker_cache = FlagReranker(model_path, use_fp16=False)
+                    rag_logger.model_loading(f"Reranker loaded (CPU fallback): {model_path}")
+                    _current_reranker_path = model_path
+                    if previous_cache is not None and previous_cache is not _reranker_cache:
+                        del previous_cache
+                    return _reranker_cache
+                except Exception as e2:
+                    # Total failure — restore the previous working reranker.
+                    _reranker_cache = previous_cache
+                    _current_reranker_path = previous_path
+                    rag_logger.error("RERANK", f"CPU fallback also failed: {e2}; kept previous reranker")
+                    return _reranker_cache
+            # Non-GPU path total failure — restore previous (do NOT leave None).
+            _reranker_cache = previous_cache
+            _current_reranker_path = previous_path
+            rag_logger.error("RERANK", f"Failed to load: {e}; kept previous reranker")
+            return _reranker_cache

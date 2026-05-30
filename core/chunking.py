@@ -151,6 +151,7 @@ def legal_chunk_article_based(
                 meta = {
                     "source": path,
                     "order": order,
+                    "chunk_index": sub_idx,
                     "article": article_full_str,
                     "article_number": article_num,
                     "article_title": article_title.strip(),

@@ -14,8 +14,8 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Logging"])
 _ADMIN = [Depends(require_admin)]
+router = APIRouter(tags=["Logging"], dependencies=_ADMIN)
 
 
 def _strict_mode() -> str:
@@ -77,7 +77,7 @@ def api_get_logging_config():
     }
 
 
-@router.post("/logging/config", dependencies=_ADMIN)
+@router.post("/logging/config")
 async def api_update_logging_config(req: LoggingConfigUpdateReq, request: Request):
     """Update logging configuration"""
     rag_logger = get_app_state().rag_logger
@@ -127,7 +127,7 @@ def api_get_metrics(category: str | None = None, limit: int = 100):
     return result
 
 
-@router.post("/logging/metrics/clear", dependencies=_ADMIN)
+@router.post("/logging/metrics/clear")
 def api_clear_metrics(category: str | None = None):
     """Clear performance metrics"""
     rag_logger = get_app_state().rag_logger

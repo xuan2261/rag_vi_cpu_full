@@ -30,6 +30,10 @@ _TOPIC_SHIFT_THRESHOLD = 0.4
 _PRONOUN_MAX_TOKENS = 15
 _LOCK_WINDOW = 2
 _CENTROID_WINDOW = 3
+# Hard cap on concurrent sessions. Each session holds a ~3KB float32 centroid;
+# without a cap the store leaks slowly over uptime. Generous vs realistic LAN
+# concurrency (tens of users) so eviction is rare.
+MAX_SESSIONS = 2000
 
 
 def _strip_diacritics(text: str) -> str:
@@ -64,6 +68,11 @@ class SessionKBState:
     recent_embeddings: List[np.ndarray] = field(default_factory=list)
     query_centroid: Optional[np.ndarray] = None
     last_updated: float = field(default_factory=time.monotonic)
+    # Separate access-recency timestamp: bumped on every read AND write so LRU
+    # eviction does not drop a conversation kept alive purely via reads
+    # (pronoun follow-ups that inherit the lock). last_updated stays write-only
+    # for TTL expiry semantics.
+    last_accessed: float = field(default_factory=time.monotonic)
 
 
 class SessionKBStore:
@@ -73,10 +82,25 @@ class SessionKBStore:
         self.ttl_seconds = max(0.0, ttl_minutes * 60.0)
         self._sessions: Dict[str, SessionKBState] = {}
         self._lock = threading.RLock()
+        # Strictly-increasing access counter for LRU ordering. time.monotonic()
+        # has coarse resolution (~15ms on Windows) so a tight insert loop ties
+        # many entries; a counter guarantees a total order so an actively-read
+        # session is never tie-evicted. Caller must hold _lock to touch it.
+        self._access_counter = 0
+
+    def _touch_locked(self, state: "SessionKBState") -> None:
+        """Mark a session most-recently-accessed. Caller MUST hold self._lock."""
+        self._access_counter += 1
+        state.last_accessed = self._access_counter
 
     def get(self, session_id: str) -> Optional[SessionKBState]:
         with self._lock:
-            return self._sessions.get(session_id)
+            state = self._sessions.get(session_id)
+            if state is not None:
+                # Active read — bump recency so LRU eviction won't drop a
+                # conversation that is still being referenced.
+                self._touch_locked(state)
+            return state
 
     def update(
         self,
@@ -86,6 +110,9 @@ class SessionKBStore:
         query_embedding: np.ndarray,
     ) -> SessionKBState:
         with self._lock:
+            # Opportunistic expiry on the insert path — no external scheduler.
+            self._sweep_expired_locked()
+
             state = self._sessions.get(session_id)
             if state is None:
                 state = SessionKBState()
@@ -105,6 +132,10 @@ class SessionKBStore:
                 state.query_centroid = stacked.mean(axis=0).astype(np.float32)
             state.locked_kb = self._compute_lock(state)
             state.last_updated = time.monotonic()
+            self._touch_locked(state)
+
+            # Enforce the hard cap with access-recency LRU eviction.
+            self._evict_over_cap_locked()
             return state
 
     @staticmethod
@@ -129,6 +160,9 @@ class SessionKBStore:
             state = self._sessions.get(session_id)
             if state is None or state.locked_kb is None:
                 return None
+            # Active read on a locked session — bump recency so the LRU cap
+            # won't evict a conversation being kept alive by follow-ups.
+            self._touch_locked(state)
             emb = np.asarray(query_embedding, dtype=np.float32)
             topic_shift = (
                 state.query_centroid is not None
@@ -145,15 +179,41 @@ class SessionKBStore:
         with self._lock:
             self._sessions.pop(session_id, None)
 
-    def cleanup_expired(self) -> int:
+    def _sweep_expired_locked(self) -> int:
+        """Drop entries past TTL. Caller MUST hold self._lock."""
         if self.ttl_seconds == float("inf"):
             return 0
         cutoff = time.monotonic() - self.ttl_seconds
+        expired = [
+            sid for sid, state in list(self._sessions.items())
+            if state.last_updated <= cutoff
+        ]
+        for sid in expired:
+            self._sessions.pop(sid, None)
+        return len(expired)
+
+    def _evict_over_cap_locked(self) -> int:
+        """Evict least-recently-ACCESSED entries until at/below MAX_SESSIONS.
+        Caller MUST hold self._lock."""
+        overflow = len(self._sessions) - MAX_SESSIONS
+        if overflow <= 0:
+            return 0
+        # Sort by access recency (oldest first) and drop the overflow.
+        victims = sorted(
+            self._sessions.items(), key=lambda kv: kv[1].last_accessed
+        )[:overflow]
+        for sid, _ in victims:
+            self._sessions.pop(sid, None)
+        return len(victims)
+
+    def sweep_once(self) -> int:
+        """Manually run expiry (test/admin hook). Returns count removed."""
         with self._lock:
-            expired = [sid for sid, state in list(self._sessions.items()) if state.last_updated <= cutoff]
-            for sid in expired:
-                self._sessions.pop(sid, None)
-            return len(expired)
+            return self._sweep_expired_locked()
+
+    def cleanup_expired(self) -> int:
+        with self._lock:
+            return self._sweep_expired_locked()
 
 
 _session_kb_store: Optional[SessionKBStore] = None

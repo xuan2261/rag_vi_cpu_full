@@ -33,6 +33,11 @@ PUBLIC_ALLOWLIST: Set[Tuple[str, str]] = {
     ("GET", "/ask/session/{session_id}"),
     ("DELETE", "/ask/session/{session_id}"),
     ("GET", "/ask/sessions/stats"),
+    # Public read endpoints (Phase 01 / C1 — PUBLIC + REDACT). The chat UI
+    # calls these with no token. GET /models body is path-redacted. Adding
+    # anything else here is a security decision — keep to exactly these two.
+    ("GET", "/kbs"),
+    ("GET", "/models"),
     # Redacted-shape analytics overview — verified safe per Cycle 4 audit
     ("GET", "/api/analytics/overview"),
 }

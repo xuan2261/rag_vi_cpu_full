@@ -286,8 +286,9 @@ async def list_knowledge_bases(
 
         return paginate(kb_list, page=page, page_size=page_size)
 
-    except Exception as e:
-        return error_response(ErrorCode.INTERNAL_ERROR, str(e))
+    except Exception:
+        logger.exception("Error listing knowledge bases")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to list knowledge bases")
 
 
 @router.get("/knowledge-bases/{kb_name}", dependencies=ADMIN_DEP)
@@ -353,8 +354,9 @@ async def list_kb_documents(
 
         return paginate(doc_list, page=page, page_size=page_size)
 
-    except Exception as e:
-        return error_response(ErrorCode.INTERNAL_ERROR, str(e))
+    except Exception:
+        logger.exception("Error listing documents")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to list documents")
 
 
 # =============================================================================
@@ -500,8 +502,9 @@ async def get_analytics_stats():
         from routes.analytics import get_analytics_buffer
         buf = get_analytics_buffer()
         return success_response(buf.get_stats())
-    except Exception as e:
-        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to get analytics stats: {e}")
+    except Exception:
+        logger.exception("Error getting analytics stats")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to get analytics stats")
 
 
 # =============================================================================
@@ -521,8 +524,9 @@ async def get_cache_stats():
         from core.cache import get_all_cache_stats
         stats = get_all_cache_stats()
         return success_response(stats)
-    except Exception as e:
-        return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to get cache stats: {e}")
+    except Exception:
+        logger.exception("Error getting cache stats")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to get cache stats")
 
 
 @router.post("/cache/clear", dependencies=ADMIN_DEP)

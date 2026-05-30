@@ -599,7 +599,11 @@ def multi_hop_context(
         )
         cands = rerank_passages_fn(s, cands, top_k=min(3, top_k), session_id=session_id)
         for c in cands:
-            uid = (c["meta"].get("source"), c["meta"].get("order"))
+            uid = (
+                c["meta"].get("source"),
+                c["meta"].get("order"),
+                c["meta"].get("chunk_index", 0),
+            )
             if uid not in seen:
                 bag.append(c)
                 seen.add(uid)

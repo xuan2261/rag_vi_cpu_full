@@ -206,7 +206,12 @@ class KBRouter:
         scores.sort(key=lambda c: c.similarity, reverse=True)
         return scores
 
-    def _decide(self, scored: List[CandidateScore], has_original_candidates: bool = False) -> RoutingDecision:
+    def _decide(
+        self,
+        scored: List[CandidateScore],
+        has_original_candidates: bool = False,
+        live_kb_count: int = 1,
+    ) -> RoutingDecision:
         if not scored:
             if has_original_candidates:
                 return RoutingDecision(
@@ -220,6 +225,20 @@ class KBRouter:
             raise NoLiveKBCandidates("No go_live KB candidates available")
         top = scored[0]
         if len(scored) == 1:
+            # Apply abs_floor: a below-floor single candidate auto-routing
+            # confidently is meaningless when MULTIPLE go-live KBs exist.
+            # But with exactly ONE go-live KB, still route to the sole KB —
+            # downstream "không tìm thấy trong tài liệu" handles off-topic
+            # relevance; a disambiguate dead-end would break one-KB installs.
+            if live_kb_count > 1 and top.similarity < self.abs_floor:
+                return RoutingDecision(
+                    kb_name=None,
+                    mode=RoutingMode.DISAMBIGUATE,
+                    confidence=top.similarity,
+                    top1_sim=top.similarity,
+                    margin=top.similarity,
+                    top3_candidates=scored[:3],
+                )
             return RoutingDecision(
                 kb_name=top.kb_name,
                 mode=RoutingMode.SILENT,
@@ -258,14 +277,17 @@ class KBRouter:
         else:
             query_embedding = np.asarray(query_embedding, dtype=np.float32)
         scored = self._score_candidates(query_embedding)
-        
-        has_live = False
+
+        live_kb_count = 0
         for kb_name in self._list_candidate_kbs():
             descriptor = self.kb_manager.get_descriptor(kb_name) or {}
             if descriptor.get("go_live"):
-                has_live = True
-                break
-        return self._decide(scored, has_original_candidates=has_live)
+                live_kb_count += 1
+        return self._decide(
+            scored,
+            has_original_candidates=live_kb_count > 0,
+            live_kb_count=live_kb_count,
+        )
 
     def route_kb(self, query: str, candidates: Iterable[Any]) -> RoutingDecision:
         """Public surface scoring an explicit list of KBMetadata candidates.
@@ -282,11 +304,11 @@ class KBRouter:
         query_dim = int(q_unit.shape[0])
         scores: List[CandidateScore] = []
         stale_count = 0
-        has_live = False
+        live_kb_count = 0
         for metadata in candidates:
             if not getattr(metadata, "go_live", False):
                 continue
-            has_live = True
+            live_kb_count += 1
             if self._is_stale_hash(getattr(metadata, "embedding_model_hash", None)):
                 stale_count += 1
                 continue
@@ -305,7 +327,11 @@ class KBRouter:
                 f"Filtered out {stale_count} candidates due to embedding model hash drift in route_kb."
             )
         scores.sort(key=lambda c: c.similarity, reverse=True)
-        return self._decide(scores, has_original_candidates=has_live)
+        return self._decide(
+            scores,
+            has_original_candidates=live_kb_count > 0,
+            live_kb_count=live_kb_count,
+        )
 
     def resolve_tiebreak(
         self,

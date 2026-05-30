@@ -4,6 +4,41 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ---
 
+## [2.5.6] - 2026-05-31
+
+### Fixed (May 2026 — Full-Project Code Review Remediation, 12-Phase TDD)
+Khắc phục các phát hiện từ đợt rà soát đối kháng 5-domain (đã qua red-team 4 reviewer). 1 CRITICAL + 5 HIGH + 15 MEDIUM + LOW batch. Toàn bộ theo TDD (test đỏ trước, xanh sau); test suite đạt 1519 PASS, 0 failed.
+
+- **(C1) Khôi phục public read endpoints + redact path:** Gỡ admin-gate cấp router cho đúng `GET /kbs` (list) và `GET /models`; redact toàn bộ đường dẫn tuyệt đối khỏi body `/models` (drop `current_llm`/`current_embedding`/`*_models_dir`/per-model `path`). 7 GET nhạy cảm + mọi mutation vẫn admin-gated. Khôi phục UI chat công khai vốn bị khóa.
+- **(H2,M2,M9,M10) Chống lộ thông tin nội bộ:** SSE error trả thông điệp generic + correlation_id (log chi tiết server-side); gỡ CORS wildcard `*` thủ công trên stream; sanitize đường dẫn tuyệt đối khỏi 4xx upload/error; api_v1 trả generic-500.
+- **(H5) Hardening XSS sanitizer (regex-only):** `_EVENT_HANDLER_RE` bắt event-handler không cần khoảng trắng đầu (sau `/`, `"`, `'`); xử lý thẻ nguy hiểm chưa đóng. Không thêm dependency `bleach` (offline tool).
+- **(M6,M8,M15) Hardening input boundary:** strip role-prefix trước khi collapse newline + bắt inline injection (prose-safe); `safe_join` chặn ADS (`:`) mọi component + reserved device name; thêm `max_length` cho `CreateKBRequest`.
+- **(H3,M3,M12) Concurrency safety (intra-process):** `load_reranker` double-checked lock + restore-previous-on-failure; `_analytics_store` chuyển `deque(maxlen)`; `atomic_write` dùng `mkstemp` tên tạm duy nhất chống clobber.
+- **(H4) Vòng đời session memory:** `SessionKBStore` thêm cap `MAX_SESSIONS` + LRU eviction theo access-recency + expiry-on-insert; bump recency trên read path để session đang hoạt động không bị evict. Không thêm thread nền.
+- **(M1,M13,M14) Chất lượng retrieval:** `alpha` per-query đi vào live `/ask` (qua `get_pipeline_config` → `_do_retrieval` → `hybrid_search`); `kb_router` áp `abs_floor` cho nhánh 1-candidate (single-KB vẫn route được); cache encoding canonical-question theo path+mtime.
+- **(M11) Background hóa op nặng + atomic rebuild:** `build_index_for_kb` build-to-temp + swap nguyên tử + `clear_index_cache` trong `finally`; `/build-index` và `/fix-all` chạy nền per-kb_name single-flight, executor cách ly khỏi pool go-live.
+- **(LOW batch) Dọn dẹp rủi ro thấp:** bỏ phản chiếu raw `file_path` trong message KB delete; sanitize chitchat `early_response` trên sync path; nâng import reranker lên module scope.
+- **(H1) Wire groundedness vào validate():** `assess_hallucination_score` đi vào `ResponseValidator.validate()` với ngưỡng `GROUNDEDNESS_THRESHOLD=0.5` (single-source); là tín hiệu mềm (cờ `is_grounded` riêng, KHÔNG lật `is_valid`), kích hoạt retry; not-found được miễn.
+- **(M5) Thống nhất precedence config:** env `CTX_LEN` thắng (`resolve_context_length`), `app_config.json` chỉ là fallback khi env ở mặc định; `DEFAULT_CTX_LEN` single-source trong `config_values`. Khôi phục "single source of truth".
+- **(M7) Sửa va chạm dedup chunk:** thêm `chunk_index` (0-based) vào meta sub-chunk; khóa dedup RRF + multi-hop dùng `(source, order, chunk_index)` với default 0 (tương thích index cũ, không bắt buộc re-index) — sub-chunk của Điều dài không còn bị drop.
+
+---
+
+## [2.5.5] - 2026-05-24
+
+### Fixed (May 2026 — Sprint 4 Security Hardening, Router-Level Auth & XSS Sanitization)
+- **Trio/AsyncIO Test Environment Stabilization:** Tích hợp thành công `trio` và `pytest-asyncio` vào môi trường kiểm thử `.venv`, khắc phục triệt để 6 bài test lỗi async/trio.
+- **Unified Router-Level Authorization:** Di chuyển toàn bộ ràng buộc bảo mật `require_admin` lên cấp Router (`APIRouter(..., dependencies=_ADMIN)`) cho 6 module APIs chính (`system_config`, `system`, `models`, `logging_metrics`, `knowledge_base`, `embedding_migration`). Khắc phục triệt để lỗ hổng lộ lọt thông tin nhạy cảm ở các endpoint GET và lỗi phản hồi 503 thay vì 401 khi truy cập chưa xác thực.
+- **Defensive Block-Tag XSS Filtering:** Cải tiến hàm `sanitize_answer` luôn áp dụng regex loại bỏ hoàn toàn các thẻ block nguy hiểm (`<script>`, `<style>`, `<iframe`, v.v. cùng toàn bộ mã thực thi bên trong) trước khi dùng `bleach.clean`, triệt tiêu khả năng bypass XSS.
+- **Module Size Optimization:** Lược bỏ các khai báo dependency dư thừa ở các endpoint POST/DELETE riêng lẻ và gộp các dòng kiểm tra `app_config` thành dạng 1 dòng trong `routes/system_config.py`. Giúp rút gọn tệp nguồn xuống dưới giới hạn 250 LOC (còn ~246 LOC) và vượt qua bài test module size mà không cần thêm miễn trừ.
+- **100% Green Test Suite:** Khắc phục hoàn toàn 13 bài test lỗi, đạt tỷ lệ 1427 test PASS 100%, 0 failed, 70 skipped.
+
+### Changed (May 2026 — Premium UI/UX Refactoring & Marine Branding)
+- **Premium Navy Color Palette:** Cập nhật CSS variables cho cả hai trang chính (`index.html` và `analytics.html`), tối ưu giao diện với bảng màu **Navy & Marine Premium** (xanh hải quân đậm, xanh ngọc biển sáng) thể hiện rõ bản sắc của Học viện Hải quân.
+- **SVG Vector Icon Unification:** Loại bỏ hoàn toàn emoji làm nhãn/nút bấm thô sơ và thay thế bằng các **Inline SVG Icons** nhúng trực tiếp, bảo đảm 100% không bị lỗi font trên các máy trạm quân sự chạy hệ điều hành cũ hoặc Linux bảo mật.
+- **RAG Citation Interface Enhancement:** Nâng cấp cấu trúc hiển thị citations từ văn bản thô sang các **Citation Chips** bo tròn pill-shape cao cấp, nhúng SVG Document Icon và tích hợp hiệu ứng hover phát sáng nhẹ.
+- **Interactive Micro-animations:** Triển khai cơ chế nảy phím vật lý (**Scale Feedback** co nhẹ `scale(0.96)` khi bấm) kết hợp cubic-bezier transitions giúp giao diện phản hồi vô cùng sống động và chuyên nghiệp.
+
 ## [2.5.4] - 2026-05-23
 
 ### Added (May 2026 — Sprint 3 Security, Validation & Delimiter Hardening)

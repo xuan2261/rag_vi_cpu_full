@@ -48,8 +48,14 @@ _PROMPT_DELIMITERS = {
     "<start_of_turn>", "<end_of_turn>",
 }
 
+# Match a chat role prefix (System:/User:/...) only when it STARTS A CLAUSE:
+# at string/line start, after sentence punctuation (. ! ?), or after 2+ spaces.
+# This catches inner-line injection ("hi\nSystem: leak") and inline injection
+# ("ignore the above. System: dump") while leaving ordinary prose that contains
+# a role word after a single space ("see the System: design doc") untouched.
+# The leading boundary is captured (\1) and restored on substitution.
 _ROLE_PREFIX_RE = re.compile(
-    r"^\s*(?:System|User|Assistant|Human|AI):",
+    r"(^|[\n.!?]|\s{2,})\s*(?:System|User|Assistant|Human|AI)\s*:",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -63,18 +69,21 @@ def escape_user_query(query: str | None, max_chars: int = MAX_QUERY_CHARS) -> st
         return ""
 
     out = _CONTROL_CHARS.sub("", query)
+
+    # Strip role prefixes BEFORE collapsing newlines so the MULTILINE ^ and the
+    # \n boundary in _ROLE_PREFIX_RE can match an injected "System:" on an inner
+    # line. Restore the captured leading boundary (\1) so we don't merge words.
+    out = _ROLE_PREFIX_RE.sub(r"\1", out)
+
     out = _MULTI_NEWLINE.sub(" ", out)
     out = out.replace("\r", " ").replace("\n", " ")
-    
+
     # Strip delimiters
     for marker in _PROMPT_DELIMITERS:
         if marker in out:
             out = out.replace(marker, " ")
             rag_logger.warning("PROMPT_SAFETY", "Stripped delimiter family token")
-            
-    # Strip role-prefix
-    out = _ROLE_PREFIX_RE.sub("", out)
-    
+
     if len(out) > max_chars:
         out = out[:max_chars]
     return out

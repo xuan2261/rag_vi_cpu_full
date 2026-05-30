@@ -161,6 +161,7 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
         ctx_items = state.hybrid_search(
             q_norm, index, bm25, chunks, emb_model,
             top_k=fetch_top_k, pool=hybrid_pool, session_id=debug_session_id,
+            alpha=pipe_cfg.get("alpha"),
         )
         if req.use_reranker:
             ctx_items = state.rerank_passages(

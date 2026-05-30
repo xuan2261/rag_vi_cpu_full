@@ -34,8 +34,14 @@ _SELF_CLOSING_BLOCK_RE = re.compile(
     r"<(" + "|".join(_BLOCK_TAGS) + r")\b[^>]*/?>",
     re.IGNORECASE,
 )
+# Match an event handler (onX=...) when it follows a tag/attribute boundary:
+# start-of-string, whitespace, '/', '"' or "'". The old regex required leading
+# whitespace (\s+), so a handler glued after '/' (e.g. <img src=x/onerror=...>)
+# or a quote (a="b"onmouseover=...) slipped through. Requiring on[a-z]+ (at
+# least one letter after "on") keeps prose like "on=true" untouched. The
+# boundary char is captured and restored so a glued attribute quote survives.
 _EVENT_HANDLER_RE = re.compile(
-    r"\s+on[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)",
+    r"(^|[\s/\"'])on[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)",
     re.IGNORECASE,
 )
 _DANGEROUS_PROTOCOL_RE = re.compile(
@@ -58,19 +64,22 @@ def sanitize_answer(text: Optional[str]) -> str:
     if not isinstance(text, str):
         return ""
 
+    # Always strip block tags (and their content) first to avoid leaving their inner script/style text
+    out = text
+    out = _SVG_TAG_RE.sub("", out)
+    out = _BLOCK_TAG_RE.sub("", out)
+    out = _SELF_CLOSING_BLOCK_RE.sub("", out)
+
     if _BLEACH_AVAILABLE:
-        return _bleach.clean(
-            text,
+        out = _bleach.clean(
+            out,
             tags=_ALLOWED_TAGS,
             attributes=_ALLOWED_ATTRS,
             strip=True,
         )
 
-    # Regex fallback
-    out = text
-    out = _SVG_TAG_RE.sub("", out)
-    out = _BLOCK_TAG_RE.sub("", out)
-    out = _SELF_CLOSING_BLOCK_RE.sub("", out)
-    out = _EVENT_HANDLER_RE.sub("", out)
+    # Restore the captured boundary char (\1) so a glued attribute quote or
+    # the preceding whitespace survives while the handler itself is removed.
+    out = _EVENT_HANDLER_RE.sub(r"\1", out)
     out = _DANGEROUS_PROTOCOL_RE.sub("", out)
     return out

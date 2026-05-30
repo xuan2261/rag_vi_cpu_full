@@ -11,13 +11,17 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from core.auth import require_admin
+from core import model_initializer as _model_initializer
 from core.responses import error_response, ErrorCode
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Models"])
 _ADMIN = [Depends(require_admin)]
+# Router-level admin removed: GET /models is a public read (the chat UI calls
+# it with no token) but its body is redacted of all absolute paths. Every other
+# route re-applies dependencies=_ADMIN per-route.
+router = APIRouter(tags=["Models"])
 
 
 # Phase 01 Cycle 13 — model_path must resolve under the configured
@@ -126,7 +130,6 @@ def api_get_models():
             llm_models.append(
                 {
                     "name": gguf_file.stem,
-                    "path": str(gguf_file),
                     "size": gguf_file.stat().st_size,
                     "size_mb": round(gguf_file.stat().st_size / (1024 * 1024), 1),
                     "active": str(gguf_file) == current_llm,
@@ -154,22 +157,19 @@ def api_get_models():
                     emb_models.append(
                         {
                             "name": model_dir.name,
-                            "path": str(model_dir),
                             "size": total_size,
                             "size_mb": round(total_size / (1024 * 1024), 1),
                             "active": str(model_dir) == current_emb,
                         }
                     )
 
+    # Redacted body — no absolute filesystem paths. The public chat UI only
+    # needs name/active/size/quantization; current_llm/current_embedding and
+    # the *_models_dir paths are admin-only details (leaked drive letters,
+    # usernames, GGUF filenames → quantization/CVE fingerprinting otherwise).
     return {
         "llm_models": sorted(llm_models, key=lambda x: x["name"]),
         "embedding_models": sorted(emb_models, key=lambda x: x["name"]),
-        "current_llm": current_llm,
-        "current_embedding": current_emb,
-        "llm_models_dir": str(LLM_MODELS_DIR) if LLM_MODELS_DIR else None,
-        "embedding_models_dir": str(EMBEDDING_MODELS_DIR)
-        if EMBEDDING_MODELS_DIR
-        else None,
     }
 
 
@@ -228,9 +228,7 @@ def api_change_model(req: ModelChangeReq):
         elif req.model_type == "reranker":
             if not resolved.exists():
                 return error_response(ErrorCode.NOT_FOUND, "Reranker model not found", status_code=404)
-            load_reranker = state._reranker_loader
-            if load_reranker is None:
-                from core.model_initializer import load_reranker
+            load_reranker = state._reranker_loader or _model_initializer.load_reranker
             load_reranker(str(resolved))
             if app_config is not None:
                 app_config.set_setting("reranker_model_path", str(resolved))
@@ -243,7 +241,7 @@ def api_change_model(req: ModelChangeReq):
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.get("/config/models")
+@router.get("/config/models", dependencies=_ADMIN)
 def api_get_model_config():
     """Get current model configuration"""
     app_config = get_app_state().app_config
@@ -310,7 +308,7 @@ async def api_update_model_config(req: ModelConfigUpdateReq, request: Request):
 # =============================================================================
 
 
-@router.get("/performance/models")
+@router.get("/performance/models", dependencies=_ADMIN)
 def api_get_model_performance():
     """Get performance data for all tracked models"""
     model_tracker = get_app_state().model_tracker
@@ -323,7 +321,7 @@ def api_get_model_performance():
     return result
 
 
-@router.get("/performance/models/{model_id}")
+@router.get("/performance/models/{model_id}", dependencies=_ADMIN)
 def api_get_specific_model_performance(model_id: str):
     """Get detailed performance data for a specific model"""
     model_tracker = get_app_state().model_tracker
@@ -355,7 +353,7 @@ async def api_compare_models(req: CompareReq, request: Request):
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.get("/performance/trends/{model_id}")
+@router.get("/performance/trends/{model_id}", dependencies=_ADMIN)
 def api_get_performance_trends(model_id: str, hours: int = 24):
     """Get performance trends for a model over time"""
     model_tracker = get_app_state().model_tracker
@@ -367,7 +365,7 @@ def api_get_performance_trends(model_id: str, hours: int = 24):
         return error_response(ErrorCode.NOT_FOUND, f"No trend data available for model {model_id}", status_code=404)
 
 
-@router.get("/performance/benchmark")
+@router.get("/performance/benchmark", dependencies=_ADMIN)
 def api_get_benchmark_summary():
     """Get benchmark summary for all models"""
     model_tracker = get_app_state().model_tracker

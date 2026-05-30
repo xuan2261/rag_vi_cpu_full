@@ -20,6 +20,11 @@ from core.config_helpers import (
     safe_str,
 )
 
+# Single source of truth for the default LLM context window (tokens). Both
+# RAGConfig.CTX_LEN and model_initializer's env-wins resolver reference this so
+# the "unset == default" sentinel stays consistent across the two modules.
+DEFAULT_CTX_LEN = 16384
+
 
 class RAGConfig:
     """Singleton config — nguon su that duy nhat cho he thong RAG"""
@@ -78,7 +83,7 @@ class RAGConfig:
         )
 
         # --- LLM runtime ---
-        self.CTX_LEN = safe_int("CTX_LEN", 16384)          # Do dai context window (tokens)
+        self.CTX_LEN = safe_int("CTX_LEN", DEFAULT_CTX_LEN)          # Do dai context window (tokens)
         self.N_GPU_LAYERS = safe_int("N_GPU_LAYERS", 0)     # So layer offload GPU (0 = CPU only)
 
         # Physical cores only — hyperthreads gay contention cho LLM inference
@@ -221,7 +226,15 @@ class RAGConfig:
 
     def reload(self):
         """Hot-reload: doc lai .env va cap nhat toan bo config.
-        Vi la singleton, moi module dang giu reference se thay doi ngay."""
+        Vi la singleton, moi module dang giu reference se thay doi ngay.
+
+        Not locked: reload runs only on rare admin /config calls (not a hot
+        path). Under the GIL each single-attr assignment is atomic and almost
+        every reader reads ONE attr, so a torn read needs a reader comparing 2+
+        mutually-dependent attrs DURING an interleaving reload — no such
+        cross-attr invariant exists here. Build-then-swap is infeasible: this is
+        a singleton whose consumers hold `self` directly, so the object the
+        readers already hold cannot be swapped."""
         load_dotenv(self.ROOT / ".env", override=True)
         self._load_all()
 

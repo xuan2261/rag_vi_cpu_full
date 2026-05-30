@@ -349,15 +349,46 @@ def build_index_for_kb(kb: str):
     fi.parent.mkdir(parents=True, exist_ok=True)
     mj.parent.mkdir(parents=True, exist_ok=True)
 
-    faiss.write_index(index, str(fi))
-    mj.write_text(json.dumps({"chunks": chunks}, ensure_ascii=False), encoding="utf-8")
-
+    bm25_payload = None
     if BM25Okapi is not None:
         corpus = [tokenize_vi(c["text"]) for c in chunks]
         bm25 = BM25Okapi(corpus)
         bm.parent.mkdir(parents=True, exist_ok=True)
-        with open(bm, "wb") as f:
-            pickle.dump({"bm25": bm25}, f)
+        bm25_payload = {"bm25": bm25}
+
+    # Atomic rebuild: write all artifacts to unique temp files, then swap them
+    # in together. A failure mid-write must leave the PREVIOUS index fully
+    # intact (no partial state) — otherwise FAISS would be updated while
+    # BM25/metadata stay stale (vector-count mismatch). clear_index_cache runs
+    # in `finally` so the in-memory cache never serves a stale/partial index.
+    fi_tmp = fi.with_name(fi.name + f".{os.getpid()}.tmp")
+    mj_tmp = mj.with_name(mj.name + f".{os.getpid()}.tmp")
+    bm_tmp = bm.with_name(bm.name + f".{os.getpid()}.tmp") if bm25_payload is not None else None
+    written_tmps = []
+    try:
+        faiss.write_index(index, str(fi_tmp))
+        written_tmps.append((fi_tmp, fi))
+        mj_tmp.write_text(json.dumps({"chunks": chunks}, ensure_ascii=False), encoding="utf-8")
+        written_tmps.append((mj_tmp, mj))
+        if bm25_payload is not None:
+            with open(bm_tmp, "wb") as f:
+                pickle.dump(bm25_payload, f)
+            written_tmps.append((bm_tmp, bm))
+
+        # All temp artifacts built — swap them in together.
+        for tmp_path, final_path in written_tmps:
+            os.replace(str(tmp_path), str(final_path))
+    except Exception:
+        # Clean up any temp files; leave the previous live artifacts untouched.
+        for tmp_path in (fi_tmp, mj_tmp, bm_tmp):
+            if tmp_path is not None and tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+        raise
+    finally:
+        clear_index_cache(kb)
 
     build_duration = time.perf_counter() - start_time
     quality_metrics = calculate_quality_metrics(chunks, embs)
@@ -379,7 +410,6 @@ def build_index_for_kb(kb: str):
         else:
             rag_logger.warning("BUILD_INDEX", f"Failed to update metadata for KB '{kb}'")
 
-    clear_index_cache(kb)
     rag_logger.info("BUILD_INDEX", f"Successfully built index for KB '{kb}' with {len(chunks)} chunks")
     return len(chunks)
 

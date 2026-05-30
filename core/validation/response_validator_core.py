@@ -16,8 +16,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from core.validation.citation_check import CITATION_PATTERN
 from core.validation.hallucination_check import (
+    GROUNDEDNESS_THRESHOLD,
     HALLUCINATION_PHRASES,
     NOT_FOUND_PHRASES,
+    assess_hallucination_score,
     is_not_found_response,
 )
 
@@ -34,6 +36,11 @@ class ValidationResult:
     has_structured_format: bool
     hallucination_risk: str  # "low", "medium", "high"
     issues: List[str]
+    # Groundedness is a SOFT signal (decision 2026-05-30): above the threshold it
+    # flags is_grounded=False to trigger a retry, but it must NOT flip is_valid on
+    # its own. Defaults keep backward compatibility for any direct constructor use.
+    is_grounded: bool = True
+    groundedness_score: float = 0.0
 
 
 class ResponseValidator:
@@ -69,7 +76,17 @@ class ResponseValidator:
         hallucination_risk = self._assess_hallucination_risk(response, context)
         if hallucination_risk == "high":
             issues.append("High hallucination risk detected")
-        is_valid = len(issues) == 0 or self._is_not_found_response(response)
+        is_not_found = self._is_not_found_response(response)
+        # Token-overlap groundedness (soft signal). Not-found answers are exempt
+        # (they legitimately share few tokens with the context). Above the
+        # threshold flags is_grounded=False to trigger a retry — it does NOT
+        # flip is_valid on its own (decision 2026-05-30: soft-warning + retry).
+        groundedness_score = 0.0
+        is_grounded = True
+        if context and not is_not_found:
+            groundedness_score = assess_hallucination_score(response, context)
+            is_grounded = groundedness_score <= GROUNDEDNESS_THRESHOLD
+        is_valid = len(issues) == 0 or is_not_found
         return ValidationResult(
             is_valid=is_valid,
             has_citations=has_citations,
@@ -77,6 +94,8 @@ class ResponseValidator:
             has_structured_format=has_structured_format,
             hallucination_risk=hallucination_risk,
             issues=issues,
+            is_grounded=is_grounded,
+            groundedness_score=groundedness_score,
         )
 
     def _check_citations(self, response: str) -> Tuple[bool, int]:

@@ -62,6 +62,7 @@ def execute_rag_pipeline(
         emb_model,
         top_k=fetch_k,
         pool=state.hybrid_pool,
+        alpha=alpha,
     )
 
     # Rerank if enabled

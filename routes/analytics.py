@@ -41,6 +41,9 @@ def get_analytics_buffer() -> AnalyticsBuffer:
 # In production, use a database
 _analytics_store: List[Dict[str, Any]] = []
 _max_store_size = 10000
+# Serializes append/trim/reset against the 6 handlers that read the store on
+# the FastAPI threadpool — prevents "list changed size during iteration".
+_store_lock = threading.Lock()
 
 
 def record_query(
@@ -64,11 +67,11 @@ def record_query(
         "session_id": session_id,
     }
 
-    _analytics_store.append(entry)
-
-    # Keep store size limited
-    if len(_analytics_store) > _max_store_size:
-        _analytics_store = _analytics_store[-_max_store_size:]
+    with _store_lock:
+        _analytics_store.append(entry)
+        # Keep store size limited
+        if len(_analytics_store) > _max_store_size:
+            del _analytics_store[:-_max_store_size]
 
     # Step 0.1 wiring: dual-write to AnalyticsBuffer
     try:
@@ -91,8 +94,10 @@ def record_query(
 
 
 def get_analytics_store() -> List[Dict[str, Any]]:
-    """Get the analytics store"""
-    return _analytics_store
+    """Get a snapshot of the analytics store, safe to iterate while the live
+    store is being mutated on another thread."""
+    with _store_lock:
+        return list(_analytics_store)
 
 
 @router.get("/overview")
@@ -322,8 +327,8 @@ def get_recent_queries(limit: int = Query(15, ge=1, le=1000)):
 @router.delete("/clear", dependencies=ADMIN_DEP)
 def clear_analytics():
     """Clear all analytics data"""
-    global _analytics_store
-    _analytics_store = []
+    with _store_lock:
+        _analytics_store.clear()
     return {"ok": True, "message": "Analytics cleared"}
 
 

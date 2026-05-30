@@ -122,9 +122,15 @@ def fuse_with_rrf(
 
     for results in all_results:
         for rank, doc in enumerate(results, 1):
-            # Create unique key from source and order
+            # Unique key from source + per-article order + sub-chunk index.
+            # chunk_index separates sub-chunks of one long article (they share
+            # `order`); .get(..., 0) keeps legacy indexes (no chunk_index) working.
             meta = doc.get("meta", {})
-            doc_id = (meta.get("source", ""), meta.get("order", 0))
+            doc_id = (
+                meta.get("source", ""),
+                meta.get("order", 0),
+                meta.get("chunk_index", 0),
+            )
 
             rrf_score = 1.0 / (k + rank)
 

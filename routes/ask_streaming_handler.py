@@ -348,10 +348,22 @@ def create_streaming_response_generator(
         yield f"data: {json.dumps(final_data, ensure_ascii=False)}\n\n"
 
     except Exception as e:
-        rag_logger.error("STREAMING", f"Error in streaming response: {e}")
+        # Never stream raw exception text to the client — it can carry paths,
+        # model names, and stack detail. Log the real error server-side keyed
+        # by a correlation_id; hand the client only the opaque id.
+        import uuid as _uuid
+        correlation_id = str(_uuid.uuid4())
+        rag_logger.error(
+            "STREAMING",
+            f"[correlation_id={correlation_id}] Error in streaming response: {e!r}",
+        )
         error_data = {
             "type": "error",
-            "data": {"error": str(e), "session_id": debug_session_id},
+            "data": {
+                "error": "An internal error occurred while generating the answer.",
+                "correlation_id": correlation_id,
+                "session_id": debug_session_id,
+            },
         }
         yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
     finally:

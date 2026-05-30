@@ -174,8 +174,6 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
             early_generator(), media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache", "Connection": "keep-alive",
-                "Access-Control-Allow-Origin": "*",
-                "Access-Control-Allow-Headers": "Cache-Control",
             },
             background=_release_task,
         )
@@ -307,8 +305,6 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
                 low_confidence_generator(), media_type="text/event-stream",
                 headers={
                     "Cache-Control": "no-cache", "Connection": "keep-alive",
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Headers": "Cache-Control",
                 },
                 background=_release_task,
             )
@@ -343,7 +339,6 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache", "Connection": "keep-alive",
-                "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Cache-Control",
             },
             background=_release_task,
         )

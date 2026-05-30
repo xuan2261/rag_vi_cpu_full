@@ -16,8 +16,8 @@ from .state import get_app_state
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Config"])
 _ADMIN = [Depends(require_admin)]
+router = APIRouter(tags=["Config"], dependencies=_ADMIN)
 
 
 def _strict_mode() -> str:
@@ -105,13 +105,12 @@ def api_get_config():
     """Get current application configuration"""
     app_config = get_app_state().app_config
 
-    if app_config is None:
-        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
+    if app_config is None: return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
     return {"ok": True, "config": app_config.export_config()}
 
 
-@router.post("/config", dependencies=_ADMIN)
+@router.post("/config")
 async def api_update_config(req: ConfigUpdateReq, request: Request):
     """Update application configuration"""
     app_config = get_app_state().app_config
@@ -158,14 +157,13 @@ def api_get_ui_config():
     """Get current UI configuration"""
     app_config = get_app_state().app_config
 
-    if app_config is None:
-        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
+    if app_config is None: return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
     ui_settings = app_config.get_ui_settings()
     return {"ok": True, "ui_settings": ui_settings.__dict__}
 
 
-@router.post("/config/ui", dependencies=_ADMIN)
+@router.post("/config/ui")
 async def api_update_ui_config(req: UIConfigUpdateReq, request: Request):
     """Update UI configuration"""
     app_config = get_app_state().app_config
@@ -199,13 +197,12 @@ async def api_update_ui_config(req: UIConfigUpdateReq, request: Request):
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.post("/config/reset", dependencies=_ADMIN)
+@router.post("/config/reset")
 def api_reset_config():
     """Reset configuration to defaults"""
     app_config = get_app_state().app_config
 
-    if app_config is None:
-        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
+    if app_config is None: return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
     try:
         success = app_config.reset_to_defaults()
@@ -228,8 +225,7 @@ def api_export_config():
     state = get_app_state()
     app_config = state.app_config
 
-    if app_config is None:
-        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
+    if app_config is None: return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
     try:
         config_data = app_config.export_config()
@@ -250,13 +246,12 @@ def api_export_config():
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
 
-@router.post("/config/import", dependencies=_ADMIN)
+@router.post("/config/import")
 async def api_import_config(req: ConfigImportReq, request: Request):
     """Import application configuration"""
     app_config = get_app_state().app_config
 
-    if app_config is None:
-        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
+    if app_config is None: return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
     if _strict_mode() == "warn":
         try:

@@ -27,7 +27,7 @@ Các biến dưới đây được đọc trong `core/config_values.py`.
 | `GGUF_PATH` | `models/model/qwen2.5-3b-instruct.Q4_K_M.gguf` | File LLM GGUF |
 | `EMB_MODEL` | `models/embedding/vietnamese-bi-encoder` | Embedding model |
 | `RERANKER_PATH` | `models/bge-reranker-v2-m3` | Reranker model |
-| `CTX_LEN` | `16384` | Context window token cho LLM |
+| `CTX_LEN` | `16384` | Context window token cho LLM. **Env thắng:** `CTX_LEN` (.env) là nguồn chính cho `n_ctx`; `app_config.json` `context_length` chỉ là fallback khi `CTX_LEN` vẫn ở mặc định. |
 | `N_GPU_LAYERS` | `0` | Số layer offload GPU, `0` = CPU only |
 | `N_THREADS` | physical cores | CPU threads cho llama.cpp |
 | `LLM_N_BATCH` | `4096` | Batch size inference |

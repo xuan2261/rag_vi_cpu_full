@@ -32,16 +32,26 @@ def validate_and_retry_response(
     """
     validator = get_response_validator()
     validation = validator.validate(ans, context=context, question=question)
-    if validation.is_valid:
+    # Groundedness is a soft signal: a well-formed but ungrounded answer is
+    # is_valid=True yet should still attempt a retry (decision 2026-05-30:
+    # soft-warning + retry, not hard-invalidation).
+    if validation.is_valid and validation.is_grounded:
         return ans
 
-    logger.warning("Response quality issues: %s", validation.issues)
+    if not validation.is_valid:
+        logger.warning("Response quality issues: %s", validation.issues)
+    if not validation.is_grounded:
+        logger.warning(
+            "Low groundedness (score=%.3f) — answer poorly supported by context",
+            validation.groundedness_score,
+        )
 
     top_rerank_score = max(
         (item.get("rerank_score", item.get("score", 0)) for item in ctx_items),
         default=0,
     )
     is_echo = any("Echo" in issue for issue in validation.issues)
+    is_ungrounded = (not validation.is_grounded) and len(ctx_items) > 0
     is_false_not_found = (
         validator._is_not_found_response(ans)
         and top_rerank_score > 0.9
@@ -65,7 +75,7 @@ def validate_and_retry_response(
                 "Hallucinated articles detected: %s", article_check["hallucinated"]
             )
 
-    if not (is_echo or is_false_not_found or is_missing_citations or is_hallucinated_article):
+    if not (is_echo or is_false_not_found or is_missing_citations or is_hallucinated_article or is_ungrounded):
         return ans
 
     reasons = []
@@ -77,6 +87,8 @@ def validate_and_retry_response(
         reasons.append("missing citations")
     if is_hallucinated_article:
         reasons.append("hallucinated articles")
+    if is_ungrounded:
+        reasons.append("low groundedness")
     logger.warning("Retrying due to %s", ", ".join(reasons))
 
     try:

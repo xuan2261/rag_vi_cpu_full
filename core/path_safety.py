@@ -121,6 +121,20 @@ def safe_join(base, user_input: str) -> Path:
     if "%" in user_input:
         raise ValueError("Percent-encoded sequences not allowed in path input")
 
+    # Reject NTFS Alternate Data Streams (a colon in ANY component) and Windows
+    # reserved device names in ANY component — mirror safe_filename. The leading
+    # drive check above only catches `C:` at position 0; `file.txt:secret` (ADS)
+    # or a nested `sub/NUL` would otherwise pass is_relative_to containment.
+    for comp in re.split(r"[\\/]+", user_input):
+        if not comp or comp == ".":
+            continue
+        if ":" in comp:
+            raise ValueError(
+                f"Colon in path component (NTFS Alternate Data Stream): {comp!r}"
+            )
+        if _WINDOWS_RESERVED_RE.match(comp):
+            raise ValueError(f"Reserved Windows device name in path: {comp!r}")
+
     base_path = Path(base).resolve()
     candidate = (base_path / user_input).resolve()
 

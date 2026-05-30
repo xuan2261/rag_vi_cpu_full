@@ -8,19 +8,20 @@
         <script src="/static/libs/purify.min.js"></script>
         <style>
             :root {
-                --bg-primary: #0f0f23;
-                --bg-secondary: #1a1a2e;
-                --bg-card: #16213e;
-                --text-primary: #ffffff;
-                --text-secondary: #a0aec0;
-                --text-muted: #718096;
-                --accent: #4299e1;
-                --accent-hover: #3182ce;
-                --border: #2d3748;
+                --bg-primary: #0a1128;      /* Xanh hải quân sâu thẳm */
+                --bg-secondary: #101f42;    /* Xanh navy đậm cho sidebar/header */
+                --bg-card: #0d1b3e;         /* Nền thẻ thống kê */
+                --text-primary: #f8fafc;
+                --text-secondary: #cbd5e1;
+                --text-muted: #64748b;
+                --accent: #00f2fe;          /* Xanh ngọc biển công nghệ sáng */
+                --accent-hover: #00d2da;
+                --border: #1e295d;
                 --success: #48bb78;
                 --warning: #ed8936;
                 --danger: #f56565;
                 --radius: 12px;
+                --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
             }
 
             * {
@@ -31,8 +32,8 @@
 
             body {
                 font-family:
-                    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-                    sans-serif;
+                    "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                    "Helvetica Neue", Arial, sans-serif;
                 background: var(--bg-primary);
                 color: var(--text-primary);
                 min-height: 100vh;
@@ -73,18 +74,29 @@
                 font-size: 14px;
                 font-weight: 500;
                 cursor: pointer;
-                transition: all 0.3s ease;
+                transition: var(--transition);
                 text-decoration: none;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+            }
+
+            .btn:active {
+                transform: scale(0.96) !important;
             }
 
             .btn-primary {
                 background: var(--accent);
-                color: white;
+                color: #0a1128; /* Chữ tối trên nền xanh ngọc sáng */
+                font-weight: 600;
+                box-shadow: 0 4px 12px rgba(0, 242, 254, 0.15);
             }
 
             .btn-primary:hover {
                 background: var(--accent-hover);
                 transform: translateY(-2px);
+                box-shadow: 0 6px 15px rgba(0, 242, 254, 0.25);
             }
 
             .btn-secondary {
@@ -95,6 +107,7 @@
 
             .btn-secondary:hover {
                 background: var(--border);
+                transform: translateY(-2px);
             }
 
             /* Stats Grid */
@@ -349,37 +362,37 @@
         <div class="container">
             <!-- Header -->
             <div class="header">
-                <h1>📊 Analytics Dashboard</h1>
+                <h1><svg class="btn-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent); margin-right:8px; display:inline-block; vertical-align:middle;"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg> Analytics Dashboard</h1>
                 <div class="header-actions">
                     <button class="btn btn-secondary" onclick="refreshData()">
-                        🔄 Refresh
+                        <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg> Làm mới
                     </button>
                     <button class="btn btn-secondary" onclick="exportCSV()">
-                        📥 Export CSV
+                        <svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"></path></svg> Xuất CSV
                     </button>
-                    <a href="/" class="btn btn-primary">← Quay lại Chat</a>
+                    <a href="/" class="btn btn-primary"><svg class="btn-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg> Quay lại Chat</a>
                 </div>
             </div>
 
             <!-- Stats Cards -->
             <div class="stats-grid" id="statsGrid">
                 <div class="stat-card">
-                    <div class="stat-icon">📝</div>
+                    <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></div>
                     <div class="stat-value" id="totalQueries">--</div>
                     <div class="stat-label">Tổng số queries</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-icon">⏱️</div>
+                    <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></div>
                     <div class="stat-value" id="avgResponseTime">--</div>
                     <div class="stat-label">Thời gian TB</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-icon">📅</div>
+                    <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></div>
                     <div class="stat-value" id="queriesToday">--</div>
                     <div class="stat-label">Hôm nay</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-icon">📚</div>
+                    <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5v-15z"></path></svg></div>
                     <div class="stat-value" id="avgSources">--</div>
                     <div class="stat-label">Nguồn TB/query</div>
                 </div>
@@ -389,7 +402,7 @@
             <div class="charts-grid">
                 <!-- Time Series Chart -->
                 <div class="chart-card full-width">
-                    <div class="chart-title">📈 Queries theo thời gian</div>
+                    <div class="chart-title"><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg> Queries theo thời gian</div>
                     <div class="chart-container">
                         <canvas id="timeSeriesChart"></canvas>
                     </div>
@@ -397,7 +410,7 @@
 
                 <!-- Response Time Distribution -->
                 <div class="chart-card">
-                    <div class="chart-title">⏱️ Phân bổ thời gian phản hồi</div>
+                    <div class="chart-title"><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg> Phân bổ thời gian phản hồi</div>
                     <div class="chart-container">
                         <canvas id="responseTimeChart"></canvas>
                     </div>
@@ -406,7 +419,7 @@
                 <!-- KB Stats -->
                 <div class="chart-card">
                     <div class="chart-title">
-                        📚 Queries theo Knowledge Base
+                        <svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5v-15z"></path></svg> Queries theo Knowledge Base
                     </div>
                     <div class="chart-container">
                         <canvas id="kbChart"></canvas>
@@ -416,7 +429,7 @@
 
             <!-- Popular Words -->
             <div class="chart-card">
-                <div class="chart-title">🔤 Từ khóa phổ biến</div>
+                <div class="chart-title"><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg> Từ khóa phổ biến</div>
                 <div class="words-grid" id="popularWords">
                     <div class="loading">
                         <div class="loading-spinner"></div>
@@ -429,22 +442,22 @@
 
             <!-- Routing Analytics Section -->
             <div class="header" style="margin-top: 40px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 12px;">
-                <h2>⚙️ Bộ định tuyến Knowledge Base (KB Auto-Routing)</h2>
+                <h2><svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 8px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> Bộ định tuyến Knowledge Base (KB Auto-Routing)</h2>
             </div>
 
             <div class="stats-grid" style="margin-bottom: 24px;">
                 <div class="stat-card">
-                    <div class="stat-icon">🔀</div>
+                    <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg></div>
                     <div class="stat-value" id="overrideRate">--</div>
                     <div class="stat-label">Tỷ lệ Ghi đè Định tuyến</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-icon">⚠️</div>
+                    <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg></div>
                     <div class="stat-value" id="downgradeRate">--</div>
                     <div class="stat-label">Tỷ lệ Hạ cấp Định tuyến</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-icon">🔄</div>
+                    <div class="stat-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg></div>
                     <div class="stat-value" id="cragRetryRate">--</div>
                     <div class="stat-label">Tỷ lệ CRAG Retry</div>
                 </div>
@@ -454,7 +467,7 @@
             <div class="charts-grid" style="margin-bottom: 32px;">
                 <!-- Confidence Timeline Chart -->
                 <div class="chart-card">
-                    <div class="chart-title">📈 Độ tin cậy định tuyến gần đây</div>
+                    <div class="chart-title"><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg> Độ tin cậy định tuyến gần đây</div>
                     <div class="chart-container">
                         <canvas id="confidenceTimelineChart"></canvas>
                     </div>
@@ -462,7 +475,7 @@
 
                 <!-- Mismatched Queries List -->
                 <div class="chart-card">
-                    <div class="chart-title">🚨 Truy vấn bị ghi đè (Mismatched)</div>
+                    <div class="chart-title"><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg> Truy vấn bị ghi đè (Mismatched)</div>
                     <div style="overflow-y: auto; max-height: 280px;" id="mismatchedList">
                         <div class="loading">Đang tải...</div>
                     </div>
@@ -472,7 +485,7 @@
             <!-- Recent Queries Table -->
             <div class="table-card">
                 <div class="table-header">
-                    <h3>🕐 Queries gần đây</h3>
+                    <h3><svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; margin-right: 6px;"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg> Queries gần đây</h3>
                     <span id="queryCount">0 queries</span>
                 </div>
                 <div style="overflow-x: auto">

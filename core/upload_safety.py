@@ -146,7 +146,9 @@ def save_upload_safely(upload: UploadFile, dest_dir: Path) -> Path:
     except FileExistsError:
         raise HTTPException(status_code=409, detail="File already exists")
     except OSError as e:
-        raise HTTPException(status_code=400, detail=f"Cannot create file: {e}")
+        # Do not echo the OSError text — it carries the absolute dest path.
+        rag_logger.warning("UPLOAD", f"os.open failed: {e!r}")
+        raise HTTPException(status_code=400, detail="Could not save upload")
 
     written = 0
     head = b""
