@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, List
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field, ConfigDict
 
 from core.auth import require_admin
@@ -517,6 +517,8 @@ def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
     except IOError as e:
         logger.warning("Upload IO error: %s", e)
         return error_response(ErrorCode.INTERNAL_ERROR, "Failed to save uploaded file", status_code=500)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("Unexpected error uploading document")
         return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)

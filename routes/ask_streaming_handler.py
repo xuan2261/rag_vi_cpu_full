@@ -14,7 +14,28 @@ from core.config_values import get_config
 from core.output_safety import sanitize_answer
 from core.text_processing import normalize_streaming_answer_text
 from core.prompt_safety import escape_user_query
+from core.response_validator import validate_response_with_feedback
+from .ask_pipeline import (
+    _public_query_expansion_metadata,
+    _public_retrieval_retry_metadata,
+)
 from .state import get_app_state
+
+
+def _public_validation_feedback(feedback: dict | None) -> dict:
+    if not isinstance(feedback, dict):
+        return {
+            "attempted": False,
+            "final_action": "keep",
+            "reasons": [],
+            "grounded": True,
+        }
+    return {
+        "attempted": bool(feedback.get("attempted", False)),
+        "final_action": str(feedback.get("final_action", "keep")),
+        "reasons": list(feedback.get("reasons", [])),
+        "grounded": bool(feedback.get("grounded", True)),
+    }
 
 
 def _collect_context_article_evidence(ctx_items: List[Dict]) -> List[str]:
@@ -125,6 +146,23 @@ def create_streaming_response_generator(
         is_thinking = False
         buffer = ""
 
+        def stream_content(content: str):
+            nonlocal tokens_count
+            safe_content = sanitize_answer(content)
+            if not safe_content:
+                return None
+            tokens_count += 1
+            chunk_data = {
+                "type": "content",
+                "data": {
+                    "content": safe_content,
+                    "tokens_so_far": tokens_count,
+                },
+            }
+            if tokens_count == 1:
+                chunk_data["data"]["time_to_first_token"] = time_to_first_token
+            return f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+
         for chunk in stream:
             if chunk and "choices" in chunk and len(chunk["choices"]) > 0:
                 delta = chunk["choices"][0].get("delta", {})
@@ -143,11 +181,9 @@ def create_streaming_response_generator(
                             think_idx = buffer.find("<think>")
                             if think_idx != -1:
                                 if think_idx > 0:
-                                    pre_think = buffer[:think_idx]
-                                    tokens_count += 1
-                                    chunk_data = {"type": "content", "data": {"content": pre_think, "tokens_so_far": tokens_count}}
-                                    if tokens_count == 1: chunk_data["data"]["time_to_first_token"] = time_to_first_token
-                                    yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+                                    chunk_data = stream_content(buffer[:think_idx])
+                                    if chunk_data:
+                                        yield chunk_data
 
                                 is_thinking = True
                                 buffer = buffer[think_idx + len("<think>"):]
@@ -157,19 +193,17 @@ def create_streaming_response_generator(
                                     if buffer.endswith("<think>"[:i]):
                                         safe_part = buffer[:-i]
                                         if safe_part:
-                                            tokens_count += 1
-                                            chunk_data = {"type": "content", "data": {"content": safe_part, "tokens_so_far": tokens_count}}
-                                            if tokens_count == 1: chunk_data["data"]["time_to_first_token"] = time_to_first_token
-                                            yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+                                            chunk_data = stream_content(safe_part)
+                                            if chunk_data:
+                                                yield chunk_data
                                         buffer = buffer[-i:]
                                         partial = True
                                         break
 
                                 if not partial:
-                                    tokens_count += 1
-                                    chunk_data = {"type": "content", "data": {"content": buffer, "tokens_so_far": tokens_count}}
-                                    if tokens_count == 1: chunk_data["data"]["time_to_first_token"] = time_to_first_token
-                                    yield f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+                                    chunk_data = stream_content(buffer)
+                                    if chunk_data:
+                                        yield chunk_data
                                     buffer = ""
                                 else:
                                     break
@@ -203,6 +237,16 @@ def create_streaming_response_generator(
             question=req.question,
             context=context,
             num_passages=len(ctx_items),
+        )
+        ans, validation_feedback = validate_response_with_feedback(
+            ans,
+            context,
+            req.question,
+            ctx_items,
+            llm,
+            get_config(),
+            clean_response_text,
+            nice_title,
         )
         # H9-sec — strip XSS payloads at the response boundary. Defense-in-
         # depth even if the frontend also sanitises; the server is the
@@ -311,6 +355,10 @@ def create_streaming_response_generator(
         rag_logger.track_metric("tokens_per_second", tokens_per_second, "performance")
 
         # Yield final response
+        public_expansion = _public_query_expansion_metadata(
+            pipe_cfg.get("query_expansion")
+        )
+        public_validation = _public_validation_feedback(validation_feedback)
         final_data = {
             "type": "complete",
             "data": {
@@ -318,6 +366,10 @@ def create_streaming_response_generator(
                 "citations": cites,
                 "mode": "rag_streaming",
                 "kb": req.kb,
+                "validation": public_validation,
+                "retrieval_retry": _public_retrieval_retry_metadata(
+                    pipe_cfg.get("retrieval_retry")
+                ),
                 "metrics": {
                     "total_time": total_time,
                     "generation_time": generation_time,
@@ -329,6 +381,8 @@ def create_streaming_response_generator(
                 },
             },
         }
+        if public_expansion:
+            final_data["data"]["query_expansion"] = public_expansion
 
         if conversation_session:
             conversation_session.add_exchange(escape_user_query(req.question), ans)
@@ -341,6 +395,10 @@ def create_streaming_response_generator(
                 "summary": debug_summary.summary if debug_summary else None,
                 "raw_to_clean_changed": raw_to_clean_changed,
                 "clean_to_final_changed": clean_to_final_changed,
+                "retrieval_retry": _public_retrieval_retry_metadata(
+                    pipe_cfg.get("retrieval_retry")
+                ),
+                "validation": _public_validation_feedback(validation_feedback),
             }
         else:
             rag_debugger.end_session(debug_session_id)

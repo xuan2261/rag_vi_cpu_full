@@ -42,6 +42,7 @@ class AnalyticsBuffer:
         self.flush_interval = max(0.05, float(flush_interval))
         self._buffer: Deque[Dict[str, Any]] = deque(maxlen=maxlen)
         self._lock = threading.Lock()
+        self._flush_lock = threading.Lock()
         self._stop = threading.Event()
         
         self.UNFLUSHED_PATH = self.db_path.parent / "analytics_buffer.unflushed.jsonl"
@@ -127,67 +128,68 @@ class AnalyticsBuffer:
 
     def flush(self) -> int:
         """Drain the buffer into SQLite. Returns count of rows inserted."""
-        with self._lock:
-            pending = list(self._buffer)
-        if not pending:
-            return 0
-
-        MAX_RETRIES = 3
-        BACKOFF_MS = [0, 50, 200, 800]
-        attempts = 0
-        last_exc = None
-        
-        while attempts < MAX_RETRIES:
-            # Check shutdown signal mid-retry
-            if self._stop.is_set() and attempts > 0:
+        with self._flush_lock:
+            with self._lock:
+                pending = list(self._buffer)
+            if not pending:
                 return 0
-                
-            try:
-                conn = open_telemetry_connection(self.db_path)
+
+            MAX_RETRIES = 3
+            BACKOFF_MS = [0, 50, 200, 800]
+            attempts = 0
+            last_exc = None
+
+            while attempts < MAX_RETRIES:
+                # Check shutdown signal mid-retry
+                if self._stop.is_set() and attempts > 0:
+                    return 0
+
                 try:
-                    conn.executemany(
-                        "INSERT INTO analytics_events"
-                        "(timestamp, event_type, question_hash, kb, response_time, payload) "
-                        "VALUES (:timestamp, :event_type, :question_hash, :kb, "
-                        ":response_time, :payload)",
-                        pending,
-                    )
-                    conn.commit()
-                finally:
-                    conn.close()
-                
-                # Successful commit: Clear ONLY the pending number of events
-                with self._lock:
-                    for _ in range(len(pending)):
-                        if not self._buffer:
-                            break
-                        self._buffer.popleft()
-                return len(pending)
-            except sqlite3.OperationalError as e:
-                last_exc = e
-                attempts += 1
-                # Stop-aware backoff sleep
-                if self._stop.wait(BACKOFF_MS[attempts] / 1000.0):
-                    return 0  # Shutdown signaled during backoff
-            except Exception as e:
-                # Other non-retryable exceptions
-                last_exc = e
-                break
-                
-        # If we got here, retry loop has exhausted or failed
-        with self._lock:
-            self._dropped_count += len(pending)
-            # Remove pending events from queue so they are dropped
-            for _ in range(len(pending)):
-                if not self._buffer:
+                    conn = open_telemetry_connection(self.db_path)
+                    try:
+                        conn.executemany(
+                            "INSERT INTO analytics_events"
+                            "(timestamp, event_type, question_hash, kb, response_time, payload) "
+                            "VALUES (:timestamp, :event_type, :question_hash, :kb, "
+                            ":response_time, :payload)",
+                            pending,
+                        )
+                        conn.commit()
+                    finally:
+                        conn.close()
+
+                    # Successful commit: Clear ONLY the pending number of events
+                    with self._lock:
+                        for _ in range(len(pending)):
+                            if not self._buffer:
+                                break
+                            self._buffer.popleft()
+                    return len(pending)
+                except sqlite3.OperationalError as e:
+                    last_exc = e
+                    attempts += 1
+                    # Stop-aware backoff sleep
+                    if self._stop.wait(BACKOFF_MS[attempts] / 1000.0):
+                        return 0  # Shutdown signaled during backoff
+                except Exception as e:
+                    # Other non-retryable exceptions
+                    last_exc = e
                     break
-                self._buffer.popleft()
-                
-        rag_logger.error(
-            "ANALYTICS",
-            f"Dropped {len(pending)} events after {MAX_RETRIES} retries due to persistent SQLite failure: {last_exc}"
-        )
-        return 0
+
+            # If we got here, retry loop has exhausted or failed
+            with self._lock:
+                self._dropped_count += len(pending)
+                # Remove pending events from queue so they are dropped
+                for _ in range(len(pending)):
+                    if not self._buffer:
+                        break
+                    self._buffer.popleft()
+
+            rag_logger.error(
+                "ANALYTICS",
+                f"Dropped {len(pending)} events after {MAX_RETRIES} retries due to persistent SQLite failure: {last_exc}"
+            )
+            return 0
 
     def _run(self) -> None:
         while not self._stop.is_set():

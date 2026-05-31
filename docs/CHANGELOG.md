@@ -4,6 +4,28 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ---
 
+## [2.5.7] - 2026-05-31
+
+### Added (RAG Accuracy Evaluation & Contextual Retrieval)
+- Golden RAG accuracy catalog, schema, and offline eval runner with retrieval/answer metrics: top-k source hit, article hit, citation validity, groundedness-oriented answer checks, retry/expansion/validator counters.
+- Contextual indexing metadata behind flags: `CONTEXTUAL_INDEXING_ENABLED` and `CONTEXTUAL_RERANKING_ENABLED`. Default path remains raw-first to preserve baseline.
+- Confidence-based retrieval retry behind `RETRIEVAL_RETRY_ENABLED`, with bounded public retry metadata and low-confidence fallback.
+- Selective rule-based query expansion behind `SELECTIVE_QUERY_EXPANSION_ENABLED`; variants are used only for retry retrieval/RRF, never as answer evidence.
+- CRAG-lite validator feedback loop now returns bounded public validation metadata and retries/fallbacks on high hallucination, low groundedness, missing citations, echo, false not-found, and out-of-context article references.
+- LightRAG pilot gate added under `experiments/lightrag_pilot/`; gate recommends a separate isolated pilot only when graph-relevant eval failures reach threshold. No production `/ask` dependency added.
+
+### Fixed
+- Streaming `/ask/stream` buffers generated content until validation completes, so fallback/retry paths do not leak unvalidated hallucinated chunks.
+- Cached `/ask` responses strip stale debug metadata and normalize validation/retry metadata before returning to clients.
+
+### Validation
+- Targeted Phase 8 tests: 42 passed.
+- Broad Phase 6 regression: 110 passed, 2 skipped.
+- Retrieval eval: 22 cases, 0 errors, `article_hit=0.8421`, `citation_valid=0.8421`, `not_found_pass=1.0`.
+- Answer eval live run not executed because no `/ask` server endpoint was confirmed running; dry-run selected 9 legal cases.
+
+---
+
 ## [2.5.6] - 2026-05-31
 
 ### Fixed (May 2026 — Full-Project Code Review Remediation, 12-Phase TDD)
@@ -21,6 +43,7 @@ Khắc phục các phát hiện từ đợt rà soát đối kháng 5-domain (đ
 - **(H1) Wire groundedness vào validate():** `assess_hallucination_score` đi vào `ResponseValidator.validate()` với ngưỡng `GROUNDEDNESS_THRESHOLD=0.5` (single-source); là tín hiệu mềm (cờ `is_grounded` riêng, KHÔNG lật `is_valid`), kích hoạt retry; not-found được miễn.
 - **(M5) Thống nhất precedence config:** env `CTX_LEN` thắng (`resolve_context_length`), `app_config.json` chỉ là fallback khi env ở mặc định; `DEFAULT_CTX_LEN` single-source trong `config_values`. Khôi phục "single source of truth".
 - **(M7) Sửa va chạm dedup chunk:** thêm `chunk_index` (0-based) vào meta sub-chunk; khóa dedup RRF + multi-hop dùng `(source, order, chunk_index)` với default 0 (tương thích index cũ, không bắt buộc re-index) — sub-chunk của Điều dài không còn bị drop.
+- **(Follow-up fix batch) Khóa các phát hiện review còn lại:** public `/ask` bỏ qua model path override; `/api/v1/health` và `/ask/sessions/stats` admin-only; KB upload giữ đúng HTTP 400 validation; SQLite clear/delete xóa row persisted; analytics flush serialized; model performance session ID chống va chạm cùng ms; startup wire `SessionKBStore`/`ChitchatGate`; streaming đi qua `validate_and_retry_response`; static KB/debug UI loại bỏ XSS sinks và route `/debug-files` cũ.
 
 ---
 

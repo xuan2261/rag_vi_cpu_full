@@ -69,6 +69,7 @@ node_modules/
 # Runtime data
 model_performance.json
 performance_test_results.json
+plans/*/reports/contextual-index/
 
 # Windows artifacts
 nul

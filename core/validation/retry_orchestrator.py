@@ -30,13 +30,45 @@ def validate_and_retry_response(
     Shared logic for both streaming and non-streaming endpoints.
     Flow: validate -> retry with simple prompt -> fallback extract from context.
     """
+    answer, _feedback = validate_response_with_feedback(
+        ans=ans,
+        context=context,
+        question=question,
+        ctx_items=ctx_items,
+        llm=llm,
+        config=config,
+        clean_response_text=clean_response_text,
+        nice_title=nice_title,
+    )
+    return answer
+
+
+def validate_response_with_feedback(
+    ans: str,
+    context: str,
+    question: str,
+    ctx_items: List[Dict],
+    llm: Any,
+    config: Any,
+    clean_response_text: Callable[[str], str],
+    nice_title: Callable[[str], str],
+) -> tuple[str, dict]:
+    """Validate response and return both final answer and bounded feedback."""
     validator = get_response_validator()
     validation = validator.validate(ans, context=context, question=question)
+    feedback = {
+        "attempted": False,
+        "final_action": "keep",
+        "reasons": [],
+        "issues": list(validation.issues),
+        "grounded": bool(validation.is_grounded),
+        "groundedness_score": round(float(validation.groundedness_score or 0), 4),
+    }
     # Groundedness is a soft signal: a well-formed but ungrounded answer is
     # is_valid=True yet should still attempt a retry (decision 2026-05-30:
     # soft-warning + retry, not hard-invalidation).
     if validation.is_valid and validation.is_grounded:
-        return ans
+        return ans, feedback
 
     if not validation.is_valid:
         logger.warning("Response quality issues: %s", validation.issues)
@@ -62,6 +94,7 @@ def validate_and_retry_response(
         and top_rerank_score > 0.7
         and len(ctx_items) > 0
     )
+    is_high_hallucination = validation.hallucination_risk == "high"
 
     is_hallucinated_article = False
     if ctx_items:
@@ -71,24 +104,41 @@ def validate_and_retry_response(
         article_check = validator.validate_article_references(ans, passages_articles)
         if not article_check["valid"]:
             is_hallucinated_article = True
+            feedback["article_hallucinated"] = article_check["hallucinated"]
             logger.warning(
                 "Hallucinated articles detected: %s", article_check["hallucinated"]
             )
 
-    if not (is_echo or is_false_not_found or is_missing_citations or is_hallucinated_article or is_ungrounded):
-        return ans
+    if not (
+        is_echo
+        or is_false_not_found
+        or is_missing_citations
+        or is_hallucinated_article
+        or is_ungrounded
+        or is_high_hallucination
+    ):
+        return ans, feedback
 
     reasons = []
     if is_false_not_found:
         reasons.append("false not-found")
+        feedback["reasons"].append("false_not_found")
     if is_echo:
         reasons.append("echo response")
+        feedback["reasons"].append("echo")
     if is_missing_citations:
         reasons.append("missing citations")
+        feedback["reasons"].append("missing_citations")
     if is_hallucinated_article:
         reasons.append("hallucinated articles")
+        feedback["reasons"].append("hallucinated_article")
     if is_ungrounded:
         reasons.append("low groundedness")
+        feedback["reasons"].append("low_groundedness")
+    if is_high_hallucination:
+        reasons.append("high hallucination")
+        feedback["reasons"].append("high_hallucination")
+    feedback["attempted"] = True
     logger.warning("Retrying due to %s", ", ".join(reasons))
 
     try:
@@ -119,13 +169,30 @@ def validate_and_retry_response(
         retry_validation = validator.validate(retry_ans, context=context, question=question)
         retry_is_echo = any("Echo" in i for i in retry_validation.issues)
         retry_is_not_found = validator._is_not_found_response(retry_ans)
-        if not retry_is_echo and not retry_is_not_found and len(retry_ans) > len(question) * 2:
+        retry_article_valid = True
+        if ctx_items:
+            retry_article_valid = validator.validate_article_references(
+                retry_ans,
+                [item.get("meta", {}).get("article", "") for item in ctx_items],
+            )["valid"]
+        if (
+            retry_validation.is_valid
+            and retry_validation.is_grounded
+            and retry_article_valid
+            and not retry_is_echo
+            and not retry_is_not_found
+            and len(retry_ans) > len(question) * 2
+        ):
             logger.info("Retry succeeded: %d chars", len(retry_ans))
-            return retry_ans
+            feedback["final_action"] = "retry"
+            feedback["retry_valid"] = True
+            return retry_ans, feedback
+        feedback["retry_valid"] = False
     except Exception as retry_err:
         logger.warning("Retry failed: %s", retry_err)
 
-    return _build_fallback_answer(ctx_items, nice_title)
+    feedback["final_action"] = "fallback"
+    return _build_fallback_answer(ctx_items, nice_title), feedback
 
 
 def _build_fallback_answer(ctx_items: List[Dict], nice_title: Callable[[str], str]) -> str:
@@ -171,5 +238,6 @@ def _build_fallback_answer(ctx_items: List[Dict], nice_title: Callable[[str], st
 
 __all__ = [
     "validate_and_retry_response",
+    "validate_response_with_feedback",
     "_build_fallback_answer",
 ]

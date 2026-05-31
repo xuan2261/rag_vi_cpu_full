@@ -1,0 +1,60 @@
+# RAG Accuracy Eval
+
+## Summary
+- cases: 22
+- answerable_cases: 19
+- negative_cases: 3
+- errors: 0
+- top1_source_hit: 1.0
+- top3_source_hit: 1.0
+- article_hit: 0.8421
+- citation_valid: 0.8421
+- must_contain_pass: 0.8421
+- must_not_contain_pass: 0.6316
+- not_found_pass: 1.0
+
+## Cases
+- retake_conditions (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 20.0053s
+- exam_eligibility (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.1671s
+- graduation_exam_conditions (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.263s
+- learning_makeup_scope (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.5192s
+- late_exam_entry (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.2374s
+- graduation_recognition (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.2933s
+- course_exam_question_storage (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.3531s
+- starter_lecturer_time (chucdanh): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.3085s
+- lecturer_main_academy (chucdanh): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.1864s
+- lecturer_main_university (chucdanh): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.2761s
+- lecturer_main_college (chucdanh): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.1811s
+- senior_lecturer_rank (chucdanh): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.3357s
+- researcher_main_rank (chucdanh): OK
+  - top3_source_hit: True; article_hit: False; citation_valid: False; latency: 7.5311s
+- researcher_senior_rank (chucdanh): OK
+  - top3_source_hit: True; article_hit: False; citation_valid: False; latency: 6.0658s
+- lecturer_responsibilities (chucdanh): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.568s
+- truong_khoa_scope (chucdanh): OK
+  - top3_source_hit: True; article_hit: False; citation_valid: False; latency: 7.4554s
+- technical_task_levels (chucdanh): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.4369s
+- paraphrase_exam_eligibility (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.1977s
+- typo_retake_condition (daotao): OK
+  - top3_source_hit: True; article_hit: True; citation_valid: True; latency: 7.1914s
+- wrong_kb_training_question (chucdanh): OK
+  - top3_source_hit: False; article_hit: False; citation_valid: True; latency: 7.2658s
+- wrong_kb_rank_question (daotao): OK
+  - top3_source_hit: False; article_hit: False; citation_valid: True; latency: 4.3993s
+- off_topic_weather (daotao): OK
+  - top3_source_hit: False; article_hit: False; citation_valid: True; latency: 5.3736s

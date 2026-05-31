@@ -88,9 +88,7 @@ Gửi câu hỏi và nhận câu trả lời (synchronous).
     "kb": "default",
     "top_k": 5,
     "force_vietnamese": true,
-    "multi_hop": false,
-    "llm_model": null,
-    "emb_model": null
+    "multi_hop": false
 }
 ```
 
@@ -106,9 +104,10 @@ Gửi câu hỏi và nhận câu trả lời (synchronous).
 | `use_hybrid` | boolean | ❌ | true | Dùng FAISS + BM25 hybrid search |
 | `use_reranker` | boolean | ❌ | true | Dùng BGE cross-encoder reranker |
 | `include_debug` | boolean | ❌ | false | Trả thêm debug summary trong response |
-| `llm_model` | string | ❌ | null | Path tới LLM model |
-| `emb_model` | string | ❌ | null | Path tới embedding model |
 | `session_id` | string | ❌ | null | Session ID cho multi-turn conversation |
+
+Model selection is not accepted on public `/ask` requests. Use admin-gated
+`POST /models/change` to change active models.
 
 **Response:**
 ```json

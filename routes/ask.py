@@ -24,7 +24,7 @@ from core.config_values import get_config
 from core.intent_classifier import get_intent_classifier
 from core.model_performance_tracker import ModelInfo
 from core.output_safety import sanitize_answer
-from core.response_validator import validate_and_retry_response
+from core.response_validator import validate_response_with_feedback
 from core.prompt_safety import escape_user_query
 
 from .ask_pipeline import (
@@ -35,6 +35,9 @@ from .ask_pipeline import (
     _do_retrieval,
     _is_very_low_confidence_context,
     _low_confidence_not_found_answer,
+    _public_query_expansion_metadata,
+    _public_retrieval_retry_metadata,
+    _retrieval_retry_exhausted,
     _strip_think_blocks,
 )
 from .ask_routing import maybe_resolve_auto_kb
@@ -91,8 +94,68 @@ class AskReq(BaseModel):
             raise ValueError("Invalid knowledge base name")
         return v
 
+    @field_validator("llm_model", "emb_model", mode="before")
+    @classmethod
+    def ignore_public_model_overrides(cls, _v):
+        return None
+
 
 router = APIRouter(tags=["ask"])
+
+
+def _public_validation_feedback(feedback: dict | None) -> dict:
+    if not isinstance(feedback, dict):
+        return {
+            "attempted": False,
+            "final_action": "keep",
+            "reasons": [],
+            "grounded": True,
+        }
+    return {
+        "attempted": bool(feedback.get("attempted", False)),
+        "final_action": str(feedback.get("final_action", "keep")),
+        "reasons": list(feedback.get("reasons", [])),
+        "grounded": bool(feedback.get("grounded", True)),
+    }
+
+
+def _low_confidence_validation(reason: str) -> dict:
+    return {
+        "attempted": False,
+        "final_action": "fallback",
+        "reasons": [reason],
+        "grounded": True,
+    }
+
+
+def _public_cached_response(response: dict, include_debug: bool = False) -> dict:
+    """Normalize cached ask responses before returning them to clients."""
+    _ = include_debug
+    public = response.copy()
+    public.pop("debug", None)
+    if "validation" not in public:
+        public["validation"] = _public_validation_feedback(None)
+    else:
+        public["validation"] = _public_validation_feedback(public.get("validation"))
+    if "retrieval_retry" in public:
+        public["retrieval_retry"] = _public_retrieval_retry_metadata(
+            public.get("retrieval_retry")
+        )
+    if "query_expansion" in public:
+        public_expansion = _public_query_expansion_metadata(
+            public.get("query_expansion")
+        )
+        if public_expansion:
+            public["query_expansion"] = public_expansion
+        else:
+            public.pop("query_expansion", None)
+    return public
+
+
+def _cacheable_response(response: dict) -> dict:
+    cached = response.copy()
+    cached.pop("debug", None)
+    return _public_cached_response(cached, include_debug=False)
 
 from fastapi import HTTPException
 from core.rate_limit import try_acquire_rate_limit
@@ -253,7 +316,7 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
             _do_retrieval, req, state, emb_model, llm, debug_session_id
         )
 
-        if _is_very_low_confidence_context(ctx_items):
+        if _retrieval_retry_exhausted(pipe_cfg) or _is_very_low_confidence_context(ctx_items):
             ans = _low_confidence_not_found_answer()
             total_time = time.perf_counter() - request_start_time
             model_tracker.end_session(
@@ -279,25 +342,40 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
                 response_mode="low_confidence_not_found",
             )
             rag_debugger.end_session(debug_session_id)
+            public_expansion = _public_query_expansion_metadata(
+                pipe_cfg.get("query_expansion")
+            )
+            validation_payload = _low_confidence_validation(
+                "retrieval_retry_exhausted"
+                if _retrieval_retry_exhausted(pipe_cfg)
+                else "low_confidence_context"
+            )
 
             def low_confidence_generator():
+                payload = {
+                    "answer": ans,
+                    "citations": [],
+                    "mode": "low_confidence_not_found",
+                    "kb": req.kb,
+                    "retrieval_retry": _public_retrieval_retry_metadata(
+                        pipe_cfg.get("retrieval_retry")
+                    ),
+                    "validation": validation_payload,
+                    "metrics": {
+                        "total_time": total_time,
+                        "generation_time": 0,
+                        "retrieval_time": retrieval_time,
+                        "tokens_used": 0,
+                        "tokens_per_second": 0,
+                        "context_length": len(context),
+                        "citations_count": 0,
+                    },
+                }
+                if public_expansion:
+                    payload["query_expansion"] = public_expansion
                 data = {
                     "type": "complete",
-                    "data": {
-                        "answer": ans,
-                        "citations": [],
-                        "mode": "low_confidence_not_found",
-                        "kb": req.kb,
-                        "metrics": {
-                            "total_time": total_time,
-                            "generation_time": 0,
-                            "retrieval_time": retrieval_time,
-                            "tokens_used": 0,
-                            "tokens_per_second": 0,
-                            "context_length": len(context),
-                            "citations_count": 0,
-                        },
-                    },
+                    "data": payload,
                 }
                 yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
@@ -385,7 +463,10 @@ def api_ask(req: AskReq, request: Request):
             total_time = time.perf_counter() - request_start_time
             rag_logger.info("CACHE", f"Cache HIT ({cache_type}) - query: {req.question[:50]}...")
             rag_debugger.end_session(debug_session_id)
-            cached_response = cached_response.copy()
+            cached_response = _public_cached_response(
+                cached_response,
+                include_debug=bool(getattr(req, "include_debug", False)),
+            )
             cached_response["cache_hit"] = cache_type
             cached_response["metrics"] = {"total_time": total_time, "cache_type": cache_type}
             return cached_response
@@ -441,7 +522,7 @@ def api_ask(req: AskReq, request: Request):
         req, state, emb_model, llm, debug_session_id
     )
 
-    if _is_very_low_confidence_context(ctx_items):
+    if _retrieval_retry_exhausted(pipe_cfg) or _is_very_low_confidence_context(ctx_items):
         ans = _low_confidence_not_found_answer()
         model_tracker.end_session(
             emb_session_id,
@@ -466,10 +547,22 @@ def api_ask(req: AskReq, request: Request):
             response_mode="low_confidence_not_found",
         )
         rag_debugger.end_session(debug_session_id)
-        return {
+        public_expansion = _public_query_expansion_metadata(
+            pipe_cfg.get("query_expansion")
+        )
+        validation_payload = _low_confidence_validation(
+            "retrieval_retry_exhausted"
+            if _retrieval_retry_exhausted(pipe_cfg)
+            else "low_confidence_context"
+        )
+        response = {
             "answer": ans,
             "citations": [],
             "mode": "low_confidence_not_found",
+            "retrieval_retry": _public_retrieval_retry_metadata(
+                pipe_cfg.get("retrieval_retry")
+            ),
+            "validation": validation_payload,
             "metrics": {
                 "total_time": total_time,
                 "generation_time": 0,
@@ -480,6 +573,9 @@ def api_ask(req: AskReq, request: Request):
                 "citations_count": 0,
             },
         }
+        if public_expansion:
+            response["query_expansion"] = public_expansion
+        return response
 
     rag_debugger.breakpoint(
         "context_formatting", session_id=debug_session_id,
@@ -496,7 +592,7 @@ def api_ask(req: AskReq, request: Request):
     )
 
     # Build prompts
-    sys_prompt, user_prompt, session = _build_prompts(req, state, context, q)
+    sys_prompt, user_prompt, session = _build_prompts(req, state, context, q, ctx_items)
     rag_logger.step_debugging(f"System prompt:\n{sys_prompt}")
     rag_logger.step_debugging(f"User prompt:\n{user_prompt}")
 
@@ -540,7 +636,7 @@ def api_ask(req: AskReq, request: Request):
     ans = clean_response_text(raw_ans, question=req.question, ctx_articles=ctx_articles)
 
     # Validate response quality — retry/fallback if echo or false not-found
-    ans = validate_and_retry_response(
+    ans, validation_feedback = validate_response_with_feedback(
         ans=ans, context=context, question=req.question,
         ctx_items=ctx_items, llm=llm, config=get_config(),
         clean_response_text=clean_response_text, nice_title=nice_title,
@@ -627,6 +723,14 @@ def api_ask(req: AskReq, request: Request):
         state.conversation_manager.save_exchange(session.session_id, escape_user_query(req.question), ans)
 
     response = {"answer": ans, "citations": cites, "mode": "rag", "kb": req.kb}
+    if pipe_cfg.get("retrieval_retry"):
+        response["retrieval_retry"] = _public_retrieval_retry_metadata(
+            pipe_cfg["retrieval_retry"]
+        )
+    public_expansion = _public_query_expansion_metadata(pipe_cfg.get("query_expansion"))
+    if public_expansion:
+        response["query_expansion"] = public_expansion
+    response["validation"] = _public_validation_feedback(validation_feedback)
     if auto.routing_metadata:
         response["routing_metadata"] = auto.routing_metadata
 
@@ -647,13 +751,22 @@ def api_ask(req: AskReq, request: Request):
         response["debug"] = {
             "session_id": debug_session_id,
             "summary": debug_summary.summary if debug_summary else None,
+            "retrieval_retry": _public_retrieval_retry_metadata(
+                pipe_cfg.get("retrieval_retry")
+            ),
+            "validation": _public_validation_feedback(validation_feedback),
         }
 
     # Cache the response
     try:
         cache = get_cache()
         kb_version = state.get_kb_version(req.kb)
-        cache.put(query=req.question, response=response.copy(), kb=req.kb, kb_version=kb_version)
+        cache.put(
+            query=req.question,
+            response=_cacheable_response(response),
+            kb=req.kb,
+            kb_version=kb_version,
+        )
     except Exception as e:
         rag_logger.warning("CACHE", f"Failed to cache response: {e}")
 

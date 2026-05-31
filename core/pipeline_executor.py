@@ -383,7 +383,10 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
     from core.cache import get_rerank_cache
     rerank_cache = get_rerank_cache()
 
-    doc_texts = [p["text"] for p in passages]
+    from core.chunking import get_chunk_rerank_text
+
+    use_contextual_rerank = _cfg.CONTEXTUAL_RERANKING_ENABLED
+    doc_texts = [get_chunk_rerank_text(p, use_contextual_rerank) for p in passages]
     cached_scores = rerank_cache.batch_get(query, doc_texts)
 
     uncached_indices = [i for i in range(len(passages)) if i not in cached_scores]
@@ -392,7 +395,10 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
     rag_logger.step_debugging(f"Rerank cache: {cache_hits} hits, {cache_misses} misses")
 
     if uncached_indices:
-        uncached_pairs = [(query, passages[i]["text"]) for i in uncached_indices]
+        uncached_pairs = [
+            (query, get_chunk_rerank_text(passages[i], use_contextual_rerank))
+            for i in uncached_indices
+        ]
         all_uncached_scores = []
         for batch_start in range(0, len(uncached_pairs), batch_size):
             batch_end = min(batch_start + batch_size, len(uncached_pairs))
@@ -403,7 +409,10 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
             else:
                 all_uncached_scores.extend(batch_scores)
 
-        uncached_texts = [passages[i]["text"] for i in uncached_indices]
+        uncached_texts = [
+            get_chunk_rerank_text(passages[i], use_contextual_rerank)
+            for i in uncached_indices
+        ]
         rerank_cache.batch_put(query, uncached_texts, all_uncached_scores)
 
         for idx, score in zip(uncached_indices, all_uncached_scores):

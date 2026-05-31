@@ -301,7 +301,7 @@ class ConversationManager:
                     "SELECT id, role, content, timestamp "
                     "FROM conversation_messages "
                     "WHERE session_id=? "
-                    "ORDER BY seq ASC, id ASC",
+                    "ORDER BY timestamp ASC, id ASC",
                     (session_id,),
                 ).fetchall()
             finally:
@@ -324,6 +324,28 @@ class ConversationManager:
     def delete_session(self, session_id: str) -> bool:
         """Delete a session."""
         with self._lock:
+            if self.db_path:
+                from core.shared_store import open_durable_immediate
+
+                with open_durable_immediate(self.db_path) as conn:
+                    row = conn.execute(
+                        "SELECT 1 FROM conversation_sessions WHERE session_id=?",
+                        (session_id,),
+                    ).fetchone()
+                    if row is None and session_id not in self.sessions:
+                        return False
+                    conn.execute(
+                        "DELETE FROM conversation_messages WHERE session_id=?",
+                        (session_id,),
+                    )
+                    conn.execute(
+                        "DELETE FROM conversation_sessions WHERE session_id=?",
+                        (session_id,),
+                    )
+                self.sessions.pop(session_id, None)
+                logger.debug(f"Deleted session: {session_id}")
+                return True
+
             if session_id in self.sessions:
                 del self.sessions[session_id]
                 if self.auto_save and self.storage_dir:
@@ -335,6 +357,30 @@ class ConversationManager:
     def clear_session_history(self, session_id: str) -> bool:
         """Clear history but keep session."""
         with self._lock:
+            if self.db_path:
+                from core.shared_store import open_durable_immediate
+
+                with open_durable_immediate(self.db_path) as conn:
+                    row = conn.execute(
+                        "SELECT 1 FROM conversation_sessions WHERE session_id=?",
+                        (session_id,),
+                    ).fetchone()
+                    if row is None and session_id not in self.sessions:
+                        return False
+                    conn.execute(
+                        "DELETE FROM conversation_messages WHERE session_id=?",
+                        (session_id,),
+                    )
+                    conn.execute(
+                        "UPDATE conversation_sessions SET last_active=? WHERE session_id=?",
+                        (time.time(), session_id),
+                    )
+                session = self.sessions.get(session_id)
+                if session:
+                    session.clear()
+                logger.debug(f"Cleared history: {session_id}")
+                return True
+
             session = self.sessions.get(session_id)
             if session:
                 session.clear()

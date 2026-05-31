@@ -1,0 +1,170 @@
+"""Retrieval retry and public metadata helpers for /ask."""
+
+from __future__ import annotations
+
+
+def best_retrieval_score(ctx_items) -> float:
+    """Return the strongest available retrieval/rerank score."""
+    scores = []
+    for item in ctx_items or []:
+        if not isinstance(item, dict):
+            continue
+        scores.append(
+            float(item.get("rerank_score", item.get("score", item.get("rrf_score", 0))) or 0)
+        )
+    return max(scores) if scores else 0.0
+
+
+def retry_reason(ctx_items, min_score: float) -> str:
+    """Classify whether a retrieval result is weak enough for a retry."""
+    if not ctx_items:
+        return "empty_context"
+    best_score = best_retrieval_score(ctx_items)
+    has_low_flag = any(
+        bool(item.get("low_confidence")) for item in ctx_items if isinstance(item, dict)
+    )
+    if best_score < min_score:
+        return "low_score"
+    if has_low_flag and best_score < max(min_score, 0.35):
+        return "low_confidence_flag"
+    return "high_confidence"
+
+
+def select_retry_profile(question: str, pipe_cfg: dict, config) -> dict:
+    """Choose one conservative alternate retrieval profile for a weak result."""
+    q = (question or "").lower()
+    base_alpha = pipe_cfg.get("alpha", config.HYBRID_ALPHA)
+    pool_multiplier = max(1.0, config.RETRIEVAL_RETRY_POOL_MULTIPLIER)
+    top_k_multiplier = max(1.0, config.RETRIEVAL_RETRY_TOP_K_MULTIPLIER)
+
+    if any(term in q for term in ("so sánh", "khác nhau", "phân biệt")):
+        return {
+            "name": "comparison",
+            "alpha": base_alpha,
+            "pool_multiplier": pool_multiplier,
+            "top_k_multiplier": max(top_k_multiplier, 2.0),
+            "bm25_boost": config.BM25_BOOST,
+        }
+    if any(term in q for term in ("điều", "quy định", "điều kiện", "thi", "tiêu chuẩn")):
+        return {
+            "name": "legal_exact",
+            "alpha": min(base_alpha, 0.55),
+            "pool_multiplier": pool_multiplier,
+            "top_k_multiplier": top_k_multiplier,
+            "bm25_boost": config.BM25_BOOST * 1.5,
+        }
+    return {
+        "name": "semantic_broad",
+        "alpha": max(base_alpha, 0.75),
+        "pool_multiplier": pool_multiplier,
+        "top_k_multiplier": top_k_multiplier,
+        "bm25_boost": config.BM25_BOOST,
+    }
+
+
+def public_retrieval_retry_metadata(metadata: dict | None) -> dict:
+    """Return retry metadata safe for non-debug client responses."""
+    if not isinstance(metadata, dict):
+        return {}
+    public_keys = ("attempted", "reason", "profile", "selected", "exhausted")
+    return {key: metadata[key] for key in public_keys if key in metadata}
+
+
+def retrieval_retry_exhausted(pipe_cfg: dict | None) -> bool:
+    retry = pipe_cfg.get("retrieval_retry", {}) if isinstance(pipe_cfg, dict) else {}
+    return bool(isinstance(retry, dict) and retry.get("exhausted"))
+
+
+def public_query_expansion_metadata(metadata: dict | None) -> dict:
+    """Return expansion metadata only when the feature was actually exercised."""
+    if not isinstance(metadata, dict):
+        return {}
+    if not (metadata.get("attempted") or metadata.get("used")):
+        return {}
+    public_keys = ("attempted", "used", "variant_count", "profile")
+    return {key: metadata[key] for key in public_keys if key in metadata}
+
+
+def run_standard_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
+                           debug_session_id, config, pipe_cfg, profile=None):
+    """Run one standard retrieval attempt with optional retry profile overrides."""
+    base_fetch_top_k = min(req.top_k * 3, config.RERANKER_MAX_CANDIDATES)
+    fetch_top_k = base_fetch_top_k
+    pool = state.hybrid_pool
+    alpha = pipe_cfg.get("alpha")
+    bm25_boost = None
+
+    if profile:
+        fetch_top_k = min(
+            max(req.top_k, int(round(base_fetch_top_k * profile["top_k_multiplier"]))),
+            config.RERANKER_MAX_CANDIDATES,
+        )
+        if pool is not None:
+            pool = max(pool, int(round(pool * profile["pool_multiplier"])))
+        alpha = profile["alpha"]
+        bm25_boost = profile["bm25_boost"]
+
+    ctx_items = state.hybrid_search(
+        q_norm, index, bm25, chunks, emb_model,
+        top_k=fetch_top_k, pool=pool, session_id=debug_session_id,
+        alpha=alpha, bm25_boost=bm25_boost,
+    )
+    if req.use_reranker:
+        ctx_items = state.rerank_passages(
+            q_norm, ctx_items, top_k=fetch_top_k, session_id=debug_session_id
+        )
+        ctx_items = state.reorder_context(ctx_items)
+    return ctx_items, fetch_top_k
+
+
+def run_expanded_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
+                           debug_session_id, config, profile):
+    """Run rule-based query variants and fuse them for a hard retry case."""
+    from core.query import generate_selective_query_variants
+    from core.rrf_fusion import fuse_with_rrf
+
+    variants = generate_selective_query_variants(
+        req.question,
+        profile=profile["name"],
+        max_variants=config.SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS,
+    )
+    if len(variants) <= 1:
+        return [], 0, variants
+
+    all_results = []
+    fetch_top_k = min(req.top_k * 3, config.RERANKER_MAX_CANDIDATES)
+    pool = state.hybrid_pool
+    if pool is not None:
+        pool = max(pool, int(round(pool * profile["pool_multiplier"])))
+    for variant in variants:
+        results = state.hybrid_search(
+            variant, index, bm25, chunks, emb_model,
+            top_k=fetch_top_k, pool=pool, session_id=debug_session_id,
+            alpha=profile["alpha"], bm25_boost=profile["bm25_boost"],
+        )
+        all_results.append(results)
+
+    ctx_items = fuse_with_rrf(all_results, k=config.RRF_K, top_n=fetch_top_k)
+    ctx_items = sorted(
+        ctx_items,
+        key=lambda item: float(item.get("rerank_score", item.get("score", item.get("rrf_score", 0))) or 0),
+        reverse=True,
+    )
+    if req.use_reranker:
+        ctx_items = state.rerank_passages(
+            q_norm, ctx_items, top_k=fetch_top_k, session_id=debug_session_id
+        )
+        ctx_items = state.reorder_context(ctx_items)
+    return ctx_items, fetch_top_k, variants
+
+
+__all__ = [
+    "best_retrieval_score",
+    "retry_reason",
+    "select_retry_profile",
+    "public_retrieval_retry_metadata",
+    "retrieval_retry_exhausted",
+    "public_query_expansion_metadata",
+    "run_standard_retrieval",
+    "run_expanded_retrieval",
+]

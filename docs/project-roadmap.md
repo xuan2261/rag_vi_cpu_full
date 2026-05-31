@@ -18,12 +18,22 @@
 | 2.5.2 | 2026-04-29 | Completed | Streaming render stability, Qwen3 answer quality hardening |
 | 2.5.3 | 2026-05-22 | Completed | Sprint 1 Security, Concurrency & Quality Hardening |
 | 2.5.4 | 2026-05-23 | Completed | Sprint 3 Security, Validation & Delimiter Hardening |
+| 2.5.7 | 2026-05-31 | Completed | RAG accuracy eval, contextual retrieval flags, CRAG-lite validator feedback, LightRAG gate |
 | 2.6.0 | TBD | Planned | Authentication & Multi-worker deployment support |
 | 3.0.0 | TBD | Planned | Multi-language, GPU support |
 
 ---
 
 ## Completed Features
+
+### v2.5.7 - RAG Accuracy Evaluation & Contextual Retrieval (Completed)
+- [x] Golden eval catalog/schema and offline runner for retrieval/answer quality.
+- [x] Contextual indexing metadata enrichment behind default-off flags.
+- [x] Confidence retrieval retry and selective query expansion behind flags, with bounded public metadata.
+- [x] Validator feedback loop for high hallucination, low groundedness, citation/article mismatch, echo, and false not-found.
+- [x] Streaming validation buffers untrusted chunks before final answer emission.
+- [x] LightRAG pilot gate recommends a separate experiment only when graph-relevant eval failures reach threshold.
+- [x] Rollback via flags: set `CONTEXTUAL_INDEXING_ENABLED=0`, `CONTEXTUAL_RERANKING_ENABLED=0`, `RETRIEVAL_RETRY_ENABLED=0`, `SELECTIVE_QUERY_EXPANSION_ENABLED=0`.
 
 ### v2.5.4 - May 2026 Security & Delimiter Hardening (Completed)
 - [x] Vá 7 lỗi bảo mật trung bình: Gated require_admin trên GET/DELETE/POST session endpoints; Áp dụng Pydantic strict schemas (extra="forbid") bảo vệ config endpoints.

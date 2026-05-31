@@ -200,11 +200,23 @@ class RAGConfig:
         self.ADAPTIVE_SCORE_RATIO = safe_float("ADAPTIVE_SCORE_RATIO", 0.3)    # passage < top_score * ratio => drop
         self.ADAPTIVE_GAP_THRESHOLD = safe_float("ADAPTIVE_GAP_THRESHOLD", 0.3)  # gap > threshold => cut
         self.ADAPTIVE_MIN_PASSAGES = safe_int("ADAPTIVE_MIN_PASSAGES", 2)  # luon giu it nhat n passages
+        self.RETRIEVAL_RETRY_ENABLED = safe_bool("RETRIEVAL_RETRY_ENABLED", False)
+        self.RETRIEVAL_RETRY_MIN_SCORE = safe_float("RETRIEVAL_RETRY_MIN_SCORE", 0.2)
+        self.RETRIEVAL_RETRY_POOL_MULTIPLIER = safe_float("RETRIEVAL_RETRY_POOL_MULTIPLIER", 1.5)
+        self.RETRIEVAL_RETRY_TOP_K_MULTIPLIER = safe_float("RETRIEVAL_RETRY_TOP_K_MULTIPLIER", 1.5)
+        self.SELECTIVE_QUERY_EXPANSION_ENABLED = safe_bool(
+            "SELECTIVE_QUERY_EXPANSION_ENABLED", False
+        )
+        self.SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS = safe_int(
+            "SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS", 2
+        )
 
         # --- Processing ---
         self.STRICT_MODE = safe_bool("STRICT_MODE", False)   # Che do nghiem ngat (chi tra loi khi du can cu)
         self.CHUNK_SIZE = safe_int("CHUNK_SIZE", 1200)       # Kich thuoc chunk (ky tu)
         self.TOP_K_DEFAULT = safe_int("TOP_K_DEFAULT", 5)    # So ket qua tra ve mac dinh
+        self.CONTEXTUAL_INDEXING_ENABLED = safe_bool("CONTEXTUAL_INDEXING_ENABLED", False)
+        self.CONTEXTUAL_RERANKING_ENABLED = safe_bool("CONTEXTUAL_RERANKING_ENABLED", False)
 
         # --- Debug settings ---
         self.DEBUG_VERBOSITY = safe_str("DEBUG_VERBOSITY", "compact")

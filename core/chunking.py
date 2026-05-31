@@ -9,6 +9,7 @@ Supports article-based and section-aware chunking strategies.
 """
 
 import re
+from pathlib import PurePath, PureWindowsPath
 from typing import Dict, List, Optional
 
 # Import from legal_utils
@@ -24,6 +25,70 @@ from utils.legal_utils import (
 # Default chunk settings
 DEFAULT_CHUNK_SIZE = 1200
 DEFAULT_STRIDE = 200
+
+
+def get_chunk_search_text(chunk: Dict) -> str:
+    """Return enriched indexing text when present, else legacy raw text."""
+    return chunk.get("index_text") or chunk.get("text", "")
+
+
+def get_chunk_rerank_text(chunk: Dict, use_contextual: bool = False) -> str:
+    """Return reranker text; raw text stays default to avoid metadata overweight."""
+    if use_contextual:
+        return get_chunk_search_text(chunk)
+    return chunk.get("text", "")
+
+
+def apply_contextual_index_texts(chunks: List[Dict], kb: str, enabled: bool) -> List[str]:
+    """Optionally enrich chunks and return texts used for embedding/BM25."""
+    if enabled:
+        for chunk in chunks:
+            chunk["index_text"] = build_contextual_index_text(chunk, kb=kb)
+    return [get_chunk_search_text(chunk) for chunk in chunks]
+
+
+def build_contextual_index_text(chunk: Dict, kb: str = "") -> str:
+    """Build concise retrieval-only text while preserving raw chunk text."""
+    meta = chunk.get("meta", {})
+    context_lines = []
+    if kb:
+        context_lines.append(f"KB: {_clean_header_value(kb)}")
+
+    source = _source_basename(str(meta.get("source", "")))
+    if source:
+        context_lines.append(f"Tài liệu: {source}")
+
+    article = meta.get("article_full") or meta.get("article") or meta.get("article_title")
+    if article:
+        context_lines.append(f"Điều: {_clean_header_value(str(article))}")
+
+    role = meta.get("role")
+    if role and role != "khac":
+        context_lines.append(f"Đối tượng: {_clean_header_value(str(role))}")
+
+    rank = meta.get("rank")
+    if rank and rank != "khac":
+        context_lines.append(f"Hạng: {_clean_header_value(str(rank))}")
+
+    sub_chunk = meta.get("sub_chunk")
+    if sub_chunk:
+        context_lines.append(f"Phần: {_clean_header_value(str(sub_chunk))}")
+
+    lines = ["Nội dung:", chunk.get("text", "")]
+    if context_lines:
+        lines.extend(["", "Ngữ cảnh:"])
+        lines.extend(context_lines)
+    return "\n".join(lines)
+
+
+def _source_basename(source: str) -> str:
+    if not source:
+        return ""
+    return PureWindowsPath(source).name or PurePath(source).name
+
+
+def _clean_header_value(value: str) -> str:
+    return re.sub(r"[\r\n\t]+", " ", value).strip()[:180]
 
 
 def section_aware_chunks(

@@ -462,11 +462,26 @@ def init_app_state(
         try:
             from core.kb_router import KBRouter, set_kb_router
             from core.kb_descriptor import DescriptorBuilder
+            from core.chitchat_gate import ChitchatGate, set_chitchat_gate
+            from core.session_kb_state import get_session_kb_store
 
             emb_path = state.current_emb_path
             emb_hash = DescriptorBuilder.compute_embedding_model_hash(emb_path)
+            emb_model = emb_loader(None)
+            state.set_session_kb_store(get_session_kb_store())
+            if state.chitchat_gate is None:
+                gate = ChitchatGate(
+                    {
+                        "keywords": [],
+                        "samples": [],
+                        "canned_responses": {"default": ""},
+                    },
+                    emb_model,
+                )
+                state.set_chitchat_gate(gate)
+                set_chitchat_gate(gate)
             built = KBRouter(
-                emb_loader(None),
+                emb_model,
                 kb_manager,
                 current_embedding_model_hash=emb_hash,
             )

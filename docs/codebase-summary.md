@@ -53,6 +53,7 @@ rag_vi_cpu_full/
 | `rrf_fusion.py` | 221 | RRF Fusion multi-query (v2.3) |
 | `crag_evaluation.py` | 291 | CRAG-lite evaluation (v2.3) |
 | `legal_graph.py` | 473 | Graph RAG cho legal docs (v2.3) |
+| `rag_eval.py` | ~250 | Golden RAG accuracy scoring/reporting helpers |
 | `cache.py` | 374 | Multi-tier caching (Exact, Semantic, Embedding, Rerank) |
 
 ### RAG v2.5 Modules
@@ -67,7 +68,7 @@ rag_vi_cpu_full/
 | `validation/citation_check.py` | ~110 | Citation pattern + reference validation |
 | `validation/hallucination_check.py` | ~150 | Hallucination detection |
 | `validation/response_validator_core.py` | ~140 | Core ResponseValidator class + singleton |
-| `validation/retry_orchestrator.py` | ~90 | `validate_and_retry_response` orchestrator |
+| `validation/retry_orchestrator.py` | ~240 | `validate_and_retry_response` + validator feedback retry/fallback orchestrator |
 
 ### Text Processing
 
@@ -79,7 +80,7 @@ rag_vi_cpu_full/
 | `text_pkg/streaming_orchestrator.py` | ~70 | normalize_streaming_answer_text |
 | `text_pkg/clean_response.py` | ~135 | clean_response_text |
 | `chunking.py` | 323 | Legal document chunking |
-| `query.py` | 337 | Query expansion, role detection |
+| `query.py` | 337 | Query expansion, role detection, selective retry variants |
 | `context.py` | 42 | Facade — re-exports from `core/context_pkg/*` (Phase 04 split) |
 | `context_pkg/intent_filter.py` | ~120 | filter_context_by_query_intent |
 | `context_pkg/dedup.py` | ~150 | deduplicate_by_article_topic (mock-friendly indirection) |
@@ -127,7 +128,9 @@ rag_vi_cpu_full/
 | Module | Endpoints | LOC | Mô tả |
 |--------|-----------|-----|-------|
 | `ask.py` | `/ask`, `/ask/stream` | 588 | Endpoint definitions only (Phase 04 split) |
-| `ask_pipeline.py` | - | 242 | Pipeline helpers: `_do_retrieval`, `_build_prompts`, intent template selection (Phase 04 split) |
+| `ask_pipeline.py` | - | ~230 | Retrieval/context orchestration facade for `/ask` |
+| `ask_prompt_builder.py` | - | ~120 | Prompt/template/session prompt-building helpers |
+| `retrieval_retry.py` | - | ~165 | Confidence retry, selective expansion retrieval helpers, public metadata sanitizers |
 | `ask_session_endpoints.py` | `/ask/session/*`, `/ask/clear-history`, `/ask/classify`, `/ask/intents*` | 138 | Session + intent endpoints (Phase 04 split) |
 | `ask_streaming_handler.py` | - | 392 | SSE streaming response generator (exempt) |
 | `api_v1.py` | `/api/v1/*` | 530 | Versioned API, health, metrics |
@@ -195,6 +198,13 @@ rag_vi_cpu_full/
 | `test_quality_fixes_r3.py` | - | Answer quality fixes r3 |
 | `test_debug_quality_fixes.py` | - | Debug quality fixes |
 | `test_rag_accuracy_phase3.py` | - | RAG accuracy (Apr 2026) |
+| `test_rag_accuracy_golden_schema.py` | - | Golden eval catalog/schema |
+| `test_rag_accuracy_eval_runner.py` | - | Offline eval runner and metrics |
+| `test_contextual_indexing.py` | - | Contextual indexing metadata |
+| `test_retrieval_confidence_retry.py` | - | Retrieval retry behavior |
+| `test_selective_query_expansion.py` | - | Selective query expansion |
+| `test_crag_lite_validator_feedback.py` | - | Validator feedback retry/fallback |
+| `test_lightrag_pilot_gate.py` | - | LightRAG experiment gate |
 | `test_code_review_fixes_phase1.py` | - | Code review fixes phase 1 |
 | `test_code_review_fixes_phase2.py` | - | Code review fixes phase 2 |
 | `test_code_review_fixes_phase3.py` | - | Code review fixes phase 3 |
@@ -272,6 +282,10 @@ rag_vi_cpu_full/
 | `USE_CRAG_EVALUATION` | false | Enable CRAG-lite |
 | `USE_GRAPH_RAG` | false | Enable Graph RAG |
 | `RRF_K` | 60 | RRF constant |
+| `CONTEXTUAL_INDEXING_ENABLED` | false | Add document/article metadata to index text |
+| `CONTEXTUAL_RERANKING_ENABLED` | false | Let reranker score contextual index text |
+| `RETRIEVAL_RETRY_ENABLED` | false | Retry retrieval once on low confidence |
+| `SELECTIVE_QUERY_EXPANSION_ENABLED` | false | Use bounded rule variants only in retry retrieval |
 
 ### Caching
 
@@ -317,6 +331,15 @@ rag_vi_cpu_full/
 ---
 
 ## Recent Changes
+
+### May 2026 - RAG Accuracy Evaluation & Contextual Retrieval
+
+- **Golden eval runner**: `tests/_golden/rag_accuracy/*`, `core/rag_eval.py`, and `scripts/run_rag_accuracy_eval.py` measure retrieval/answer quality with article/citation/not-found metrics.
+- **Contextual retrieval flags**: contextual index text can be built behind `CONTEXTUAL_INDEXING_ENABLED`; default reranker remains raw-first unless `CONTEXTUAL_RERANKING_ENABLED=1`.
+- **Safe retry path**: low-confidence retrieval retry and selective query expansion are default-off and expose only bounded public metadata.
+- **Validator feedback loop**: high hallucination, low groundedness, missing citations, and out-of-context articles trigger retry/fallback. Streaming buffers chunks until validation completes.
+- **LightRAG pilot gate**: `experiments/lightrag_pilot/` decides whether a separate graph pilot is justified; no production dependency is added.
+- **Rollback**: disable `CONTEXTUAL_INDEXING_ENABLED`, `CONTEXTUAL_RERANKING_ENABLED`, `RETRIEVAL_RETRY_ENABLED`, and `SELECTIVE_QUERY_EXPANSION_ENABLED`.
 
 ### Apr-May 2026 - Answer Quality & Render Hardening
 

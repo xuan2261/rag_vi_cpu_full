@@ -24,8 +24,8 @@ from core.responses import (
 
 router = APIRouter(prefix="/api/v1", tags=["API v1"])
 
-# Health endpoints (/health, /health/live, /health/ready) stay public for
-# load-balancer probes. Every other endpoint here is admin-gated.
+# Only lightweight probe endpoints (/health/live, /health/ready) stay public.
+# Full health exposes local paths and is admin-gated with the rest of API v1.
 ADMIN_DEP = [Depends(require_admin)]
 
 logger = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ def get_state():
 # =============================================================================
 
 
-@router.get("/health")
+@router.get("/health", dependencies=ADMIN_DEP)
 async def health_check():
     """
     Comprehensive health check endpoint.

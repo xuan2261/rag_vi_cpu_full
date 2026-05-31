@@ -188,8 +188,8 @@ class TestAskReqValidation:
         assert req.use_hybrid is False
         assert req.use_reranker is False
         assert req.multi_hop is True
-        assert req.llm_model == "/path/to/model.gguf"
-        assert req.emb_model == "/path/to/embedding"
+        assert req.llm_model is None
+        assert req.emb_model is None
         assert req.force_vietnamese is True
         assert req.include_debug is True
 

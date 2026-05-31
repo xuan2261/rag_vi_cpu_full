@@ -6,6 +6,7 @@ Comprehensive tracking and analysis of model performance metrics
 import json
 import time
 import threading
+import uuid
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 from dataclasses import dataclass, asdict
@@ -110,9 +111,8 @@ class ModelPerformanceTracker:
     
     def start_session(self, model_id: str, session_type: str, context: Dict[str, Any] = None) -> str:
         """Start a performance tracking session"""
-        session_id = f"{model_id}_{int(time.time() * 1000)}"
-        
         with self.lock:
+            session_id = f"{model_id}_{time.time_ns()}_{uuid.uuid4().hex[:8]}"
             self.active_sessions[session_id] = {
                 "model_id": model_id,
                 "session_type": session_type,

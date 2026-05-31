@@ -34,7 +34,11 @@ import numpy as np
 import uvicorn
 from core.app_config import get_app_config
 from core.app_factory import create_app, register_routers
-from core.chunking import legal_chunk_article_based
+from core.chunking import (
+    apply_contextual_index_texts,
+    get_chunk_search_text,
+    legal_chunk_article_based,
+)
 from core.config_values import get_config
 from core.kb_utils import (
     calculate_chunk_statistics,
@@ -338,7 +342,7 @@ def build_index_for_kb(kb: str):
         )
 
     emb_model = load_emb()
-    texts = [c["text"] for c in chunks]
+    texts = apply_contextual_index_texts(chunks, kb, _cfg.CONTEXTUAL_INDEXING_ENABLED)
     embs = emb_model.encode(texts, batch_size=64, show_progress_bar=True, normalize_embeddings=True)
     embs = np.asarray(embs, dtype="float32")
 
@@ -351,7 +355,7 @@ def build_index_for_kb(kb: str):
 
     bm25_payload = None
     if BM25Okapi is not None:
-        corpus = [tokenize_vi(c["text"]) for c in chunks]
+        corpus = [tokenize_vi(get_chunk_search_text(c)) for c in chunks]
         bm25 = BM25Okapi(corpus)
         bm.parent.mkdir(parents=True, exist_ok=True)
         bm25_payload = {"bm25": bm25}
@@ -440,6 +444,10 @@ app = create_app(STATIC_DIR, DEBUG_DIR)
 from routes import init_kb_dependencies, init_model_dirs, init_system_dependencies
 from routes.state import get_app_state, init_app_state
 
+shared_state_db_path = DATA_DIR / "shared_state.db"
+init_schema(shared_state_db_path)
+rag_logger.info("STARTUP", "shared_state.db schema initialized")
+
 rag_logger.info("STARTUP", "Initializing app state for routers...")
 init_app_state(
     llm_loader=load_llm,
@@ -466,7 +474,7 @@ init_app_state(
     nice_title=nice_title,
     strict_mode=_cfg.STRICT_MODE,
     hybrid_pool=_cfg.HYBRID_POOL,
-    conversation_manager=get_conversation_manager(),
+    conversation_manager=get_conversation_manager(db_path=str(shared_state_db_path)),
 )
 
 init_model_dirs(ROOT, MODELS_DIR, LLM_MODELS_DIR, EMBEDDING_MODELS_DIR, RERANKER_MODELS_DIR)
@@ -474,9 +482,6 @@ init_kb_dependencies(DATA_DIR, list_kbs, load_docs_for_kb, build_index_for_kb)
 init_system_dependencies(DATA_DIR, INDEX_DIR, build_index_for_kb, load_emb, None, None)
 
 rag_logger.info("STARTUP", "App state initialized successfully")
-
-init_schema(DATA_DIR / "shared_state.db")
-rag_logger.info("STARTUP", "shared_state.db schema initialized")
 
 # Register all routers
 register_routers(app, DATA_DIR)

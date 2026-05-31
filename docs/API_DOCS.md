@@ -24,9 +24,7 @@ Xử lý câu hỏi RAG (non-streaming)
   "force_vietnamese": true,
   "use_hybrid": true,
   "use_reranker": true,
-  "multi_hop": false,
-  "llm_model": null,
-  "emb_model": null
+  "multi_hop": false
 }
 ```
 
@@ -41,8 +39,10 @@ Xử lý câu hỏi RAG (non-streaming)
 | use_hybrid | bool | true | Sử dụng FAISS + BM25 |
 | use_reranker | bool | true | Sử dụng BGE reranker |
 | multi_hop | bool | false | Multi-hop reasoning |
-| llm_model | string | null | Override LLM model path |
-| emb_model | string | null | Override embedding model |
+| session_id | string | null | Session ID cho multi-turn conversation |
+
+Public `/ask` requests do not accept model path overrides. Change active models
+through the admin-gated model management endpoints.
 
 #### Response
 
@@ -91,13 +91,14 @@ Giống `/ask`
 
 #### Response (Server-Sent Events)
 
-```
-data: {"token": "Giảng"}
-data: {"token": " viên"}
-data: {"token": " chính"}
-...
-data: {"citations": ["Điều 22...", "Điều 23..."]}
-data: {"done": true, "stats": {"tokens_per_second": 25.4}}
+```text
+data: {"type":"metadata","data":{"session_id":"...","kb":"chucdanh","context_length":1234}}
+
+data: {"type":"content","data":{"content":"Giảng","tokens_so_far":1,"time_to_first_token":0.42}}
+
+data: {"type":"content","data":{"content":" viên chính","tokens_so_far":2}}
+
+data: {"type":"complete","data":{"answer":"Giảng viên chính...","citations":[...],"metrics":{"tokens_per_second":25.4}}}
 ```
 
 #### Event Types
@@ -189,7 +190,7 @@ Liệt kê models đang được load
 
 ---
 
-### 5. POST /switch
+### 5. POST /models/change
 
 Chuyển đổi model
 
@@ -197,8 +198,8 @@ Chuyển đổi model
 
 ```json
 {
-  "llm_model": "models/new-model.gguf",
-  "emb_model": null
+  "model_type": "llm",
+  "model_path": "models/new-model.gguf"
 }
 ```
 
@@ -249,7 +250,7 @@ Hệ thống có **88 endpoints** trên 14 router files. Bảng dưới tóm t�
 |---|---|---|---|
 | ask | `/ask`, `/ask/stream` | ~10 | Q&A, streaming, session management |
 | knowledge_base | `/kbs`, `/build-index` | ~12 | KB CRUD, upload, index |
-| models | `/models`, `/switch` | ~6 | Model management |
+| models | `/models`, `/models/change` | ~6 | Model management |
 | api_v1 | `/api/v1/*` | ~10 | Health, metrics, status, dashboard |
 | analytics | `/api/analytics/*` | ~8 | Usage analytics |
 | debug | `/debug/*` | ~6 | Debug sessions, traces |

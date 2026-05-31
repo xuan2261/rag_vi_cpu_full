@@ -119,6 +119,50 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 
 ---
 
+## RAG Accuracy Evaluation & Safe Retrieval Upgrades (May 2026)
+
+```
+golden catalog -> run_rag_accuracy_eval.py -> JSON/Markdown reports
+                                      │
+                                      ▼
+contextual index / retry / expansion / validator flags
+                                      │
+                                      ▼
+production /ask stays raw-first unless flags are enabled
+```
+
+### Evaluation
+
+- Golden cases live under `tests/_golden/rag_accuracy/`.
+- `scripts/run_rag_accuracy_eval.py --mode retrieval` measures top source hit,
+  article hit, citation validity, not-found handling, retry/expansion counts,
+  and validator action counts.
+- Reports are written to the active plan reports directory. Current baseline is
+  preserved at `article_hit=0.8421`, `citation_valid=0.8421`,
+  `not_found_pass=1.0`.
+
+### Rollout Flags
+
+| Flag | Default | Rollback |
+|------|---------|----------|
+| `CONTEXTUAL_INDEXING_ENABLED` | `0` | Set `0` and rebuild index to use raw text only |
+| `CONTEXTUAL_RERANKING_ENABLED` | `0` | Set `0` so reranker scores raw chunk text |
+| `RETRIEVAL_RETRY_ENABLED` | `0` | Set `0` to disable low-confidence retry |
+| `SELECTIVE_QUERY_EXPANSION_ENABLED` | `0` | Set `0` to disable rule variants |
+
+### Validator Feedback
+
+`validate_response_with_feedback()` returns the final answer plus bounded public
+metadata. Sync and streaming paths expose only `attempted`, `final_action`,
+`reasons`, and `grounded`. Streaming buffers content until validation completes;
+if retry/fallback happens, clients receive only the final validated answer.
+
+### LightRAG Gate
+
+`experiments/lightrag_pilot/` contains a deterministic gate for optional future
+graph retrieval work. It does not run in production and does not add a LightRAG
+dependency. A pilot requires explicit approval after the gate report.
+
 ## Advanced RAG Pipeline (v2.3)
 
 ### Option 1: RRF Fusion
@@ -308,7 +352,7 @@ Singleton class — **nguồn sự thật duy nhất** cho toàn bộ config. He
 | LLM Generation | `TEMPERATURE=0.1`, `TOP_P=0.9`, `MAX_TOKENS=1500` |
 | Hybrid Search | `HYBRID_ALPHA=0.85`, `BM25_BOOST=0.5`, `HYBRID_POOL=50` |
 | Cache | `CACHE_ENABLED=true`, `CACHE_SEMANTIC_THRESHOLD=0.88` |
-| Advanced RAG | `USE_RAG_FUSION`, `USE_CRAG_EVALUATION`, `USE_GRAPH_RAG` |
+| Advanced RAG | `USE_RAG_FUSION`, `USE_CRAG_EVALUATION`, `USE_GRAPH_RAG`, `CONTEXTUAL_INDEXING_ENABLED`, `CONTEXTUAL_RERANKING_ENABLED`, `RETRIEVAL_RETRY_ENABLED`, `SELECTIVE_QUERY_EXPANSION_ENABLED` |
 
 **Hot-reload:** `get_config().reload()` đọc lại `.env` mà không cần restart server.
 
@@ -420,8 +464,9 @@ Client                          Server (ask_streaming_handler.py)
   │◀─── event: metadata ───────────────────│  session_id, kb, context_length,
   │     (session_id, models, timing)       │  citations_count, retrieval_time
   │                                        │
-  │◀─── event: content (×N) ──────────────│  token chunks; first chunk has
-  │     (content, tokens_so_far)           │  time_to_first_token
+  │◀─── event: content (×N) ──────────────│  validated chunks; if validator
+  │     (content, tokens_so_far)           │  retries/fallbacks, only final
+  │                                        │  validated answer is emitted
   │                                        │
   │◀─── event: complete ───────────────────│  answer, citations[], mode,
   │     (answer, citations, metrics)       │  session_id, debug (optional)

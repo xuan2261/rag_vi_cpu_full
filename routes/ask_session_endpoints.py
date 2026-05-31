@@ -17,12 +17,18 @@ from core.auth import require_admin
 from core.conversation_memory import get_conversation_manager, SESSION_ID_PATTERN
 from core.intent_classifier import get_intent_classifier
 from core.responses import ErrorCode, error_response
+from .state import get_app_state
 from pydantic import BaseModel, Field, field_validator
 
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["ask-session"])
+
+
+def _conversation_manager():
+    state_manager = get_app_state().conversation_manager
+    return state_manager or get_conversation_manager()
 
 
 def _require_valid_session_id(session_id: str) -> None:
@@ -45,7 +51,7 @@ class ClearHistoryRequest(BaseModel):
 @router.post("/ask/clear-history")
 def clear_conversation_history(req: ClearHistoryRequest, _admin=Depends(require_admin)):
     """Clear conversation history for a session."""
-    conv_manager = get_conversation_manager()
+    conv_manager = _conversation_manager()
     success = conv_manager.clear_session_history(req.session_id)
     if success:
         return {"success": True, "session_id": req.session_id, "message": "History cleared"}
@@ -56,7 +62,7 @@ def clear_conversation_history(req: ClearHistoryRequest, _admin=Depends(require_
 def get_session_info(session_id: str, _admin=Depends(require_admin)):
     """Get information about a conversation session."""
     _require_valid_session_id(session_id)
-    conv_manager = get_conversation_manager()
+    conv_manager = _conversation_manager()
     session = conv_manager.get_session(session_id)
     if not session:
         return error_response(ErrorCode.NOT_FOUND, f"Session '{session_id}' not found", status_code=404)
@@ -73,7 +79,7 @@ def get_session_info(session_id: str, _admin=Depends(require_admin)):
 def delete_session(session_id: str, _admin=Depends(require_admin)):
     """Delete a conversation session completely."""
     _require_valid_session_id(session_id)
-    conv_manager = get_conversation_manager()
+    conv_manager = _conversation_manager()
     success = conv_manager.delete_session(session_id)
     if not success:
         return error_response(ErrorCode.NOT_FOUND, f"Session '{session_id}' not found", status_code=404)
@@ -81,9 +87,9 @@ def delete_session(session_id: str, _admin=Depends(require_admin)):
 
 
 @router.get("/ask/sessions/stats")
-def get_sessions_stats():
+def get_sessions_stats(_admin=Depends(require_admin)):
     """Get conversation manager statistics."""
-    conv_manager = get_conversation_manager()
+    conv_manager = _conversation_manager()
     return conv_manager.get_stats()
 
 

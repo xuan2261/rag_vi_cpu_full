@@ -3979,8 +3979,6 @@
                             top_k: k,
                             kb: kb,
                             multi_hop: hop,
-                            llm_model: llmModel,
-                            emb_model: embModel,
                             session_id: currentSessionId,
                         }),
                     });
@@ -4204,8 +4202,6 @@
                                 top_k: k,
                                 kb: kb,
                                 multi_hop: hop,
-                                llm_model: llmModel,
-                                emb_model: embModel,
                             });
                             const answer = res.answer || "(không có)";
                             const citations = res.citations || [];
@@ -4235,8 +4231,6 @@
                             top_k: k,
                             kb: kb,
                             multi_hop: hop,
-                            llm_model: llmModel,
-                            emb_model: embModel,
                         });
                         const answer = res.answer || "(không có)";
                         const citations = res.citations || [];
@@ -4268,8 +4262,6 @@
                                 top_k: k,
                                 kb: kb,
                                 multi_hop: hop,
-                                llm_model: llmModel,
-                                emb_model: embModel,
                             });
                             const answer = res.answer || "(không có)";
                             const citations = res.citations || [];
@@ -4469,12 +4461,13 @@
                     const statusText = kb.has_index
                         ? "✓ Indexed"
                         : "⚠ Building";
+                    const kbDisplayName = escapeHtml(kb.display_name || kb.name);
 
                     kbCard.innerHTML = `
           <div class="kb-card-header">
             <div class="kb-card-title" onclick="selectKB('${kb.name}')">
               <span class="kb-card-icon">${kbIcon}</span>
-              ${kb.display_name || kb.name}
+              ${kbDisplayName}
             </div>
             <div class="kb-card-actions">
               <button class="kb-card-btn" onclick="showKBInfo('${kb.name}')" title="Xem thông tin">
@@ -4532,14 +4525,18 @@
                 const metadata = kbInfo.metadata || {};
                 const stats = metadata.statistics || {};
                 const quality = metadata.quality_metrics || {};
+                const safeKbName = escapeHtml(kbInfo.name || "");
+                const safeDisplayName = escapeHtml(metadata.display_name || "N/A");
+                const safeDescription = escapeHtml(metadata.description || "N/A");
+                const safeEmbeddingModel = escapeHtml(metadata.embedding_model_name || "N/A");
 
                 content.innerHTML = `
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
           <div>
             <h4 style="margin-bottom: 10px; color: var(--text-primary);">Thông tin cơ bản</h4>
-            <p><strong>Tên:</strong> ${kbInfo.name}</p>
-            <p><strong>Tên hiển thị:</strong> ${metadata.display_name || "N/A"}</p>
-            <p><strong>Mô tả:</strong> ${metadata.description || "N/A"}</p>
+            <p><strong>Tên:</strong> ${safeKbName}</p>
+            <p><strong>Tên hiển thị:</strong> ${safeDisplayName}</p>
+            <p><strong>Mô tả:</strong> ${safeDescription}</p>
             <p><strong>Tạo lúc:</strong> ${metadata.created_at ? new Date(metadata.created_at).toLocaleString("vi-VN") : "N/A"}</p>
             <p><strong>Cập nhật:</strong> ${metadata.updated_at ? new Date(metadata.updated_at).toLocaleString("vi-VN") : "N/A"}</p>
           </div>
@@ -4548,7 +4545,7 @@
             <p><strong>Tài liệu:</strong> ${metadata.total_documents || 0}</p>
             <p><strong>Chunks:</strong> ${metadata.total_chunks || 0}</p>
             <p><strong>Kích thước:</strong> ${metadata.total_size_bytes ? (metadata.total_size_bytes / 1024 / 1024).toFixed(2) + " MB" : "N/A"}</p>
-            <p><strong>Embedding model:</strong> ${metadata.embedding_model_name || "N/A"}</p>
+            <p><strong>Embedding model:</strong> ${safeEmbeddingModel}</p>
             <p><strong>Dimension:</strong> ${metadata.embedding_dimension || "N/A"}</p>
           </div>
         </div>

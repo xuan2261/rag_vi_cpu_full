@@ -344,3 +344,51 @@ def get_pipeline_config(query: str) -> dict:
             "alpha": 0.85,
         }
 
+
+def should_use_selective_expansion(
+    query: str,
+    retry_reason: str = "",
+    complexity: str = "",
+) -> bool:
+    """Return true only for hard cases that justify extra query variants."""
+    if retry_reason and retry_reason != "high_confidence":
+        return True
+    if complexity == "complex":
+        return True
+    return not is_simple_query(query)
+
+
+@lru_cache(maxsize=512)
+def _cached_selective_query_variants(
+    normalized_query: str,
+    profile: str,
+    model_key: str,
+    max_variants: int,
+) -> tuple[str, ...]:
+    from core.rrf_fusion import generate_query_variants_rules
+
+    variants = generate_query_variants_rules(normalized_query, max_variants=max_variants)
+    out = []
+    for variant in variants:
+        safe_variant = escape_user_query(variant).strip()
+        if safe_variant and safe_variant not in out:
+            out.append(safe_variant)
+    return tuple(out[:max(1, max_variants)])
+
+
+def generate_selective_query_variants(
+    query: str,
+    profile: str = "rules",
+    model_key: str = "rules",
+    max_variants: int = 2,
+) -> list[str]:
+    """Generate cached, prompt-safe variants for selective retry search."""
+    safe_query = escape_user_query(query).strip()
+    normalized_query = normalize_text(safe_query).casefold().strip()
+    max_variants = max(1, min(int(max_variants or 1), 2))
+    return list(
+        _cached_selective_query_variants(
+            normalized_query, profile, model_key or "rules", max_variants
+        )
+    )
+

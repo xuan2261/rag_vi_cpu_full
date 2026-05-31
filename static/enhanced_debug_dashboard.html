@@ -1192,7 +1192,7 @@
                                 `Attempting to load: ${filename} (${fileInfo.size} bytes, modified: ${fileInfo.modified})`,
                             );
                             const response = await fetch(
-                                `/debug-files/${filename}`,
+                                `/debug/files/${filename}`,
                             );
 
                             if (response.ok) {
@@ -1270,7 +1270,7 @@
                                     `Attempting to load discovered file: ${filename}`,
                                 );
                                 const response = await fetch(
-                                    `/debug-files/${filename}`,
+                                    `/debug/files/${filename}`,
                                 );
                                 if (response.ok) {
                                     const sessionData = await response.json();
@@ -1343,7 +1343,7 @@
 
                         try {
                             const response = await fetch(
-                                `/debug-files/${potentialFilename}`,
+                                `/debug/files/${potentialFilename}`,
                                 { method: "HEAD" },
                             );
                             if (response.ok) {
@@ -2973,17 +2973,14 @@
                     }
 
                     const newWindow = window.open("", "_blank");
-                    newWindow.document.write(`
-                    <html>
-                        <head><title>Debug Session ${sessionId} - Raw Data</title></head>
-                        <body>
-                            <h1>Debug Session: ${sessionId}</h1>
-                            <pre style="white-space: pre-wrap; font-family: monospace; background: #f5f5f5; padding: 20px; border-radius: 5px;">
-${JSON.stringify(data, null, 2)}
-                            </pre>
-                        </body>
-                    </html>
-                `);
+                    newWindow.document.title = `Debug Session ${sessionId} - Raw Data`;
+                    const heading = newWindow.document.createElement("h1");
+                    heading.textContent = `Debug Session: ${sessionId}`;
+                    const pre = newWindow.document.createElement("pre");
+                    pre.style.cssText = "white-space: pre-wrap; font-family: monospace; background: #f5f5f5; padding: 20px; border-radius: 5px;";
+                    pre.textContent = JSON.stringify(data, null, 2);
+                    newWindow.document.body.appendChild(heading);
+                    newWindow.document.body.appendChild(pre);
                 } catch (error) {
                     alert("Error viewing raw data: " + error.message);
                 }
@@ -3776,50 +3773,63 @@ Bạn có chắc chắn muốn tiếp tục?`;
                         "_blank",
                         "width=800,height=600",
                     );
-                    errorWindow.document.write(`
-                    <html>
-                        <head>
-                            <title>Error Details - ${sessionId}</title>
-                            <style>
-                                body { font-family: Arial, sans-serif; padding: 20px; }
-                                .error-item { background: #f8d7da; padding: 15px; margin: 10px 0; border-radius: 5px; }
-                                .trace-item { background: #f8f9fa; padding: 10px; margin: 5px 0; border-radius: 3px; }
-                                pre { background: #f5f5f5; padding: 10px; border-radius: 3px; overflow-x: auto; }
-                            </style>
-                        </head>
-                        <body>
-                            <h1>Error Details - Session ${sessionId}</h1>
-                            <h2>Session Summary:</h2>
-                            <div class="trace-item">
-                                <strong>Total Traces:</strong> ${data.traces_count || (data.traces ? data.traces.length : 0)}<br>
-                                <strong>Duration:</strong> ${data.total_duration?.toFixed(3) || "0.000"}s<br>
-                                <strong>Summary:</strong> ${JSON.stringify(data.summary || {}, null, 2)}
-                            </div>
+                    const doc = errorWindow.document;
+                    doc.title = `Error Details - ${sessionId}`;
+                    doc.body.style.cssText = "font-family: Arial, sans-serif; padding: 20px;";
 
-                            <h2>Traces:</h2>
-                            ${
-                                data.traces && Array.isArray(data.traces)
-                                    ? data.traces
-                                          .map(
-                                              (trace) => `
-                                <div class="trace-item">
-                                    <strong>Step:</strong> ${trace.step_name || "Unknown"}<br>
-                                    <strong>Function:</strong> ${trace.function_name || "Unknown"}<br>
-                                    <strong>Time:</strong> ${trace.execution_time?.toFixed(3) || "0.000"}s<br>
-                                    ${trace.error ? `<div class="error-item"><strong>Error:</strong> ${trace.error}</div>` : ""}
-                                    <details>
-                                        <summary>Variables</summary>
-                                        <pre>${JSON.stringify(trace.variables || {}, null, 2)}</pre>
-                                    </details>
-                                </div>
-                            `,
-                                          )
-                                          .join("")
-                                    : "No traces available"
+                    const addText = (tag, text) => {
+                        const el = doc.createElement(tag);
+                        el.textContent = text;
+                        doc.body.appendChild(el);
+                        return el;
+                    };
+                    const addTraceItem = () => {
+                        const el = doc.createElement("div");
+                        el.style.cssText = "background: #f8f9fa; padding: 10px; margin: 5px 0; border-radius: 3px;";
+                        doc.body.appendChild(el);
+                        return el;
+                    };
+                    const addLine = (parent, label, value) => {
+                        const strong = doc.createElement("strong");
+                        strong.textContent = label;
+                        parent.appendChild(strong);
+                        parent.appendChild(doc.createTextNode(` ${value}`));
+                        parent.appendChild(doc.createElement("br"));
+                    };
+
+                    addText("h1", `Error Details - Session ${sessionId}`);
+                    addText("h2", "Session Summary:");
+                    const summary = addTraceItem();
+                    addLine(summary, "Total Traces:", data.traces_count || (data.traces ? data.traces.length : 0));
+                    addLine(summary, "Duration:", `${data.total_duration?.toFixed(3) || "0.000"}s`);
+                    addLine(summary, "Summary:", JSON.stringify(data.summary || {}, null, 2));
+
+                    addText("h2", "Traces:");
+                    if (data.traces && Array.isArray(data.traces)) {
+                        data.traces.forEach((trace) => {
+                            const item = addTraceItem();
+                            addLine(item, "Step:", trace.step_name || "Unknown");
+                            addLine(item, "Function:", trace.function_name || "Unknown");
+                            addLine(item, "Time:", `${trace.execution_time?.toFixed(3) || "0.000"}s`);
+                            if (trace.error) {
+                                const error = doc.createElement("div");
+                                error.style.cssText = "background: #f8d7da; padding: 15px; margin: 10px 0; border-radius: 5px;";
+                                addLine(error, "Error:", trace.error);
+                                item.appendChild(error);
                             }
-                        </body>
-                    </html>
-                `);
+                            const details = doc.createElement("details");
+                            const summaryEl = doc.createElement("summary");
+                            summaryEl.textContent = "Variables";
+                            const pre = doc.createElement("pre");
+                            pre.style.cssText = "background: #f5f5f5; padding: 10px; border-radius: 3px; overflow-x: auto;";
+                            pre.textContent = JSON.stringify(trace.variables || {}, null, 2);
+                            details.appendChild(summaryEl);
+                            details.appendChild(pre);
+                            item.appendChild(details);
+                        });
+                    } else {
+                        addText("p", "No traces available");
+                    }
                 } catch (error) {
                     alert("Error loading error details: " + error.message);
                 }
