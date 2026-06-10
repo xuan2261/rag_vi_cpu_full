@@ -60,6 +60,7 @@ SINGLETON_RESET_REGISTRY: List[Tuple[str, Optional[str], str]] = [
     ("routes.system", None, "_llm_cache"),
     ("routes.system", None, "_emb_cache"),
     ("core.sse_concurrency", None, "_capacity"),
+    ("core.sse_concurrency", None, "_per_client_cap"),
     ("core.sse_concurrency", None, "_max_tokens"),
     ("routes.analytics", None, "_analytics_buffer"),
 ]

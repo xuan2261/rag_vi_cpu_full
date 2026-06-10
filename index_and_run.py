@@ -14,15 +14,27 @@ import argparse
 import glob
 import json
 import os
-_workers = int(os.environ.get("WEB_CONCURRENCY", "1"))
-if _workers > 1:
-    raise SystemExit(
-        f"FATAL: Sprint 1 fixes assume single-worker uvicorn. "
-        f"WEB_CONCURRENCY={_workers} detected. "
-        f"SSE slot counter, conversation memory, KB router, embedding cache "
-        f"are per-process and will desynchronise across workers. "
-        f"Run with WEB_CONCURRENCY=1 or wait for Sprint 2 multi-worker rework."
-    )
+
+
+def assert_supported_worker_count(workers: int) -> None:
+    """Refuse to run with more than one worker.
+
+    SSE slot counter, conversation memory, KB router and embedding cache are
+    per-process and desynchronise across workers. Reading the count through a
+    function lets the app-creation path enforce this regardless of how the
+    worker count was supplied (WEB_CONCURRENCY env, uvicorn --workers, etc.).
+    """
+    if workers > 1:
+        raise SystemExit(
+            f"FATAL: Sprint 1 fixes assume single-worker uvicorn. "
+            f"WEB_CONCURRENCY={workers} detected. "
+            f"SSE slot counter, conversation memory, KB router, embedding cache "
+            f"are per-process and will desynchronise across workers. "
+            f"Run with WEB_CONCURRENCY=1 or wait for Sprint 2 multi-worker rework."
+        )
+
+
+assert_supported_worker_count(int(os.environ.get("WEB_CONCURRENCY", "1")))
 import pickle
 import threading
 import time
@@ -66,6 +78,7 @@ from core.pipeline_executor import (
 )
 from core.text_processing import normalize_text, clean_response_text, nice_title, tokenize_vi
 from core.context import filter_context_by_query_intent
+from core.contextual_flag_coherence import check_contextual_flag_coherence
 from core.conversation_memory import get_conversation_manager
 from core.kb_manager import get_kb_manager
 from core.model_performance_tracker import ModelInfo, model_tracker
@@ -482,6 +495,10 @@ init_kb_dependencies(DATA_DIR, list_kbs, load_docs_for_kb, build_index_for_kb)
 init_system_dependencies(DATA_DIR, INDEX_DIR, build_index_for_kb, load_emb, None, None)
 
 rag_logger.info("STARTUP", "App state initialized successfully")
+
+# Warn (not fail) when contextual index/rerank flags disagree — a mismatch means
+# the reranker scores text shaped differently from what was embedded at index time.
+check_contextual_flag_coherence(_cfg, logger=rag_logger)
 
 # Register all routers
 register_routers(app, DATA_DIR)

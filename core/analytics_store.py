@@ -158,12 +158,16 @@ class AnalyticsBuffer:
                     finally:
                         conn.close()
 
-                    # Successful commit: Clear ONLY the pending number of events
+                    # Successful commit: remove exactly the snapshotted items by
+                    # identity. Events appended during the SQLite write (the
+                    # buffer may have hit maxlen and evicted from the left) must
+                    # not be popped just because the count matches.
+                    pending_ids = {id(evt) for evt in pending}
                     with self._lock:
-                        for _ in range(len(pending)):
-                            if not self._buffer:
-                                break
-                            self._buffer.popleft()
+                        self._buffer = deque(
+                            (evt for evt in self._buffer if id(evt) not in pending_ids),
+                            maxlen=self._buffer.maxlen,
+                        )
                     return len(pending)
                 except sqlite3.OperationalError as e:
                     last_exc = e

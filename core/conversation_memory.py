@@ -234,27 +234,22 @@ class ConversationManager:
                 now = time.time()
                 conn = open_durable_connection(self.db_path)
                 try:
+                    # Single-statement upsert avoids a check-then-act race where
+                    # two concurrent first-touches of the same session_id both
+                    # SELECT None and both INSERT (PRIMARY KEY clash → 500).
+                    conn.execute(
+                        "INSERT INTO conversation_sessions"
+                        "(session_id, created_at, last_active, metadata) "
+                        "VALUES (?, ?, ?, ?) "
+                        "ON CONFLICT(session_id) DO UPDATE SET last_active=excluded.last_active",
+                        (session_id, now, now, None),
+                    )
+                    conn.commit()
                     row = conn.execute(
-                        "SELECT created_at, last_active FROM conversation_sessions "
-                        "WHERE session_id=?",
+                        "SELECT created_at FROM conversation_sessions WHERE session_id=?",
                         (session_id,),
                     ).fetchone()
-                    if row is None:
-                        conn.execute(
-                            "INSERT INTO conversation_sessions"
-                            "(session_id, created_at, last_active, metadata) "
-                            "VALUES (?, ?, ?, ?)",
-                            (session_id, now, now, None),
-                        )
-                        created_at = now
-                    else:
-                        created_at = row[0]
-                        conn.execute(
-                            "UPDATE conversation_sessions SET last_active=? "
-                            "WHERE session_id=?",
-                            (now, session_id),
-                        )
-                    conn.commit()
+                    created_at = row[0] if row else now
                 finally:
                     conn.close()
 

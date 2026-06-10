@@ -23,8 +23,12 @@ import threading
 
 _lock = threading.Lock()
 _capacity: "int | None" = None
+_per_client_cap: "int | None" = None
 _max_tokens: "int | None" = None
 _active: int = 0
+_per_client: "dict[str, int]" = {}
+
+_DEFAULT_KEY = "_shared"
 
 
 def _read_capacity() -> int:
@@ -36,6 +40,17 @@ def _read_capacity() -> int:
     except ValueError:
         return 4
     return n if n > 0 else 4
+
+
+def _read_per_client_cap() -> int:
+    raw = os.getenv("SSE_PER_CLIENT_LIMIT", "").strip()
+    if not raw:
+        return 2
+    try:
+        n = int(raw)
+    except ValueError:
+        return 2
+    return n if n > 0 else 2
 
 
 def _read_max_tokens() -> int:
@@ -56,6 +71,13 @@ def get_sse_capacity() -> int:
     return _capacity
 
 
+def get_per_client_cap() -> int:
+    global _per_client_cap
+    if _per_client_cap is None:
+        _per_client_cap = _read_per_client_cap()
+    return _per_client_cap
+
+
 def get_max_tokens() -> int:
     global _max_tokens
     if _max_tokens is None:
@@ -63,29 +85,47 @@ def get_max_tokens() -> int:
     return _max_tokens
 
 
-def acquire_sse_slot() -> bool:
-    """Non-blocking. True if a slot was reserved; False when at capacity."""
+def acquire_sse_slot(key: "str | None" = None) -> bool:
+    """Non-blocking. True if a slot was reserved; False at capacity.
+
+    Enforces a global cap AND a per-client sub-cap so one client (keyed by
+    identity, e.g. IP) cannot consume every slot and starve other LAN users.
+    Keyless callers share a default bucket (backward compatible).
+    """
     cap = get_sse_capacity()
+    per_cap = get_per_client_cap()
+    k = key or _DEFAULT_KEY
     global _active
     with _lock:
         if _active >= cap:
             return False
+        if _per_client.get(k, 0) >= per_cap:
+            return False
         _active += 1
+        _per_client[k] = _per_client.get(k, 0) + 1
         return True
 
 
-def release_sse_slot() -> None:
+def release_sse_slot(key: "str | None" = None) -> None:
     """Safe to over-release — never raises on double-free."""
+    k = key or _DEFAULT_KEY
     global _active
     with _lock:
         if _active > 0:
             _active -= 1
+        current = _per_client.get(k, 0)
+        if current > 1:
+            _per_client[k] = current - 1
+        else:
+            _per_client.pop(k, None)
 
 
 def _reset() -> None:
     """Test hook: drop cached env values + reset active count."""
-    global _capacity, _max_tokens, _active
+    global _capacity, _per_client_cap, _max_tokens, _active, _per_client
     with _lock:
         _capacity = None
+        _per_client_cap = None
         _max_tokens = None
         _active = 0
+        _per_client = {}
