@@ -241,6 +241,7 @@ async def list_knowledge_bases(
         return error_response(
             ErrorCode.SERVICE_UNAVAILABLE,
             "KB Manager not available",
+            status_code=503,
         )
 
     try:
@@ -288,7 +289,7 @@ async def list_knowledge_bases(
 
     except Exception:
         logger.exception("Error listing knowledge bases")
-        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to list knowledge bases")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to list knowledge bases", status_code=500)
 
 
 @router.get("/knowledge-bases/{kb_name}", dependencies=ADMIN_DEP)
@@ -300,6 +301,7 @@ async def get_knowledge_base(kb_name: str):
         return error_response(
             ErrorCode.SERVICE_UNAVAILABLE,
             "KB Manager not available",
+            status_code=503,
         )
 
     kb_info = state.kb_manager.get_kb_info(kb_name)
@@ -307,6 +309,7 @@ async def get_knowledge_base(kb_name: str):
         return error_response(
             ErrorCode.KB_NOT_FOUND,
             f"Knowledge base '{kb_name}' not found",
+            status_code=404,
         )
 
     return success_response(kb_info)
@@ -325,6 +328,7 @@ async def list_kb_documents(
         return error_response(
             ErrorCode.SERVICE_UNAVAILABLE,
             "KB Manager not available",
+            status_code=503,
         )
 
     # Check KB exists
@@ -332,6 +336,7 @@ async def list_kb_documents(
         return error_response(
             ErrorCode.KB_NOT_FOUND,
             f"Knowledge base '{kb_name}' not found",
+            status_code=404,
         )
 
     try:
@@ -356,7 +361,7 @@ async def list_kb_documents(
 
     except Exception:
         logger.exception("Error listing documents")
-        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to list documents")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to list documents", status_code=500)
 
 
 # =============================================================================
@@ -504,7 +509,7 @@ async def get_analytics_stats():
         return success_response(buf.get_stats())
     except Exception:
         logger.exception("Error getting analytics stats")
-        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to get analytics stats")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to get analytics stats", status_code=500)
 
 
 # =============================================================================
@@ -526,7 +531,7 @@ async def get_cache_stats():
         return success_response(stats)
     except Exception:
         logger.exception("Error getting cache stats")
-        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to get cache stats")
+        return error_response(ErrorCode.INTERNAL_ERROR, "Failed to get cache stats", status_code=500)
 
 
 @router.post("/cache/clear", dependencies=ADMIN_DEP)
@@ -542,7 +547,8 @@ async def clear_cache():
             remaining = int(_CACHE_CLEAR_COOLDOWN - (now - _cache_clear_last_call))
             return error_response(
                 ErrorCode.RATE_LIMITED,
-                f"Cache clear rate limited. Try again in {remaining}s"
+                f"Cache clear rate limited. Try again in {remaining}s",
+                status_code=429,
             )
 
         try:
@@ -551,5 +557,6 @@ async def clear_cache():
             cache.invalidate_all()
             _cache_clear_last_call = now
             return success_response({"message": "Cache cleared successfully"})
-        except Exception as e:
-            return error_response(ErrorCode.INTERNAL_ERROR, f"Failed to clear cache: {e}")
+        except Exception:
+            logger.exception("Failed to clear cache")
+            return error_response(ErrorCode.INTERNAL_ERROR, "Failed to clear cache", status_code=500)

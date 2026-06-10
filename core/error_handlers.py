@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from datetime import datetime
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -69,16 +70,20 @@ def _correlation_id_for(request: Request) -> str:
     return str(uuid.uuid4())
 
 
-def _envelope(code: str, message: str, status_code: int, correlation_id: str) -> JSONResponse:
+def _envelope(code: str, message: str, status_code: int, correlation_id: str, field=None) -> JSONResponse:
     body = {
         "success": False,
         "data": None,
         "error": {
             "code": code,
             "message": message,
-            "field": None,
+            "field": field,
             "details": None,
         },
+        "timestamp": datetime.now().isoformat(),
+        # request_id mirrors correlation_id so this envelope matches the
+        # core.responses.error_response envelope key-for-key.
+        "request_id": correlation_id,
         "correlation_id": correlation_id,
     }
     return JSONResponse(
@@ -114,8 +119,17 @@ def register_exception_handlers(app: FastAPI) -> None:
                 status_code=exc.status_code,
                 correlation_id=cid,
             )
-        # 4xx: detail is the contract — pass it through, but never leak
-        # absolute filesystem paths (an OSError detail can carry one).
+        # 4xx: detail is the contract. A structured APIError carries a dict with
+        # code/message/field — surface those instead of stringifying the dict.
+        # A plain-string detail keeps the legacy HTTP_<status> envelope.
+        if isinstance(exc.detail, dict):
+            return _envelope(
+                code=exc.detail.get("code") or f"HTTP_{exc.status_code}",
+                message=_redact_paths(str(exc.detail.get("message", ""))),
+                status_code=exc.status_code,
+                correlation_id=cid,
+                field=exc.detail.get("field"),
+            )
         detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
         detail = _redact_paths(detail)
         return _envelope(

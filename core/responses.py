@@ -92,6 +92,9 @@ class ErrorCode:
     SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
     MODEL_NOT_LOADED = "MODEL_NOT_LOADED"
 
+    # Rate limited (429)
+    RATE_LIMITED = "RATE_LIMITED"
+
 
 class APIError(HTTPException):
     """Custom API error with standard format"""
@@ -192,6 +195,9 @@ def error_response(
         },
         "timestamp": datetime.now().isoformat(),
         "request_id": request_id,
+        # Mirror request_id so this envelope matches the exception-handler
+        # envelope (core.error_handlers._envelope) key-for-key.
+        "correlation_id": request_id,
     }
     if status_code is not None:
         from fastapi.responses import JSONResponse
@@ -210,6 +216,14 @@ def paginate(
         total_items = len(items)
 
     total_pages = (total_items + page_size - 1) // page_size if total_items > 0 else 0
+
+    # Clamp page into the valid range so an out-of-range request returns the
+    # last page (or an empty first page) with self-consistent has_next/has_prev
+    # flags instead of echoing a bogus page number.
+    if total_pages > 0:
+        page = max(1, min(page, total_pages))
+    else:
+        page = 1
 
     # Calculate slice
     start_idx = (page - 1) * page_size
