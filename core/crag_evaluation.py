@@ -192,16 +192,20 @@ def crag_lite_filter(
         batch_scores = grade_relevance_batch(llm, query, batch)
         all_scores.extend(batch_scores)
 
-    # Attach scores to docs
+    # Attach scores to shallow copies — the input dicts are shared with the
+    # rest of the retrieval pipeline and must not be mutated in place.
+    scored_docs = []
     for doc, score in zip(docs, all_scores):
-        doc["crag_score"] = score
+        doc_copy = dict(doc)
+        doc_copy["crag_score"] = score
+        scored_docs.append(doc_copy)
 
     if rag_logger:
         score_preview = [(i+1, round(s, 2)) for i, s in enumerate(all_scores[:5])]
         rag_logger.step_debugging(f"CRAG scores: {score_preview}")
 
     # Filter by threshold
-    relevant = [doc for doc in docs if doc.get("crag_score", 0) >= threshold]
+    relevant = [doc for doc in scored_docs if doc.get("crag_score", 0) >= threshold]
 
     if not relevant:
         # All docs failed - trigger query rewriting

@@ -194,19 +194,24 @@ async def api_ask_stream(req: AskReq, request: Request):
 
     from starlette.background import BackgroundTask
     from core.sse_concurrency import acquire_sse_slot, release_sse_slot
-    if not acquire_sse_slot():
+    # Per-client SSE fairness keys on the direct peer IP (same trust model as the
+    # rate limiter: X-Forwarded-For is not trusted, to avoid spoofed identities).
+    # Behind a reverse proxy that does not preserve the peer IP, all clients share
+    # one key — acceptable for the intended direct-connect LAN deployment.
+    sse_key = request.client.host if request.client else "unknown"
+    if not acquire_sse_slot(sse_key):
         from fastapi import HTTPException
         raise HTTPException(
             status_code=503,
             detail="Server busy — too many concurrent streams. Please retry.",
         )
-    
+
     sessions_to_clean = []
     released_flag = {"v": False}
     def release_once():
         if not released_flag["v"]:
             released_flag["v"] = True
-            release_sse_slot()
+            release_sse_slot(sse_key)
             try:
                 for sid in sessions_to_clean:
                     state.model_tracker.end_session(sid)
@@ -633,7 +638,12 @@ def api_ask(req: AskReq, request: Request):
 
     raw_ans = out["choices"][0]["message"]["content"] or ""
     ctx_articles = _collect_context_article_evidence(ctx_items)
-    ans = clean_response_text(raw_ans, question=req.question, ctx_articles=ctx_articles)
+    ans = clean_response_text(
+        raw_ans,
+        question=req.question,
+        ctx_articles=ctx_articles,
+        num_passages=len(ctx_items),
+    )
 
     # Validate response quality — retry/fallback if echo or false not-found
     ans, validation_feedback = validate_response_with_feedback(

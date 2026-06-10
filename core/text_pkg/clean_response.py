@@ -12,6 +12,7 @@ import re
 from typing import List, Optional
 
 from core.text_pkg.internals import (
+    _clamp_out_of_range_citations,
     _compact_list_heavy_answer,
     _drop_irrelevant_object_lines,
     _merge_standalone_citation_lines,
@@ -19,7 +20,12 @@ from core.text_pkg.internals import (
 )
 
 
-def clean_response_text(text: str, question: Optional[str] = None, ctx_articles: Optional[List[str]] = None) -> str:
+def clean_response_text(
+    text: str,
+    question: Optional[str] = None,
+    ctx_articles: Optional[List[str]] = None,
+    num_passages: int = 0,
+) -> str:
     """
     Làm sạch và chuẩn hóa text response để tránh các lỗi thuật ngữ
     và đảm bảo tuân thủ prompt requirements
@@ -28,6 +34,9 @@ def clean_response_text(text: str, question: Optional[str] = None, ctx_articles:
         text: Raw response from LLM
         question: Original question for echo detection/stripping
         ctx_articles: List of article titles from passages for hallucination check
+        num_passages: Number of available source passages. When > 0, out-of-range
+            citation refs (e.g. [7] with only 3 sources) are clamped into [1, n] so
+            the synchronous path matches the streaming orchestrator's clamping.
 
     Returns:
         Cleaned and normalized text
@@ -142,7 +151,13 @@ def clean_response_text(text: str, question: Optional[str] = None, ctx_articles:
 
     # Ensure bullet points are on separate lines
     cleaned_text = re.sub(r"([^\n])(\s*•)", r"\1\n•", cleaned_text)
-    cleaned_text = _normalize_placeholder_citations(cleaned_text, actions=None)
+    cleaned_text = _normalize_placeholder_citations(
+        cleaned_text, num_passages=num_passages, actions=None
+    )
+    if num_passages > 0:
+        cleaned_text = _clamp_out_of_range_citations(
+            cleaned_text, context=None, num_passages=num_passages, actions=None
+        )
     cleaned_text = _merge_standalone_citation_lines(cleaned_text)
     cleaned_text = _drop_irrelevant_object_lines(cleaned_text, question)
     cleaned_text = _compact_list_heavy_answer(cleaned_text)

@@ -22,11 +22,13 @@ import traceback
 # query text in log lines for <redacted-{sha256(value)[:8]}>. The hash gives
 # ops a stable correlation key without leaking the plaintext into logs that
 # may be shipped off-host. Default off so dev / on-prem debug ergonomics
-# survive — production deploy guides flip the flag.
+# survive — production deploy guides flip the flag. The value group captures
+# the rest of the line (not just one token) so multi-word queries are fully
+# redacted; a trailing ellipsis from truncation is preserved.
 _REDACT_PATTERNS = (
-    re.compile(r"(?i)(question received:)\s*(\S+)"),
-    re.compile(r"(?i)(question:)\s*(\S+)"),
-    re.compile(r"(?i)(query:)\s*(\S+)"),
+    re.compile(r"(?i)(question received:)\s*(.+?)(\.{3})?\s*$"),
+    re.compile(r"(?i)(question:)\s*(.+?)(\.{3})?\s*$"),
+    re.compile(r"(?i)(query:)\s*(.+?)(\.{3})?\s*$"),
 )
 
 
@@ -38,8 +40,9 @@ def _redact_if_needed(msg: str) -> str:
 
     def _replace(match: "re.Match[str]") -> str:
         prefix, value = match.group(1), match.group(2)
+        suffix = match.group(3) or ""
         digest = hashlib.sha256(value.encode("utf-8", errors="replace")).hexdigest()[:8]
-        return f"{prefix} <redacted-{digest}>"
+        return f"{prefix} <redacted-{digest}>{suffix}"
 
     out = msg
     for pat in _REDACT_PATTERNS:

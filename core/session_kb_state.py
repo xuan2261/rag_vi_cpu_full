@@ -12,6 +12,7 @@ validation log). Multi-worker shared state is a Phase 2+ concern.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 import unicodedata
@@ -22,10 +23,16 @@ import numpy as np
 
 from core.kb_router import RoutingMode
 
-# Vietnamese pronoun-reference tokens (diacritic-stripped lowercase).
+# Vietnamese anaphoric-reference tokens, diacritics PRESERVED. Matching with
+# diacritics keeps genuine demonstratives ("này", "đó") distinct from common
+# homographs that collapse onto them when diacritics are stripped — e.g.
+# temporal "nay" ("năm nay" = this year) vs demonstrative "này", and causal
+# "do" ("lý do" = reason) vs demonstrative "đó". Stripping conflated these and
+# force-inherited the session lock for genuinely new short questions.
 _PRONOUN_TOKENS = {
-    "no", "do", "nay", "day", "tren", "duoi", "vua roi", "kia", "day",
+    "nó", "đó", "này", "đây", "đấy", "kia", "trên", "dưới",
 }
+_PRONOUN_PHRASES = {"vừa rồi"}
 _TOPIC_SHIFT_THRESHOLD = 0.4
 _PRONOUN_MAX_TOKENS = 15
 _LOCK_WINDOW = 2
@@ -42,13 +49,15 @@ def _strip_diacritics(text: str) -> str:
 
 
 def _has_pronoun_ref(query: str) -> bool:
-    norm = _strip_diacritics(query)
+    norm = (query or "").lower()
     if not norm:
         return False
-    if any(phrase in norm for phrase in _PRONOUN_TOKENS if " " in phrase):
+    if any(phrase in norm for phrase in _PRONOUN_PHRASES):
         return True
-    tokens = set(norm.split())
-    return bool(tokens & {p for p in _PRONOUN_TOKENS if " " not in p})
+    # Word-boundary match on diacritic-preserved tokens. \b is unreliable around
+    # Vietnamese letters under Unicode, so split on non-letter separators.
+    tokens = set(re.split(r"[^0-9A-Za-zÀ-ỹ]+", norm))
+    return bool(tokens & _PRONOUN_TOKENS)
 
 
 def _cosine_distance(a: np.ndarray, b: np.ndarray) -> float:

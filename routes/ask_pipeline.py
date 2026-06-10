@@ -20,6 +20,7 @@ from .ask_prompt_builder import (
 )
 from .retrieval_retry import (
     best_retrieval_score as _best_retrieval_score,
+    select_comparison_field as _select_comparison_field,
     public_query_expansion_metadata as _public_query_expansion_metadata,
     public_retrieval_retry_metadata as _public_retrieval_retry_metadata,
     retrieval_retry_exhausted as _retrieval_retry_exhausted,
@@ -139,13 +140,20 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
                             debug_session_id, config, retry_profile,
                         )
                     )
-                    expanded_score = _best_retrieval_score(expanded_items)
-                    if expanded_items and expanded_score > _best_retrieval_score(retry_ctx_items):
+                    expansion_field = _select_comparison_field(
+                        expanded_items, retry_ctx_items
+                    )
+                    if expanded_items and _best_retrieval_score(
+                        expanded_items, field=expansion_field
+                    ) > _best_retrieval_score(retry_ctx_items, field=expansion_field):
                         retry_ctx_items = expanded_items
                         retry_fetch_top_k = expanded_fetch_top_k
                         expansion_used = True
-            original_score = _best_retrieval_score(ctx_items)
-            retry_score = _best_retrieval_score(retry_ctx_items)
+            # Compare original vs retry on the SAME score field so a 0–1
+            # rerank_score isn't measured against a ~0.016-scale rrf_score.
+            compare_field = _select_comparison_field(ctx_items, retry_ctx_items)
+            original_score = _best_retrieval_score(ctx_items, field=compare_field)
+            retry_score = _best_retrieval_score(retry_ctx_items, field=compare_field)
             retry_after_reason = _retry_reason(
                 retry_ctx_items, config.RETRIEVAL_RETRY_MIN_SCORE
             )

@@ -135,9 +135,16 @@ class ResponseValidator:
         from core.validation.citation_check import validate_citation_range
         return validate_citation_range(response, num_passages)
 
-    def validate_article_references(self, response: str, passages_articles: list) -> dict:
+    def validate_article_references(
+        self,
+        response: str,
+        passages_articles: list,
+        passages_text: Optional[list] = None,
+    ) -> dict:
         from core.validation.citation_check import validate_article_references
-        return validate_article_references(response, passages_articles)
+        return validate_article_references(
+            response, passages_articles, passages_text=passages_text
+        )
 
 
 _validator: Optional[ResponseValidator] = None

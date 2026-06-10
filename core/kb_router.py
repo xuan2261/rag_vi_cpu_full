@@ -179,16 +179,42 @@ class KBRouter:
     def _score_candidates(
         self, query_embedding: np.ndarray
     ) -> List[CandidateScore]:
+        scores, _live_kb_count = self._score_candidates_with_live_count(
+            query_embedding
+        )
+        return scores
+
+    def _score_candidates_with_live_count(
+        self, query_embedding: np.ndarray
+    ) -> tuple[List[CandidateScore], int]:
+        """Score go_live candidates and count them in a SINGLE candidate pass.
+
+        Returning the live count alongside the scores avoids a second loop over
+        the candidate KBs (which re-fetched descriptors and risked a TOCTOU
+        skew if the descriptor set changed between passes). ``live_kb_count``
+        counts every go_live KB, including those filtered out for stale embedding
+        hashes, matching the prior two-loop semantics.
+        """
         q_unit = _to_unit_vector(query_embedding)
         if q_unit is None:
-            return []
+            # Zero-norm query can't be scored, but still count go_live KBs so the
+            # decision path matches the prior two-loop behaviour (DISAMBIGUATE
+            # when live KBs exist rather than NoLiveKBCandidates).
+            live_kb_count = 0
+            for kb_name in self._list_candidate_kbs():
+                descriptor = self.kb_manager.get_descriptor(kb_name) or {}
+                if descriptor.get("go_live"):
+                    live_kb_count += 1
+            return [], live_kb_count
         query_dim = int(q_unit.shape[0])
         scores: List[CandidateScore] = []
         stale_count = 0
+        live_kb_count = 0
         for kb_name in self._list_candidate_kbs():
             descriptor = self.kb_manager.get_descriptor(kb_name) or {}
             if not descriptor.get("go_live"):
                 continue
+            live_kb_count += 1
             if self._is_stale_hash(descriptor.get("embedding_model_hash")):
                 stale_count += 1
                 continue
@@ -204,7 +230,7 @@ class KBRouter:
                 f"Filtered out {stale_count} candidates due to embedding model hash drift in _score_candidates."
             )
         scores.sort(key=lambda c: c.similarity, reverse=True)
-        return scores
+        return scores, live_kb_count
 
     def _decide(
         self,
@@ -276,13 +302,9 @@ class KBRouter:
             )
         else:
             query_embedding = np.asarray(query_embedding, dtype=np.float32)
-        scored = self._score_candidates(query_embedding)
-
-        live_kb_count = 0
-        for kb_name in self._list_candidate_kbs():
-            descriptor = self.kb_manager.get_descriptor(kb_name) or {}
-            if descriptor.get("go_live"):
-                live_kb_count += 1
+        scored, live_kb_count = self._score_candidates_with_live_count(
+            query_embedding
+        )
         return self._decide(
             scored,
             has_original_candidates=live_kb_count > 0,
@@ -355,7 +377,11 @@ class KBRouter:
         already_retried: bool = False,
         rerank_threshold: float = 0.25,
     ) -> "ValidationResult":
-        """Thin delegate — see ``core.kb_router_crag.validate_retrieval``."""
+        """Thin delegate — see ``core.kb_router_crag.validate_retrieval``.
+
+        Not yet integrated into the live /ask path; retained for a future
+        post-retrieval routing-validation feature.
+        """
         from core.kb_router_crag import validate_retrieval as _validate
 
         return _validate(

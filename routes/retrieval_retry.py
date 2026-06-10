@@ -3,16 +3,53 @@
 from __future__ import annotations
 
 
-def best_retrieval_score(ctx_items) -> float:
-    """Return the strongest available retrieval/rerank score."""
+_SCORE_FIELD_PRIORITY = ("rerank_score", "score", "rrf_score")
+
+
+def best_retrieval_score(ctx_items, field: str | None = None) -> float:
+    """Return the strongest available retrieval/rerank score.
+
+    When ``field`` is given, read ONLY that score field from each item (missing
+    → 0.0). This lets callers compare two result sets like-for-like instead of
+    each set independently surfacing a different score field on a different
+    scale (e.g. rerank_score 0–1 vs rrf_score ~0.016).
+    """
     scores = []
     for item in ctx_items or []:
         if not isinstance(item, dict):
             continue
-        scores.append(
-            float(item.get("rerank_score", item.get("score", item.get("rrf_score", 0))) or 0)
-        )
+        if field is not None:
+            scores.append(float(item.get(field, 0) or 0))
+        else:
+            scores.append(
+                float(item.get("rerank_score", item.get("score", item.get("rrf_score", 0))) or 0)
+            )
     return max(scores) if scores else 0.0
+
+
+def select_comparison_field(*ctx_item_lists) -> str:
+    """Pick a single score field present across the given result lists.
+
+    Returns the highest-priority field (rerank_score > score > rrf_score) that
+    appears in EVERY non-empty list, so both sides of a retry comparison are
+    read on the same scale. Falls back to the highest-priority field seen in
+    any list, then to ``rerank_score``.
+    """
+    non_empty = [
+        [item for item in items or [] if isinstance(item, dict)]
+        for items in ctx_item_lists
+    ]
+    non_empty = [items for items in non_empty if items]
+    if not non_empty:
+        return _SCORE_FIELD_PRIORITY[0]
+
+    for candidate in _SCORE_FIELD_PRIORITY:
+        if all(any(candidate in item for item in items) for items in non_empty):
+            return candidate
+    for candidate in _SCORE_FIELD_PRIORITY:
+        if any(any(candidate in item for item in items) for items in non_empty):
+            return candidate
+    return _SCORE_FIELD_PRIORITY[0]
 
 
 def retry_reason(ctx_items, min_score: float) -> str:
@@ -160,6 +197,7 @@ def run_expanded_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
 
 __all__ = [
     "best_retrieval_score",
+    "select_comparison_field",
     "retry_reason",
     "select_retry_profile",
     "public_retrieval_retry_metadata",

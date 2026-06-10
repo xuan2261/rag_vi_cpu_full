@@ -696,7 +696,7 @@ def _clamp_out_of_range_citations(
     text: str,
     context: Optional[str],
     num_passages: int,
-    actions: List[str],
+    actions: Optional[List[str]] = None,
 ) -> str:
     if num_passages <= 0:
         return text
@@ -718,7 +718,7 @@ def _clamp_out_of_range_citations(
 
         lines.append(re.sub(r"\[(\d+)\]", replace_ref, line))
 
-    if changed:
+    if changed and actions is not None:
         actions.append("clamped_out_of_range_citations")
     return "\n".join(lines)
 

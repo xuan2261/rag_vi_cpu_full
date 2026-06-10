@@ -83,7 +83,17 @@ def validate_response_with_feedback(
         default=0,
     )
     is_echo = any("Echo" in issue for issue in validation.issues)
-    is_ungrounded = (not validation.is_grounded) and len(ctx_items) > 0
+    # Token-overlap groundedness is unreliable for very short answers, so a terse
+    # correct answer must not be replaced on the groundedness signal alone.
+    from core.validation.hallucination_check import (
+        MIN_GROUNDEDNESS_TOKENS,
+        count_content_tokens,
+    )
+    is_ungrounded = (
+        (not validation.is_grounded)
+        and len(ctx_items) > 0
+        and count_content_tokens(ans) >= MIN_GROUNDEDNESS_TOKENS
+    )
     is_false_not_found = (
         validator._is_not_found_response(ans)
         and top_rerank_score > 0.9
@@ -101,7 +111,10 @@ def validate_response_with_feedback(
         passages_articles = [
             item.get("meta", {}).get("article", "") for item in ctx_items
         ]
-        article_check = validator.validate_article_references(ans, passages_articles)
+        passages_text = [item.get("text", "") for item in ctx_items]
+        article_check = validator.validate_article_references(
+            ans, passages_articles, passages_text=passages_text
+        )
         if not article_check["valid"]:
             is_hallucinated_article = True
             feedback["article_hallucinated"] = article_check["hallucinated"]
@@ -174,6 +187,7 @@ def validate_response_with_feedback(
             retry_article_valid = validator.validate_article_references(
                 retry_ans,
                 [item.get("meta", {}).get("article", "") for item in ctx_items],
+                passages_text=[item.get("text", "") for item in ctx_items],
             )["valid"]
         if (
             retry_validation.is_valid

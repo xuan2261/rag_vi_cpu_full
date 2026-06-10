@@ -260,7 +260,7 @@ def is_simple_query(q: str) -> bool:
     Detect if query is simple (short, single intent, no complex conditions).
 
     Simple queries:
-    - Short length (< 50 chars)
+    - Short length (<= 100 chars)
     - Single question word
     - No conjunctions like "và", "hoặc", "nhưng"
     - No comparison words

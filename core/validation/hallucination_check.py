@@ -58,6 +58,21 @@ _VI_STOPWORDS = frozenset({
 })
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 
+# Token-overlap groundedness is statistically unreliable below this many content
+# tokens — a terse correct answer can share few tokens with the context purely by
+# chance. Below the floor we do not let groundedness alone trigger a retry.
+MIN_GROUNDEDNESS_TOKENS = 6
+
+
+def count_content_tokens(text: str) -> int:
+    """Number of scoreable content tokens (len >= 3, not a stopword), citation
+    markers stripped — the same basis assess_hallucination_score uses."""
+    if not text:
+        return 0
+    cleaned = re.sub(r"\[\d+\]", " ", text)
+    tokens = {t.lower() for t in _TOKEN_RE.findall(cleaned)}
+    return sum(1 for t in tokens if len(t) >= 3 and t not in _VI_STOPWORDS)
+
 
 def assess_hallucination_risk(response: str, context: str = "") -> str:
     """Hedging-phrase counter. Returns 'low' / 'medium' / 'high'."""
@@ -101,9 +116,11 @@ def is_not_found_response(response: str) -> bool:
 
 __all__ = [
     "GROUNDEDNESS_THRESHOLD",
+    "MIN_GROUNDEDNESS_TOKENS",
     "HALLUCINATION_PHRASES",
     "NOT_FOUND_PHRASES",
     "assess_hallucination_risk",
     "assess_hallucination_score",
+    "count_content_tokens",
     "is_not_found_response",
 ]

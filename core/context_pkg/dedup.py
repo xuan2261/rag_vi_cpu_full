@@ -23,13 +23,17 @@ def deduplicate_by_article_topic(
     if len(ctx_items) <= 1:
         return ctx_items
 
-    article_groups: Dict[str, List[int]] = {}
+    article_groups: Dict[tuple, List[int]] = {}
     no_article_indices: List[int] = []
 
     for idx, item in enumerate(ctx_items):
         article_num = _extract_article_number(item)
         if article_num:
-            article_groups.setdefault(article_num, []).append(idx)
+            # Sub-chunks of one split article share the article number but carry
+            # distinct chunk_index values; keying on both keeps the back-half
+            # (e.g. condition items c/d) instead of collapsing it away.
+            sub_chunk = item.get("meta", {}).get("chunk_index", 0)
+            article_groups.setdefault((article_num, sub_chunk), []).append(idx)
         else:
             no_article_indices.append(idx)
 

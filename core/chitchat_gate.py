@@ -33,6 +33,28 @@ def _normalize_query(text: str) -> str:
     return norm
 
 
+# Diacritic-stripped interrogative markers. A query carrying any of these (or a
+# literal "?") is asking for information and must never be swallowed as chitchat
+# by a substring keyword match (e.g. greeting "hi" inside "chi phí" = cost).
+_QUESTION_MARKERS = ("gi", "nao", "bao nhieu", "the nao", "khi nao", "o dau", "tai sao", "vi sao")
+
+
+def _has_question_marker(query: str) -> bool:
+    if "?" in (query or ""):
+        return True
+    norm = _normalize_query(query)
+    if not norm:
+        return False
+    tokens = set(norm.split())
+    for marker in _QUESTION_MARKERS:
+        if " " in marker:
+            if marker in norm:
+                return True
+        elif marker in tokens:
+            return True
+    return False
+
+
 def _word_count(text: str) -> int:
     if not text:
         return 0
@@ -104,6 +126,11 @@ class ChitchatGate:
         self.centroid = self._build_centroid(samples)
 
     def _keyword_match(self, query: str) -> bool:
+        # A substantive question (carries ? or an interrogative marker) is never
+        # chitchat — guards against a greeting keyword matching as a substring of
+        # a real short question (e.g. "hi" inside "chi phí").
+        if _has_question_marker(query):
+            return False
         norm = _normalize_query(query)
         if not norm:
             return False

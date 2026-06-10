@@ -389,6 +389,15 @@ def format_context_with_token_limit(
 
         # Check if adding this item would exceed token limit
         if total_tokens + item_tokens > max_tokens:
+            # Always keep >=1 passage: if nothing has been added yet, truncate
+            # this first passage to fit so the LLM never receives empty context.
+            if not lines:
+                header = f"[{i}] {art} {title}\n{label_line}"
+                budget_chars = max(1, max_tokens * 3 - len(header) - 1)
+                truncated = passage_text[:budget_chars].rstrip()
+                item_text = f"{header}{truncated}\n"
+                lines.append(item_text)
+                total_tokens += estimate_tokens(item_text)
             if logger:
                 logger.step_debugging(
                     f"Context truncated at item {i - 1} to stay within {max_tokens} token limit"

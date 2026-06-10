@@ -49,8 +49,18 @@ def validate_citation_range(response: str, num_passages: int) -> dict:
     }
 
 
-def validate_article_references(response: str, passages_articles: list) -> dict:
+def validate_article_references(
+    response: str,
+    passages_articles: list,
+    passages_text: Optional[list] = None,
+) -> dict:
     """Catch hallucinated 'Điều N' references not in the retrieved passages.
+
+    An article is considered grounded when it appears either in passage article
+    metadata (``passages_articles``) OR in the passage body text
+    (``passages_text``). Accepting in-text references avoids false positives on
+    legitimate cross-references quoted from a passage (e.g. a chunk for Điều 5
+    whose body says "…áp dụng Điều 12").
 
     Returns:
         {valid: bool, referenced: list, hallucinated: list}
@@ -62,6 +72,9 @@ def validate_article_references(response: str, passages_articles: list) -> dict:
     passage_article_nums: set = set()
     for art in passages_articles:
         for m in _ARTICLE_RE.findall(str(art)):
+            passage_article_nums.add(int(m))
+    for body in passages_text or []:
+        for m in _ARTICLE_RE.findall(str(body)):
             passage_article_nums.add(int(m))
 
     hallucinated = sorted(

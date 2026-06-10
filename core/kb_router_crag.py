@@ -35,6 +35,11 @@ def validate_retrieval(
 ) -> ValidationResult:
     """Decide whether to retry retrieval against the next KB candidate.
 
+    NOT YET INTEGRATED: this validation is not invoked on the live /ask path;
+    it is retained for a future post-retrieval routing-validation feature.
+    Until it is wired in, the crag-retry analytics endpoint reports
+    ``instrumented: false``.
+
     Defensive go_live re-check on top-2 catches the case where a KB went offline
     between routing and validation.
     """

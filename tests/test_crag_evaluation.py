@@ -148,17 +148,25 @@ class TestCragLiteFilter:
         assert filtered[1]["crag_score"] == 0.6
 
     def test_filter_attaches_scores_to_docs(self):
-        """Test that CRAG scores are attached to documents"""
+        """Test that CRAG scores are attached to the RETURNED documents.
+
+        Scores are attached to shallow copies so the caller's input dicts stay
+        unmodified; the consumer reads scores off the returned list.
+        """
         llm = MockLLM()
         docs = [
             {"text": "Doc 1", "meta": {}},
             {"text": "Doc 2", "meta": {}},
         ]
 
-        crag_lite_filter(llm=llm, query="test", docs=docs, threshold=0.5)
+        filtered, _ = crag_lite_filter(
+            llm=llm, query="test", docs=docs, threshold=0.0
+        )
 
-        assert "crag_score" in docs[0]
-        assert "crag_score" in docs[1]
+        assert all("crag_score" in doc for doc in filtered)
+        # Input dicts must not be mutated in place.
+        assert "crag_score" not in docs[0]
+        assert "crag_score" not in docs[1]
 
 
 class TestCragIntegration:

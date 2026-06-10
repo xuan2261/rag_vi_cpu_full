@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Dict, List
 
+from core.text_pkg.basics import estimate_tokens
+
 
 def format_context_for_llm(ctx_items: List[Dict], max_tokens: int = 2000) -> str:
     """Format context items for LLM consumption."""
@@ -25,7 +27,7 @@ def format_context_for_llm(ctx_items: List[Dict], max_tokens: int = 2000) -> str
         )
 
         entry = f"[{i}] {title}\n{text}\n"
-        entry_tokens = len(entry) // 4
+        entry_tokens = estimate_tokens(entry)
 
         if estimated_tokens + entry_tokens > max_tokens:
             break

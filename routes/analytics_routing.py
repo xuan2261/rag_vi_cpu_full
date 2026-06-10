@@ -47,6 +47,7 @@ def get_routing_override_rate():
     rate = (overrides / routings) if routings else 0.0
     return {
         "ok": True,
+        "instrumented": False,
         "routings": routings,
         "overrides": overrides,
         "override_rate": rate,
@@ -62,6 +63,7 @@ def get_routing_crag_retry_rate():
     rate = (retries / routings) if routings else 0.0
     return {
         "ok": True,
+        "instrumented": False,
         "routings": routings,
         "retries": retries,
         "retry_rate": rate,
@@ -125,6 +127,7 @@ def get_routing_mismatched_queries(limit: int = Query(10, ge=1, le=100)):
     mismatched.sort(key=lambda r: r["timestamp"] or "", reverse=True)
     return {
         "ok": True,
+        "instrumented": False,
         "count": len(mismatched),
         "mismatched": mismatched[:limit],
     }
