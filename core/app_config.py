@@ -349,6 +349,14 @@ class AppConfigManager:
         except Exception:
             return default
     
+    def validate_setting(self, key: str, value: Any) -> bool:
+        """Pure validation of a setting (no persistence, no I/O).
+
+        Lets a caller tell a benign validation reject apart from an
+        infrastructure save failure when set_setting returns False.
+        """
+        return _validate_config_path(key, value)
+
     def set_setting(self, key: str, value: Any) -> bool:
         """Set a specific setting value"""
         # Validate path keys first (fail closed)

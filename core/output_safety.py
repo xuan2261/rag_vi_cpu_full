@@ -10,6 +10,7 @@ based stripper that handles the H9-sec attack surface.
 """
 from __future__ import annotations
 
+import html
 import re
 from typing import Optional
 
@@ -64,8 +65,19 @@ def sanitize_answer(text: Optional[str]) -> str:
     if not isinstance(text, str):
         return ""
 
-    # Always strip block tags (and their content) first to avoid leaving their inner script/style text
+    # Decode HTML entities FIRST so entity-encoded vectors (e.g. jav&#x61;script:)
+    # collapse to the literal forms the denylist catches, and so already-escaped
+    # tags (&lt;script&gt;) are decoded then stripped rather than surviving to be
+    # re-decoded by the browser. Bounded loop defeats multi-level encoding;
+    # html.unescape always terminates, the cap is belt-and-suspenders.
     out = text
+    for _ in range(5):
+        decoded = html.unescape(out)
+        if decoded == out:
+            break
+        out = decoded
+
+    # Always strip block tags (and their content) first to avoid leaving their inner script/style text
     out = _SVG_TAG_RE.sub("", out)
     out = _BLOCK_TAG_RE.sub("", out)
     out = _SELF_CLOSING_BLOCK_RE.sub("", out)

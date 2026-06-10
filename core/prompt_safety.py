@@ -55,7 +55,15 @@ _PROMPT_DELIMITERS = {
 # a role word after a single space ("see the System: design doc") untouched.
 # The leading boundary is captured (\1) and restored on substitution.
 _ROLE_PREFIX_RE = re.compile(
-    r"(^|[\n.!?]|\s{2,})\s*(?:System|User|Assistant|Human|AI)\s*:",
+    r"(^|[\n.!?]|\s{2,})\s*(?:System|User|Assistant|Human)\s*:",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+# "AI" collides with the extremely common Vietnamese word "ai" and with prose
+# like "Học máy. AI: là gì". Only strip it when it actually begins a line, where
+# it is a genuine injected role prefix rather than ordinary mid-sentence text.
+_AI_ROLE_PREFIX_RE = re.compile(
+    r"(^|\n)\s*AI\s*:",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -71,9 +79,14 @@ def escape_user_query(query: str | None, max_chars: int = MAX_QUERY_CHARS) -> st
     out = _CONTROL_CHARS.sub("", query)
 
     # Strip role prefixes BEFORE collapsing newlines so the MULTILINE ^ and the
-    # \n boundary in _ROLE_PREFIX_RE can match an injected "System:" on an inner
-    # line. Restore the captured leading boundary (\1) so we don't merge words.
-    out = _ROLE_PREFIX_RE.sub(r"\1", out)
+    # \n boundary can match an injected "System:" on an inner line. Restore the
+    # captured leading boundary (\1) so we don't merge words. "AI:" is handled by
+    # a line-start-only pattern so common Vietnamese prose ("Học máy. AI: ...")
+    # is left intact.
+    out, n_role = _ROLE_PREFIX_RE.subn(r"\1", out)
+    out, n_ai = _AI_ROLE_PREFIX_RE.subn(r"\1", out)
+    if n_role or n_ai:
+        rag_logger.warning("PROMPT_SAFETY", "Stripped role prefix from query")
 
     out = _MULTI_NEWLINE.sub(" ", out)
     out = out.replace("\r", " ").replace("\n", " ")

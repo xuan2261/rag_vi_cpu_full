@@ -127,19 +127,26 @@ async def api_update_config(req: ConfigUpdateReq, request: Request):
 
     try:
         updates = req.model_dump(exclude_none=True)
-        success_count = 0
+        saved_keys = []
         for key, value in updates.items():
-            if not app_config.set_setting(key, value):
-                if "path" in key.lower() or key.endswith("_path"):
-                    logger.warning(f"Config path validation rejected: {key}={value}")
-                else:
-                    raise HTTPException(status_code=500, detail="Settings update failed; check server logs")
+            if app_config.set_setting(key, value):
+                saved_keys.append(key)
+            elif app_config.validate_setting(key, value):
+                # Validated but persistence failed → infra issue. Report which
+                # keys were already persisted so the caller can reconcile.
+                return error_response(
+                    ErrorCode.INTERNAL_ERROR,
+                    "Internal error: settings update failed; check server logs",
+                    details={"saved_keys": saved_keys, "failed_key": key},
+                    status_code=500,
+                )
             else:
-                success_count += 1
+                # Rejected by validation (e.g. blocked path injection) → benign refuse.
+                logger.warning(f"Config validation rejected: {key}={value}")
 
         return {
             "ok": True,
-            "message": f"Updated {success_count}/{len(updates)} settings",
+            "message": f"Updated {len(saved_keys)}/{len(updates)} settings",
             "config": app_config.export_config(),
         }
     except HTTPException:
