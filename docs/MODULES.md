@@ -621,12 +621,15 @@ mgr.get_kb_stats(kb_name)               # Document count, index size, etc.
 
 ## 18. `semantic_router.py`
 
+> **DEPRECATED, pending removal (Phase 4).** Dead in production — the live `/ask` path runs through `routes/ask_pipeline.py::_do_retrieval`, not this module. Kept temporarily for reference; do not wire into new code.
+
 **Mục đích:** Routes queries to specialized pipelines (general/legal/technical/comparison/definition) based on intent. 240 LOC.
 
 **Pattern:** Singleton
 
 **Public API:**
 ```python
+# DEPRECATED — not used on the production /ask path.
 from core.semantic_router import get_semantic_router
 
 router = get_semantic_router()

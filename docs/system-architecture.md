@@ -45,6 +45,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
 │  pipeline_executor   │ │ comparison   │
 │  app_factory.py      │ │ definition   │
 │  semantic_router.py  │ └──────────────┘
+│  (deprecated)        │
 │  prompt_manager.py   │
 │  conversation_memory │
 │  cache.py            │
@@ -244,12 +245,12 @@ Multi-turn chat với sliding window.
 - `GET /ask/session/{id}` - Get session info
 - `GET /ask/sessions/stats` - Session statistics
 
-### Semantic Router (`core/semantic_router.py`)
+### Semantic Router (`core/semantic_router.py`) — DEPRECATED, pending removal (Phase 4)
 
-Intent-based query routing to specialized pipelines.
+> **Dead in production.** The live `/ask` path runs through `routes/ask_pipeline.py::_do_retrieval` and `core/query.py::get_pipeline_config` (simple/complex), NOT through this router. Per-intent retrieval tuning is being moved inside `_do_retrieval` (Phase 3). The diagram and pipeline table below describe the legacy design only.
 
 ```
-Query ──▶ IntentClassifier ──▶ SemanticRouter ──▶ Pipeline
+Query ──▶ IntentClassifier ──▶ SemanticRouter ──▶ Pipeline   (legacy, not on live path)
                 │                    │
                 ▼                    ▼
          ┌──────────┐         ┌──────────────┐

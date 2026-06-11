@@ -173,7 +173,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 
 | Pattern | Usage |
 |---------|-------|
-| Singleton | RAGConfig, RAGContext, AppState, RAGCache, PromptManager, ConversationManager, SemanticRouter, ResponseValidator |
+| Singleton | RAGConfig, RAGContext, AppState, RAGCache, PromptManager, ConversationManager, IntentClassifier, ResponseValidator (SemanticRouter deprecated, pending removal) |
 | Dependency Injection | Core functions via RAGContext |
 | Factory | Lazy model loading |
 | Standard Response | Consistent API responses |

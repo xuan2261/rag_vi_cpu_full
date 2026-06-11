@@ -566,16 +566,14 @@ API info và capabilities.
     "success": true,
     "data": {
         "api_version": "v1",
-        "app_version": "2.5.x",
+        "app_version": "2.0",
         "capabilities": [
             "rag_query",
             "streaming",
             "multi_kb",
             "hybrid_search",
             "reranking",
-            "prompt_templates",
-            "conversation_memory",
-            "semantic_router"
+            "caching"
         ],
         "endpoints": {
             "health": "/api/v1/health",

@@ -437,9 +437,12 @@ classifier.classify("Dieu 15 la gi?")  # -> legal
 
 ### 3.2 `core/semantic_router.py` - Query Routing
 
+> **DEPRECATED, pending removal (Phase 4).** Dead in production — `/ask` runs through `routes/ask_pipeline.py::_do_retrieval`. The example below documents the legacy facade only; do not use it on the live path.
+
 **Mục đích:** Routes queries to specialized pipelines based on intent. Singleton.
 
 ```python
+# DEPRECATED — not used on the production /ask path.
 from core.semantic_router import get_semantic_router
 
 router = get_semantic_router()

@@ -42,7 +42,6 @@ from core.rag_context import get_rag_context
 from core.search import hybrid_search
 from core.prompt_manager import get_prompt_manager
 from core.conversation_memory import get_conversation_manager
-from core.semantic_router import get_semantic_router
 from core.intent_classifier import get_intent_classifier
 from core.response_validator import get_response_validator
 
@@ -103,7 +102,6 @@ class RAGConfig:
 - `RAGCache` - Two-tier caching (core/cache.py)
 - `PromptManager` - Prompt templates w/ hot-reload (core/prompt_manager.py)
 - `ConversationManager` - Session memory (core/conversation_memory.py)
-- `SemanticRouter` - Intent routing (core/semantic_router.py)
 - `IntentClassifier` - Intent classification (core/intent_classifier.py)
 - `ResponseValidator` - Validates citations, hallucination, echo; retry/fallback (core/response_validator.py)
 
@@ -200,11 +198,12 @@ qa_default:
     Ngữ cảnh: {context}
 ```
 
-### 6. Pipeline Strategy Pattern
+### 6. Pipeline Strategy Pattern — DEPRECATED, pending removal (Phase 4)
 
-Intent-based routing to specialized pipelines.
+> Dead in production. The live `/ask` path uses `routes/ask_pipeline.py::_do_retrieval` + `core/query.py::get_pipeline_config`, NOT this router/pipeline layer. Documented here for legacy reference only.
 
 ```python
+# DEPRECATED — not on the live /ask path.
 from pipelines.legal_pipeline import LegalPipeline
 
 class LegalPipeline(BasePipeline):
