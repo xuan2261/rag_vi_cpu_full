@@ -329,9 +329,8 @@ def get_pipeline_config(query: str) -> dict:
             "use_reranker": True,
             "complexity": "simple",
             # Simple/factoid queries lean more on lexical (BM25) match, so a
-            # slightly lower FAISS weight. Complexity→alpha mapping; true
-            # per-intent alpha (legal/tech/def in config/intents.yaml) would
-            # need semantic_router wired into _do_retrieval — a follow-up.
+            # slightly lower FAISS weight. This is the complexity→alpha default;
+            # a confident intent can override it via get_intent_aware_config.
             "alpha": 0.7,
         }
     else:

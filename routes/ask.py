@@ -765,7 +765,7 @@ def api_ask(req: AskReq, request: Request):
     if classification is not None:
         response["intent"] = {
             "name": classification.intent, "confidence": classification.confidence,
-            "matched_keywords": classification.matched_keywords, "pipeline": classification.pipeline,
+            "matched_keywords": classification.matched_keywords,
         }
 
     if session:

@@ -20,7 +20,6 @@ def _classification(intent, confidence, *, alpha, top_k, template="qa_default"):
         intent=intent,
         confidence=confidence,
         matched_keywords=[],
-        pipeline=intent,
         prompt_template=template,
         search_config={"alpha": alpha, "top_k": top_k, "use_rerank": True},
     )

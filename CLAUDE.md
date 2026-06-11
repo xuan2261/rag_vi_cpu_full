@@ -54,8 +54,7 @@ kb_manager = state.kb_manager
 - `core/app_config.py` - Runtime config persistence (`app_config.json`)
 - `core/search.py` / `core/rrf_fusion.py` - Hybrid search + RRF fusion
 - `core/query.py` / `core/context.py` - Query processing & context assembly
-- `core/semantic_router.py` - DEPRECATED, pending removal (Phase 4). Dead in production; the live `/ask` path does not call it. See `core/intent_classifier.py` + `routes/ask_pipeline.py`.
-- `core/intent_classifier.py` - Intent classification engine (used for prompt-template selection + response metadata on the live path)
+- `core/intent_classifier.py` - Intent classification engine (used for prompt-template selection, per-intent retrieval config, and response metadata on the live path)
 - `core/prompt_manager.py` - YAML prompt template manager (hot-reloadable)
 - `core/conversation_memory.py` - Multi-turn sliding window memory
 - `core/response_validator.py` - Citation & hallucination validation
@@ -84,14 +83,13 @@ All FastAPI routers are in `routes/` (11 routers registered in `core/app_factory
 - `logging_metrics_routes.py` - Logging config & metrics (`/logging/*`)
 - `state.py` - Shared state (not a router)
 
-### Adapters & Pipelines
+### Adapters
 - `adapters/` - LangChain integration (`HVHQRetriever`) — optional external integration, not on the default `/ask` path
-- `pipelines/` - DEPRECATED, pending removal (Phase 4). Intent-specific pipeline classes that are dead in production.
 - `prompts/templates.yaml` - 9 hot-reloadable prompt templates
-- `config/intents.yaml` - Intent definitions for `intent_classifier` (keyword/embedding matching → prompt-template selection + metadata)
+- `config/intents.yaml` - Intent definitions for `intent_classifier` (keyword/embedding matching → prompt-template selection + per-intent search_config)
 
 ### RAG Pipeline Flow
-The production `/ask` answer path runs through `routes/ask.py` → `_do_retrieval` (`routes/ask_pipeline.py`). It does NOT use `semantic_router`/`pipelines/` (those are deprecated, pending removal in Phase 4).
+The production `/ask` answer path runs through `routes/ask.py` → `_do_retrieval` (`routes/ask_pipeline.py`). The legacy `semantic_router`/`pipelines/` layer has been removed; per-intent retrieval tuning now happens inside `_do_retrieval` via `get_intent_aware_config`.
 1. Query → `get_pipeline_config()` (`core/query.py`) selects simple/complex retrieval config (top_k, max_tokens). Per-intent routing is performed inside `_do_retrieval` (after Phase 3), not via `semantic_router`.
 2. `hybrid_search()` (FAISS semantic + BM25 keyword) → `rrf_fusion()`
 3. `rerank_passages()` (BGE cross-encoder)

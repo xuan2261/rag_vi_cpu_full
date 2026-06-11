@@ -198,27 +198,17 @@ qa_default:
     Ngữ cảnh: {context}
 ```
 
-### 6. Pipeline Strategy Pattern — DEPRECATED, pending removal (Phase 4)
+### 6. Per-Intent Retrieval Config
 
-> Dead in production. The live `/ask` path uses `routes/ask_pipeline.py::_do_retrieval` + `core/query.py::get_pipeline_config`, NOT this router/pipeline layer. Documented here for legacy reference only.
+The live `/ask` path resolves retrieval config in `core/query.py`: complexity-based
+`get_pipeline_config`, optionally overridden by `get_intent_aware_config` when a
+corpus-backed intent is classified with enough confidence. (The old
+`semantic_router` + `pipelines/` strategy layer was dead and has been removed.)
 
-```python
-# DEPRECATED — not on the live /ask path.
-from pipelines.legal_pipeline import LegalPipeline
+Per-intent alpha/top_k live in `config/intents.yaml`:
 
-class LegalPipeline(BasePipeline):
-    alpha = 0.70
-    top_k = 8
-    template = "qa_legal"
-
-router = get_semantic_router()
-pipeline = router.route(query)
-result = pipeline.execute(query, context)
-```
-
-**Pipelines (`pipelines/`):**
-| Pipeline | Alpha | Top-K | Use Case |
-|----------|-------|-------|----------|
+| Intent | Alpha | Top-K | Use Case |
+|--------|-------|-------|----------|
 | general | 0.75 | 5 | Default fallback |
 | legal | 0.70 | 8 | Legal documents |
 | technical | 0.80 | 6 | Technical queries |

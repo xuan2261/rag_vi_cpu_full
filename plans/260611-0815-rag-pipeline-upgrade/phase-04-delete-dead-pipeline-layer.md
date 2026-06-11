@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Delete Dead Pipeline Layer"
-status: pending
+status: done
 priority: P2
 effort: "2h"
 dependencies: [3]

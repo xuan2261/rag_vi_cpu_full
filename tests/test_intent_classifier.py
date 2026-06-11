@@ -153,7 +153,6 @@ class TestClassificationResult:
             intent="legal",
             confidence=0.8,
             matched_keywords=["dieu", "luat"],
-            pipeline="legal",
             prompt_template="qa_legal",
             search_config={"alpha": 0.7, "top_k": 8, "use_rerank": True},
         )
@@ -161,7 +160,6 @@ class TestClassificationResult:
         assert result.intent == "legal"
         assert result.confidence == 0.8
         assert result.matched_keywords == ["dieu", "luat"]
-        assert result.pipeline == "legal"
         assert result.prompt_template == "qa_legal"
         assert result.search_config["alpha"] == 0.7
 
@@ -177,7 +175,6 @@ class TestIntent:
             description="Test description",
             keywords=["keyword1", "keyword2"],
             examples=["example 1"],
-            pipeline="test_pipeline",
             prompt_template="test_template",
             search_config={"alpha": 0.75, "top_k": 5, "use_rerank": True},
         )
@@ -185,4 +182,4 @@ class TestIntent:
         assert intent.name == "test"
         assert intent.display_name == "Test Intent"
         assert len(intent.keywords) == 2
-        assert intent.pipeline == "test_pipeline"
+        assert intent.prompt_template == "test_template"

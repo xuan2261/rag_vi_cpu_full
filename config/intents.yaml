@@ -1,5 +1,9 @@
-# Intent Configuration for Semantic Router
-# RAG HVHQ v2.5 - Phase 4
+# Intent Configuration for IntentClassifier
+# RAG HVHQ — keywords/search_config/prompt_template per intent.
+# search_config (alpha/top_k) is consumed by get_intent_aware_config in the
+# live /ask retrieval path when the classifier is confident; prompt_template
+# drives template selection. (The old per-intent `pipeline` field was removed
+# with the dead semantic_router/pipelines layer.)
 
 version: "1.0"
 
@@ -25,7 +29,6 @@ intents:
       - "Dieu 15 quy dinh gi?"
       - "Luat Hai quan co bao nhieu dieu?"
       - "Hinh phat cho vi pham nay la gi?"
-    pipeline: "legal"
     prompt_template: "qa_legal"
     search_config:
       alpha: 0.7
@@ -54,7 +57,6 @@ intents:
       - "Cach van hanh radar?"
       - "Quy trinh bao tri dong co?"
       - "Thong so ky thuat cua tau X?"
-    pipeline: "technical"
     prompt_template: "qa_technical"
     search_config:
       alpha: 0.8
@@ -77,7 +79,6 @@ intents:
     examples:
       - "So sanh Dieu 15 va Dieu 16?"
       - "Khac nhau giua tau A va tau B?"
-    pipeline: "comparison"
     prompt_template: "qa_comparison"
     search_config:
       alpha: 0.75
@@ -98,7 +99,6 @@ intents:
     examples:
       - "Hai quan la gi?"
       - "The nao la tau chien?"
-    pipeline: "definition"
     prompt_template: "qa_default"
     search_config:
       alpha: 0.85
@@ -110,7 +110,6 @@ intents:
     description: "Cac cau hoi khac"
     keywords: []
     examples: []
-    pipeline: "general"
     prompt_template: "qa_default"
     search_config:
       alpha: 0.75

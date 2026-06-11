@@ -137,9 +137,8 @@ File: `config/intents.yaml`.
 Routing chung: `default_intent=general`, `confidence_threshold=0.2`, `use_embedding_fallback=false`.
 
 Lưu ý production flow hiện tại:
-- **`/ask` endpoint**: dùng `IntentClassifier` chủ yếu để chọn `prompt_template` và trả metadata `intent`. Retrieval chạy qua `_do_retrieval` (`routes/ask_pipeline.py`) + `get_pipeline_config` (simple/complex). Cột `pipeline`/`search_config` per-intent trong YAML HIỆN chưa được answer path dùng (sẽ wire `search_config` vào `_do_retrieval` ở Phase 3; field `pipeline` sẽ bỏ ở Phase 4).
-- **`SemanticRouter`**: DEPRECATED, pending removal (Phase 4) — dead trong production.
-- **`/ask/classify`**: chỉ phân loại intent, không execute pipeline.
+- **`/ask` endpoint**: dùng `IntentClassifier` để chọn `prompt_template`, trả metadata `intent`, và (qua `get_intent_aware_config`) override `search_config` (alpha/top_k) khi đủ tự tin. Retrieval chạy qua `_do_retrieval` (`routes/ask_pipeline.py`).
+- **`/ask/classify`**: chỉ phân loại intent, không execute retrieval.
 
 ## 6. Prompt Templates
 
@@ -302,7 +301,7 @@ Hệ thống có 2 lớp chọn pipeline:
    - Câu có `so sánh`, `khác nhau` -> `comparison`.
    - Câu có `là gì`, `định nghĩa` -> `definition`.
 
-Trong `/ask`, intent chủ yếu ảnh hưởng prompt template. Query complexity ảnh hưởng lượng context và độ dài câu trả lời. Cột `pipeline`/`search_config` per-intent trong `config/intents.yaml` HIỆN chưa được answer path dùng (`SemanticRouter`/`pipelines` deprecated, pending removal — Phase 4); `search_config` sẽ được wire vào `_do_retrieval` ở Phase 3.
+Trong `/ask`, intent ảnh hưởng prompt template và (qua `get_intent_aware_config`) có thể override `search_config` (alpha/top_k) khi classifier đủ tự tin với intent có corpus. Query complexity ảnh hưởng lượng context và độ dài câu trả lời. (Lớp `semantic_router`/`pipelines` cũ đã được xóa.)
 
 ## 12. Context Biến Thành Prompt Như Thế Nào
 

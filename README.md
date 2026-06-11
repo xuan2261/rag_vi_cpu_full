@@ -25,7 +25,6 @@ Hệ thống trợ lý AI hỏi đáp thông minh, chạy **hoàn toàn offline*
 
 ### Optional Integrations
 - **LangChain Adapter** - External RAG integration (HVHQRetriever); not on the default `/ask` path
-- **Semantic Router** - DEPRECATED, pending removal (Phase 4); dead in production
 
 ### UI & UX
 - Giao diện web responsive (Dark/Light theme)
@@ -125,7 +124,6 @@ rag_vi_cpu_full/
 ├── core/                 # Core engine (33 modules) - RAGConfig, search, context, models, semantic_router, etc.
 ├── routes/               # API routes (14 modules, 11 registered routers, 88 endpoints)
 ├── adapters/             # LangChain integration (HVHQRetriever) - optional, off the default /ask path
-├── pipelines/            # DEPRECATED, pending removal (Phase 4) - dead in production
 ├── prompts/              # templates.yaml (9 YAML templates)
 ├── config/               # intents.yaml
 ├── static/               # Frontend (index.html, analytics.html, debug dashboards, libs/)

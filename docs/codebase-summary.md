@@ -62,7 +62,7 @@ rag_vi_cpu_full/
 |--------|-----|-------|
 | `prompt_manager.py` | 233 | Hot-reloadable prompt templates |
 | `conversation_memory.py` | 351 | Multi-turn chat, sliding window |
-| `semantic_router.py` | 239 | DEPRECATED, pending removal (Phase 4) — dead in production |
+| `semantic_router.py` | — | REMOVED (dead layer, deleted) |
 | `intent_classifier.py` | 274 | Intent classification logic |
 | `response_validator.py` | 56 | Facade — re-exports from `core/validation/*` (Phase 04 split) |
 | `validation/citation_check.py` | ~110 | Citation pattern + reference validation |
@@ -242,7 +242,7 @@ rag_vi_cpu_full/
 | `ModelTracker` | `model_performance_tracker.py` | Model performance |
 | `PromptManager` | `core/prompt_manager.py` | Prompt templates (v2.5) |
 | `ConversationManager` | `core/conversation_memory.py` | Session memory (v2.5) |
-| `SemanticRouter` | `core/semantic_router.py` | DEPRECATED, pending removal (Phase 4) |
+| `SemanticRouter` | `core/semantic_router.py` | REMOVED (dead layer, deleted) |
 | `IntentClassifier` | `core/intent_classifier.py` | Intent classification (v2.5) |
 | `ResponseValidator` | `core/response_validator.py` | Response quality validation (v2.5) |
 
@@ -373,8 +373,7 @@ rag_vi_cpu_full/
 - **Prompt Templates** (`core/prompt_manager.py`) - Hot-reloadable YAML templates
 - **Conversation Memory** (`core/conversation_memory.py`) - Multi-turn chat, sliding window
 - **LangChain Adapter** (`adapters/langchain_adapter.py`) - External RAG integration
-- **Semantic Router** (`core/semantic_router.py`) - DEPRECATED, pending removal (Phase 4); dead in production
-- **5 Pipelines** (`pipelines/`) - DEPRECATED, pending removal (Phase 4); dead in production
+- **Per-Intent Retrieval Tuning** (`core/query.py::get_intent_aware_config`) - applied inside `_do_retrieval` (the old `semantic_router` + `pipelines/` layer was removed)
 
 ### v2.3.0 Config Tuning (Dec 2024)
 

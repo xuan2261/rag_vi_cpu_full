@@ -435,62 +435,21 @@ classifier.classify("Dieu 15 la gi?")  # -> legal
 
 ---
 
-### 3.2 `core/semantic_router.py` - Query Routing
+### 3.2 `core/semantic_router.py` + `pipelines/` — REMOVED
 
-> **DEPRECATED, pending removal (Phase 4).** Dead in production — `/ask` runs through `routes/ask_pipeline.py::_do_retrieval`. The example below documents the legacy facade only; do not use it on the live path.
-
-**Mục đích:** Routes queries to specialized pipelines based on intent. Singleton.
-
-```python
-# DEPRECATED — not used on the production /ask path.
-from core.semantic_router import get_semantic_router
-
-router = get_semantic_router()
-result = router.route(query="Điều 15 quy định gì?", session_id="sess-123", kb_name="default")
-# result.intent, result.pipeline_name, result.response, result.citations
-classification = router.classify_only("So sánh A và B?")
-router.reload_config()   # Hot-reload
-```
+The semantic-router / specialized-pipeline layer was dead in production and has
+been removed. The live `/ask` path runs through `routes/ask_pipeline.py::_do_retrieval`;
+per-intent alpha/top_k is applied there via `core/query.py::get_intent_aware_config`
+(only above a confidence floor, for corpus-backed intents), and
+`core/intent_classifier.py` drives prompt-template selection + response metadata.
 
 ---
 
-### 3.3 `pipelines/` - Specialized Pipelines
-
-**Muc dich:** Cac pipeline chuyen biet voi tham so toi uu cho tung loai query.
-
-#### Pipeline Files
-
-| File | Function | Description |
-|------|----------|-------------|
-| `base_pipeline.py` | `execute_rag_pipeline()` | Logic RAG chung |
-| `legal_pipeline.py` | `legal_pipeline()` | Cau hoi phap luat (alpha=0.7, top_k=8) |
-| `technical_pipeline.py` | `technical_pipeline()` | Cau hoi ky thuat (alpha=0.8, top_k=6) |
-| `comparison_pipeline.py` | `comparison_pipeline()` | So sanh (alpha=0.75, top_k=10) |
-| `definition_pipeline.py` | `definition_pipeline()` | Dinh nghia (alpha=0.85, top_k=4) |
-| `general_pipeline.py` | `general_pipeline()` | Mac dinh (alpha=0.75, top_k=5) |
-
-#### Pipeline Signature
-
-```python
-def legal_pipeline(
-    query: str,
-    kb_name: str,
-    template_name: str,
-    history: str = "",
-    search_config: Dict[str, Any] = None,
-    **kwargs
-) -> Dict[str, Any]:
-    """
-    Returns:
-        {
-            "response": str,
-            "citations": List[Dict],
-            "metrics": {"retrieval_time": float, "generation_time": float, ...}
-        }
-    """
-```
-
 #### Search Config per Intent
+
+Defined in `config/intents.yaml`; consumed on the live `/ask` path by
+`get_intent_aware_config` (override applied only when the classifier is
+confident and the intent is corpus-backed).
 
 | Intent | alpha | top_k | use_rerank | Template |
 |--------|-------|-------|------------|----------|

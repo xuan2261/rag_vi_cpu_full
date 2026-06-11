@@ -26,7 +26,6 @@ class Intent:
     description: str
     keywords: List[str]
     examples: List[str]
-    pipeline: str
     prompt_template: str
     search_config: Dict[str, Any]
 
@@ -38,7 +37,6 @@ class ClassificationResult:
     intent: str
     confidence: float
     matched_keywords: List[str]
-    pipeline: str
     prompt_template: str
     search_config: Dict[str, Any]
 
@@ -76,7 +74,6 @@ class IntentClassifier:
                     description=config.get("description", ""),
                     keywords=config.get("keywords", []),
                     examples=config.get("examples", []),
-                    pipeline=config.get("pipeline", "general"),
                     prompt_template=config.get("prompt_template", "qa_default"),
                     search_config=config.get(
                         "search_config",
@@ -102,7 +99,6 @@ class IntentClassifier:
             description="Default intent",
             keywords=[],
             examples=[],
-            pipeline="general",
             prompt_template="qa_default",
             search_config={"alpha": 0.75, "top_k": 5, "use_rerank": True},
         )
@@ -145,7 +141,6 @@ class IntentClassifier:
             intent=best_intent,
             confidence=best_score,
             matched_keywords=matched_keywords,
-            pipeline=intent.pipeline,
             prompt_template=intent.prompt_template,
             search_config=intent.search_config,
         )
