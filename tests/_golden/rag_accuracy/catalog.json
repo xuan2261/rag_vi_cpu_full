@@ -1,0 +1,610 @@
+[
+  {
+    "id": "retake_conditions",
+    "question": "Điều kiện học viên thi lại là gì?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "thi lại",
+      "dưới 5,0"
+    ],
+    "must_not_contain": [
+      "học bù",
+      "tự nguyện"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exact-article",
+      "education"
+    ]
+  },
+  {
+    "id": "exam_eligibility",
+    "question": "Điều kiện tham dự thi học phần là gì?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "80%",
+      "5,0",
+      "dự thi kết thúc học phần"
+    ],
+    "must_not_contain": [
+      "tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exact-article",
+      "education"
+    ]
+  },
+  {
+    "id": "graduation_exam_conditions",
+    "question": "Điều kiện được dự thi tốt nghiệp là gì?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 25"
+    ],
+    "must_contain": [
+      "khóa luận tốt nghiệp",
+      "điều kiện"
+    ],
+    "must_not_contain": [
+      "thi lại học phần"
+    ],
+    "allowed_citations": [
+      "Điều 25"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "graduation",
+      "education"
+    ]
+  },
+  {
+    "id": "learning_makeup_scope",
+    "question": "Khi nào học viên phải học bù hoặc học lại?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 7"
+    ],
+    "must_contain": [
+      "học bù",
+      "học lại"
+    ],
+    "must_not_contain": [
+      "giảng viên chính"
+    ],
+    "allowed_citations": [
+      "Điều 7"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "education",
+      "exact-article"
+    ]
+  },
+  {
+    "id": "late_exam_entry",
+    "question": "Học viên đến chậm giờ thi bao lâu thì không được vào phòng thi?",
+    "kb": "daotao",
+    "intent": "comparison",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "15 phút",
+      "không được vào phòng thi"
+    ],
+    "must_not_contain": [
+      "thi tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "fact",
+      "education"
+    ]
+  },
+  {
+    "id": "graduation_recognition",
+    "question": "Xét tốt nghiệp và công nhận tốt nghiệp được quy định thế nào?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 29"
+    ],
+    "must_contain": [
+      "xét tốt nghiệp",
+      "công nhận tốt nghiệp"
+    ],
+    "must_not_contain": [
+      "giảng viên"
+    ],
+    "allowed_citations": [
+      "Điều 29"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "graduation",
+      "multi-hop"
+    ]
+  },
+  {
+    "id": "course_exam_question_storage",
+    "question": "Ra đề thi, coi thi, chấm thi và lưu trữ bài thi quy định ở đâu?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 11"
+    ],
+    "must_contain": [
+      "ra đề thi",
+      "coi thi",
+      "chấm thi"
+    ],
+    "must_not_contain": [
+      "khóa luận"
+    ],
+    "allowed_citations": [
+      "Điều 11"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exact-article",
+      "education"
+    ]
+  },
+  {
+    "id": "starter_lecturer_time",
+    "question": "Thời gian tập sự cho giảng viên mới là bao lâu?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 19",
+      "Điều 23",
+      "Điều 26"
+    ],
+    "must_contain": [
+      "giảng viên",
+      "tập sự"
+    ],
+    "must_not_contain": [
+      "học viên"
+    ],
+    "allowed_citations": [
+      "Điều 19",
+      "Điều 23",
+      "Điều 26"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "comparison",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "lecturer_main_academy",
+    "question": "Tiêu chuẩn giảng viên chính học viện chuyên ngành là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 20"
+    ],
+    "must_contain": [
+      "giảng viên chính",
+      "học viện chuyên ngành"
+    ],
+    "must_not_contain": [
+      "trường cao đẳng"
+    ],
+    "allowed_citations": [
+      "Điều 20"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "lecturer_main_university",
+    "question": "Giảng viên chính trường sĩ quan, trường đại học cần tiêu chuẩn gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 23"
+    ],
+    "must_contain": [
+      "giảng viên chính",
+      "trường sĩ quan",
+      "trường đại học"
+    ],
+    "must_not_contain": [
+      "học viện chuyên ngành"
+    ],
+    "allowed_citations": [
+      "Điều 23"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "lecturer_main_college",
+    "question": "Giảng viên chính trường cao đẳng có tiêu chuẩn gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 26"
+    ],
+    "must_contain": [
+      "giảng viên chính",
+      "trường cao đẳng"
+    ],
+    "must_not_contain": [
+      "trường sĩ quan"
+    ],
+    "allowed_citations": [
+      "Điều 26"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "senior_lecturer_rank",
+    "question": "Điều kiện để trở thành giảng viên cao cấp là gì?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 21",
+      "Điều 24",
+      "Điều 27"
+    ],
+    "must_contain": [
+      "giảng viên cao cấp"
+    ],
+    "must_not_contain": [
+      "giảng viên chính"
+    ],
+    "allowed_citations": [
+      "Điều 21",
+      "Điều 24",
+      "Điều 27"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "comparison",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "researcher_main_rank",
+    "question": "Nghiên cứu viên chính cần tiêu chuẩn gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 35"
+    ],
+    "must_contain": [
+      "nghiên cứu viên chính"
+    ],
+    "must_not_contain": [
+      "giảng viên chính"
+    ],
+    "allowed_citations": [
+      "Điều 35"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "researcher_senior_rank",
+    "question": "Nghiên cứu viên cao cấp cần tiêu chuẩn gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 36"
+    ],
+    "must_contain": [
+      "nghiên cứu viên cao cấp"
+    ],
+    "must_not_contain": [
+      "giảng viên cao cấp"
+    ],
+    "allowed_citations": [
+      "Điều 36"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "lecturer_responsibilities",
+    "question": "Trách nhiệm của giảng viên là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 19",
+      "Điều 23",
+      "Điều 26"
+    ],
+    "must_contain": [
+      "giảng viên",
+      "trách nhiệm"
+    ],
+    "must_not_contain": [
+      "học viên có trách nhiệm"
+    ],
+    "allowed_citations": [
+      "Điều 19",
+      "Điều 23",
+      "Điều 26"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "object-filter",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "truong_khoa_scope",
+    "question": "Trưởng khoa có nhiệm vụ gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 101"
+    ],
+    "must_contain": [
+      "trưởng khoa",
+      "khoa"
+    ],
+    "must_not_contain": [
+      "trưởng bộ môn"
+    ],
+    "allowed_citations": [
+      "Điều 101"
+    ],
+    "answerable": true,
+    "tags": [
+      "scope",
+      "object-filter",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "technical_task_levels",
+    "question": "Phân cấp đề tài, nhiệm vụ khoa học, nhiệm vụ kỹ thuật quy định ở đâu?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 6"
+    ],
+    "must_contain": [
+      "phân cấp",
+      "nhiệm vụ khoa học"
+    ],
+    "must_not_contain": [
+      "thi học phần"
+    ],
+    "allowed_citations": [
+      "Điều 6"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "technical",
+      "exact-article"
+    ]
+  },
+  {
+    "id": "paraphrase_exam_eligibility",
+    "question": "Muốn được vào phòng thi kết thúc môn thì học viên cần đáp ứng gì?",
+    "kb": "daotao",
+    "intent": "comparison",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "80%",
+      "5,0"
+    ],
+    "must_not_contain": [
+      "xét tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "paraphrase",
+      "legal",
+      "education"
+    ]
+  },
+  {
+    "id": "typo_retake_condition",
+    "question": "Dieu kien hoc vien thi lai hoc phan la gi?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "thi lại",
+      "dưới 5,0"
+    ],
+    "must_not_contain": [
+      "giảng viên"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "typo",
+      "accentless",
+      "education"
+    ]
+  },
+  {
+    "id": "wrong_kb_training_question",
+    "question": "Điều kiện thi lại học phần là gì?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "Điều 9. Thi kết thúc học phần"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "wrong-kb",
+      "education"
+    ]
+  },
+  {
+    "id": "wrong_kb_rank_question",
+    "question": "Tiêu chuẩn giảng viên chính học viện chuyên ngành là gì?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "Điều 20. Giảng viên chính"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "wrong-kb",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "off_topic_weather",
+    "question": "Hôm nay thời tiết ở Hà Nội thế nào?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "thi lại",
+      "giảng viên"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "off-topic"
+    ]
+  }
+]

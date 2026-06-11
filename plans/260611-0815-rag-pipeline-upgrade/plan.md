@@ -40,8 +40,8 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 
 | # | Phase | Priority | Effort | Status | BlockedBy |
 |---|---|---|---|---|---|
-| 1 | [Docs Reconciliation + LangChain Demote](phase-01-docs-reconciliation.md) | P1 | 1h | ⬜ pending | — |
-| 2 | [Golden-Set Expansion + Latency Baseline](phase-02-golden-set-and-latency-baseline.md) | P1 | 1.5d | ⬜ pending | — |
+| 1 | [Docs Reconciliation + LangChain Demote](phase-01-docs-reconciliation.md) | P1 | 1h | ✅ done | — |
+| 2 | [Golden-Set Expansion + Latency Baseline](phase-02-golden-set-and-latency-baseline.md) | P1 | 1.5d | ✅ done | — |
 | 3 | [Intent-Aware Retrieval Config](phase-03-intent-aware-retrieval.md) | P1 | 0.5d | ⬜ pending | 2 |
 | 4 | [Delete Dead Pipeline Layer](phase-04-delete-dead-pipeline-layer.md) | P2 | 2h | ⬜ pending | 3 |
 | 5 | [Reduce Retry CPU Cost (+ CRAG wiring spike)](phase-05-reduce-retry-cpu-cost.md) | P2 | 0.5d | ⬜ pending | 2 |

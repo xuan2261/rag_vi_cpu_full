@@ -1,7 +1,7 @@
 ---
 phase: 1
 title: "Docs Reconciliation + LangChain Demote"
-status: pending
+status: done
 priority: P1
 effort: "1h"
 dependencies: []
