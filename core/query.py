@@ -345,6 +345,51 @@ def get_pipeline_config(query: str) -> dict:
         }
 
 
+# Intents that have real golden corpus coverage today. Only these may override
+# the complexity-based retrieval config (red-team F6: technical/comparison have
+# no corpus, so their per-intent search_config is dead and must not route).
+_CORPUS_BACKED_INTENTS = frozenset({"legal", "definition", "general"})
+
+# Override threshold sits ABOVE the classify threshold (0.2). A single common
+# keyword scores 0.25, so routing on bare intent over-fires (red-team F5);
+# require ~two keywords (>=0.5) before trusting the intent for retrieval tuning.
+_INTENT_OVERRIDE_MIN_CONFIDENCE = 0.5
+
+
+def get_intent_aware_config(query: str, classification=None) -> dict:
+    """Complexity config, optionally overridden by a confident intent profile.
+
+    Falls back to :func:`get_pipeline_config` (identical legacy behaviour) when
+    no classification is passed, the confidence is below the override floor, or
+    the intent has no golden corpus coverage. When it does override, alpha/top_k
+    come from the SAME ClassificationResult used for template selection so the
+    retrieval profile and prompt template cannot diverge (red-team F4).
+    """
+    config = get_pipeline_config(query)
+    config["intent_override"] = False
+
+    if classification is None:
+        return config
+
+    intent = getattr(classification, "intent", None)
+    confidence = float(getattr(classification, "confidence", 0.0) or 0.0)
+    search_config = getattr(classification, "search_config", None) or {}
+
+    if (
+        intent in _CORPUS_BACKED_INTENTS
+        and confidence >= _INTENT_OVERRIDE_MIN_CONFIDENCE
+        and ("alpha" in search_config or "top_k" in search_config)
+    ):
+        if "alpha" in search_config:
+            config["alpha"] = search_config["alpha"]
+        if "top_k" in search_config:
+            config["top_k"] = search_config["top_k"]
+        config["intent"] = intent
+        config["intent_override"] = True
+
+    return config
+
+
 def should_use_selective_expansion(
     query: str,
     retry_reason: str = "",

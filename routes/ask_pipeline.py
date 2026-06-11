@@ -80,8 +80,13 @@ def _low_confidence_not_found_answer() -> str:
     )
 
 
-def _do_retrieval(req, state, emb_model, llm, debug_session_id):
-    """Shared retrieval logic for sync and stream endpoints."""
+def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=None):
+    """Shared retrieval logic for sync and stream endpoints.
+
+    When ``classification`` is provided, a confident corpus-backed intent may
+    override the complexity-based alpha/top_k (see ``get_intent_aware_config``);
+    otherwise behaviour is identical to the legacy complexity routing.
+    """
     rag_logger = state.rag_logger
     normalize_text = state.normalize_text
     filter_context_by_query_intent = state.filter_context_by_query_intent
@@ -89,8 +94,8 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id):
     hybrid_pool = state.hybrid_pool
 
     config = get_config()
-    from core.query import get_pipeline_config
-    pipe_cfg = get_pipeline_config(req.question)
+    from core.query import get_intent_aware_config
+    pipe_cfg = get_intent_aware_config(req.question, classification)
 
     if "top_k" in pipe_cfg:
         req.top_k = pipe_cfg["top_k"]

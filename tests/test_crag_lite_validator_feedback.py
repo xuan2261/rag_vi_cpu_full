@@ -324,7 +324,7 @@ def test_sync_ask_passes_ctx_items_to_prompt_builder():
     import inspect
 
     source = inspect.getsource(api_ask)
-    assert "_build_prompts(req, state, context, q, ctx_items)" in source
+    assert "_build_prompts(req, state, context, q, ctx_items, classification)" in source
 
 
 def test_cached_response_strips_debug_and_adds_validation():

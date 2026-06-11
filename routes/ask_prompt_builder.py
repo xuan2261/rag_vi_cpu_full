@@ -45,12 +45,21 @@ def is_vi_qwen_rag_model(state, req) -> bool:
     return "vi-qwen2" in llm_path and "rag" in llm_path
 
 
-def select_template_by_intent(question: str, prompt_manager) -> str:
-    """Select prompt template based on intent classification."""
+def select_template_by_intent(question: str, prompt_manager, classification=None) -> str:
+    """Select prompt template based on intent classification.
+
+    When ``classification`` is provided it is reused as-is (single classify per
+    request, red-team F4); otherwise the classifier is invoked here.
+    """
     try:
-        classifier = get_intent_classifier()
-        result = classifier.classify(question)
-        if result.confidence >= classifier.confidence_threshold and result.prompt_template:
+        if classification is None:
+            classifier = get_intent_classifier()
+            result = classifier.classify(question)
+            threshold = classifier.confidence_threshold
+        else:
+            result = classification
+            threshold = get_intent_classifier().confidence_threshold
+        if result.confidence >= threshold and result.prompt_template:
             template = prompt_manager.get_template(result.prompt_template)
             if template:
                 logger.debug(
@@ -63,7 +72,7 @@ def select_template_by_intent(question: str, prompt_manager) -> str:
     return "qa_default"
 
 
-def build_prompts(req, state, context, q, ctx_items=None):
+def build_prompts(req, state, context, q, ctx_items=None, classification=None):
     """Build system and user prompts from templates."""
     prompt_manager = get_prompt_manager()
     conv_manager = state.conversation_manager or get_conversation_manager()
@@ -81,7 +90,7 @@ def build_prompts(req, state, context, q, ctx_items=None):
     elif strict_mode:
         template_name = "qa_strict"
     else:
-        template_name = select_template_by_intent(q, prompt_manager)
+        template_name = select_template_by_intent(q, prompt_manager, classification=classification)
 
     template = prompt_manager.get_template(template_name)
     render_kwargs = {"context": context, "question": q}

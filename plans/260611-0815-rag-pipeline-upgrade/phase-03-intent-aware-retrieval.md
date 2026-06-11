@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Intent-Aware Retrieval Config"
-status: pending
+status: done
 priority: P1
 effort: "0.5d"
 dependencies: [2]
