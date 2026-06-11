@@ -57,12 +57,12 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 
 ## Acceptance Criteria (toàn plan)
 
-- [ ] Regression gate chạy QUA `_do_retrieval` (mode `answer` hoặc integration test gọi `_do_retrieval`), KHÔNG dựa mode `retrieval` làm bằng chứng "không regress" (red-team F1).
-- [ ] Gate xanh trước+sau mỗi phase chạm retrieval (3,5,6).
-- [ ] Không regress citation accuracy & answerable/unanswerable behavior; echo-rate & fallback-rate không tăng (F9).
-- [ ] `sanitize_answer` + low-confidence gating BẤT BIẾN; mọi output/fallback mới qua `sanitize_answer` boundary (F14).
-- [ ] Docs khớp 100% luồng production thật.
-- [ ] Zero import của `semantic_router`/`pipelines` ngoài tests đã xóa (gồm `conftest.py:43`, docs) (F12).
+- [x] Regression gate chạy QUA `_do_retrieval` (integration test fixture gọi thẳng `_do_retrieval`), KHÔNG dựa mode `retrieval` (F1). → `tests/test_rag_accuracy_regression_gate.py`.
+- [x] Gate xanh trước+sau Phase 3 (chạm retrieval). Phase 5/6 hoãn → chưa áp dụng đợt này.
+- [~] Không regress citation/article-hit & answerable/unanswerable: gate retrieval-level xanh (floor giữ nguyên). echo-rate/fallback-rate là metric answer-level (LLM) — KHÔNG đo tại ranh giới `_do_retrieval`, thuộc answer-mode nightly (deferred) (F9).
+- [x] `sanitize_answer` + low-confidence gating BẤT BIẾN: Phase 3/4 KHÔNG thêm fallback mới; sync-leak test xanh (F14).
+- [x] Docs khớp luồng production thật (10 file docs đang hoạt động đã sửa).
+- [x] Zero import của `semantic_router`/`pipelines` trong code (gồm `conftest.py`) + docs "removed" (F12). → `tests/test_no_dead_pipeline_imports.py`.
 
 ## Notes
 
