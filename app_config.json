@@ -1,7 +1,7 @@
 {
   "version": "2.0",
   "created_at": "2026-05-23T11:04:58.395893",
-  "updated_at": "2026-05-31T21:26:22.172611",
+  "updated_at": "2026-06-10T22:34:34.381330",
   "model_settings": {
     "llm_model_path": "models/model/Arcee-VyLinh.Q4_K_M.gguf",
     "embedding_model_path": "vietnamese-bi-encoder",
