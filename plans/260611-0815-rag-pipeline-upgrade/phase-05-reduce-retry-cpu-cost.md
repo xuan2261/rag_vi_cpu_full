@@ -37,7 +37,7 @@ Sửa `core/validation/retry_orchestrator.py`: thêm điều kiện skip LLM-ret
 2. Đọc qwen3-plan phase-02/04 → chốt ranh giới (Phase 5 = chỉ retry_orchestrator). **Done 2026-06-12:** context budget/adaptive selection để riêng cho qwen3-plan.
 3. Viết test call-count + không-cắt-nhầm-echo + sanitize. **Done 2026-06-12:** `tests/test_crag_lite_validator_feedback.py`.
 4. Thêm điều kiện skip có giới hạn; đo latency + accuracy + echo/fallback-rate. **Partial 2026-06-12:** skip LLM retry cho missing-citations + strong context; retry vẫn chạy cho echo. Retry-enabled latency/answer-mode metrics pending.
-5. Spike CRAG: A/B `crag_lite_filter` sau rerank; chỉ giữ nếu cải thiện + set gate flag đúng.
+5. Spike CRAG: A/B `crag_lite_filter` sau rerank; chỉ giữ nếu cải thiện + set gate flag đúng. **Done 2026-06-12 as no-wire decision:** `crag_lite_filter` adds LLM grading calls; no evidence it improves latency/quality on current production baseline. See `reports/phase-05-crag-spike-no-wire-report.md`.
 
 ## Success Criteria
 - [ ] Latency p95 nhánh retry giảm so baseline; accuracy ≥ baseline. (Blocked on retry-enabled baseline; production `.env` currently disables retry/expansion.)
@@ -51,7 +51,8 @@ Sửa `core/validation/retry_orchestrator.py`: thêm điều kiện skip LLM-ret
 - Implemented bounded skip in `core/validation/retry_orchestrator.py`: missing citations with strong context (`top_rerank_score > 0.9`) goes straight to fallback extraction without spending a second LLM retry.
 - Guarded F9: echo responses with strong context still use LLM retry.
 - Guarded F14: sync `/ask` sanitize boundary remains after `validate_response_with_feedback`.
-- Deferred: CRAG A/B spike and retry-enabled latency/answer-mode metrics.
+- Deferred: retry-enabled latency/answer-mode metrics.
+- CRAG spike result: no-wire. `crag_lite_filter` would add at least one LLM grading call after rerank and may add a rewrite call; current baseline is already generation-dominated and retry/expansion branches are disabled, so no production wiring without a future flagged A/B.
 
 ## Risk Assessment
 - Cắt retry làm tăng echo/context-dump (F9). Mitigation: chỉ skip case dư đã chứng minh; đo echo-rate; giữ retry cho echo+context-mạnh.
