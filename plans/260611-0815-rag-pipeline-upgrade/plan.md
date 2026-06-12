@@ -44,7 +44,7 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 | 2 | [Golden-Set Expansion + Latency Baseline](phase-02-golden-set-and-latency-baseline.md) | P1 | 1.5d | ✅ done | — |
 | 3 | [Intent-Aware Retrieval Config](phase-03-intent-aware-retrieval.md) | P1 | 0.5d | ✅ done | 2 |
 | 4 | [Delete Dead Pipeline Layer](phase-04-delete-dead-pipeline-layer.md) | P2 | 2h | ✅ done | 3 |
-| 5 | [Reduce Retry CPU Cost (+ CRAG wiring spike)](phase-05-reduce-retry-cpu-cost.md) | P2 | 0.5d | ⬜ pending | 2 |
+| 5 | [Reduce Retry CPU Cost (+ CRAG wiring spike)](phase-05-reduce-retry-cpu-cost.md) | P2 | 0.5d | 🟡 in progress | 2 |
 | 6 | [Config-Driven Subsection Selection](phase-06-metadata-driven-subsection.md) | P2 | 0.5d | ⬜ pending | 2 |
 
 > Phase 7 (CRAG grading + semantic groundedness) đã **CẮT** sau red-team: `crag_lite_filter` (`core/crag_evaluation.py:161,234`) + `validate_response_with_feedback` (`core/validation/retry_orchestrator.py:46`) đã làm gần đủ. Phần còn giá trị (wire `crag_lite_filter` sau rerank + đo A/B) gộp thành spike trong Phase 5.

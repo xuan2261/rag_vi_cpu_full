@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Reduce Retry CPU Cost (+ CRAG wiring spike)"
-status: pending
+status: in_progress
 priority: P2
 effort: "0.5d"
 dependencies: [2]
@@ -33,17 +33,25 @@ Sửa `core/validation/retry_orchestrator.py`: thêm điều kiện skip LLM-ret
 - Read trước: `plans/260419-1412-qwen3-pipeline-optimization/phase-02,phase-04` (ranh giới — F15); `core/crag_evaluation.py:161,234`; `routes/ask.py:324,530` (gate ở caller)
 
 ## Implementation Steps
-1. Đọc baseline latency Phase 2 → xác định chỗ đắt nhất.
-2. Đọc qwen3-plan phase-02/04 → chốt ranh giới (Phase 5 = chỉ retry_orchestrator).
-3. Viết test call-count + không-cắt-nhầm-echo + sanitize.
-4. Thêm điều kiện skip có giới hạn; đo latency + accuracy + echo/fallback-rate.
+1. Đọc baseline latency Phase 2 → xác định chỗ đắt nhất. **Done 2026-06-12:** standard branch total p95 88.4319s; retry/expansion disabled nên chưa có retry branch sample.
+2. Đọc qwen3-plan phase-02/04 → chốt ranh giới (Phase 5 = chỉ retry_orchestrator). **Done 2026-06-12:** context budget/adaptive selection để riêng cho qwen3-plan.
+3. Viết test call-count + không-cắt-nhầm-echo + sanitize. **Done 2026-06-12:** `tests/test_crag_lite_validator_feedback.py`.
+4. Thêm điều kiện skip có giới hạn; đo latency + accuracy + echo/fallback-rate. **Partial 2026-06-12:** skip LLM retry cho missing-citations + strong context; retry vẫn chạy cho echo. Retry-enabled latency/answer-mode metrics pending.
 5. Spike CRAG: A/B `crag_lite_filter` sau rerank; chỉ giữ nếu cải thiện + set gate flag đúng.
 
 ## Success Criteria
-- [ ] Latency p95 nhánh retry giảm so baseline; accuracy ≥ baseline.
-- [ ] Echo-rate & fallback-rate KHÔNG tăng (F9).
-- [ ] Fallback-extract qua `sanitize_answer`, LLM-retry count=0 ở case skip (F14).
-- [ ] Ranh giới với qwen3-plan ghi rõ (F15).
+- [ ] Latency p95 nhánh retry giảm so baseline; accuracy ≥ baseline. (Blocked on retry-enabled baseline; production `.env` currently disables retry/expansion.)
+- [ ] Echo-rate & fallback-rate KHÔNG tăng (F9). (Pending answer-mode/nightly metrics.)
+- [x] Fallback-extract qua `sanitize_answer`, LLM-retry count=0 ở case skip (F14).
+- [x] Ranh giới với qwen3-plan ghi rõ (F15).
+
+## Progress Log
+
+### 2026-06-12
+- Implemented bounded skip in `core/validation/retry_orchestrator.py`: missing citations with strong context (`top_rerank_score > 0.9`) goes straight to fallback extraction without spending a second LLM retry.
+- Guarded F9: echo responses with strong context still use LLM retry.
+- Guarded F14: sync `/ask` sanitize boundary remains after `validate_response_with_feedback`.
+- Deferred: CRAG A/B spike and retry-enabled latency/answer-mode metrics.
 
 ## Risk Assessment
 - Cắt retry làm tăng echo/context-dump (F9). Mitigation: chỉ skip case dư đã chứng minh; đo echo-rate; giữ retry cho echo+context-mạnh.
