@@ -24,6 +24,7 @@ import argparse
 import json
 import statistics
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib import error, request
@@ -39,6 +40,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", default="plans/reports")
     parser.add_argument("--timeout", type=int, default=180)
     parser.add_argument("--repeat", type=int, default=1, help="repeat each query N times")
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=5.1,
+        help="seconds to wait between requests; default respects /ask rate limit",
+    )
+    parser.add_argument("--max-retries", type=int, default=3)
     return parser
 
 
@@ -65,7 +73,18 @@ def _branch(data: dict) -> str:
     return "standard"
 
 
-def _ask(endpoint: str, question: str, kb: str, timeout: int) -> dict:
+def _timings(data: dict) -> dict[str, float]:
+    if data.get("cache_hit"):
+        raise ValueError(f"cache hit ({data.get('cache_hit')})")
+    metrics = data.get("metrics") if isinstance(data.get("metrics"), dict) else data
+    required = ("retrieval_time", "generation_time", "total_time")
+    missing = [name for name in required if metrics.get(name) is None]
+    if missing:
+        raise ValueError(f"missing timing fields: {', '.join(missing)}")
+    return {name: float(metrics.get(name, 0) or 0) for name in required}
+
+
+def _ask(endpoint: str, question: str, kb: str, timeout: int, max_retries: int) -> dict:
     payload = json.dumps(
         {"question": question, "kb": kb, "top_k": 5, "use_hybrid": True,
          "use_reranker": True, "force_vietnamese": True},
@@ -75,8 +94,15 @@ def _ask(endpoint: str, question: str, kb: str, timeout: int) -> dict:
         f"{endpoint.rstrip('/')}/ask", data=payload,
         headers={"Content-Type": "application/json"}, method="POST",
     )
-    with request.urlopen(req, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    for attempt in range(max(1, max_retries + 1)):
+        try:
+            with request.urlopen(req, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except error.HTTPError as exc:
+            if exc.code != 503 or attempt >= max_retries:
+                raise
+            time.sleep(min(30.0, 5.0 * (attempt + 1)))
+    raise RuntimeError("unreachable retry loop")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,7 +114,10 @@ def main(argv: list[str] | None = None) -> int:
     for _ in range(max(1, args.repeat)):
         for case in catalog:
             try:
-                data = _ask(args.endpoint, case["question"], case["kb"], args.timeout)
+                data = _ask(
+                    args.endpoint, case["question"], case["kb"],
+                    args.timeout, args.max_retries,
+                )
             except (error.URLError, TimeoutError, OSError) as exc:
                 errors += 1
                 if errors == 1:
@@ -97,11 +126,20 @@ def main(argv: list[str] | None = None) -> int:
                           file=sys.stderr)
                     return 2
                 continue
+            try:
+                timings = _timings(data)
+            except ValueError as exc:
+                print(f"Invalid latency sample for {case.get('id', case['question'])}: {exc}",
+                      file=sys.stderr)
+                print("Restart the server or clear cache before measuring — nothing written.",
+                      file=sys.stderr)
+                return 3
             branch = _branch(data)
             bucket = samples.setdefault(branch, {"retrieval": [], "generation": [], "total": []})
-            bucket["retrieval"].append(float(data.get("retrieval_time", 0) or 0))
-            bucket["generation"].append(float(data.get("generation_time", 0) or 0))
-            bucket["total"].append(float(data.get("total_time", 0) or 0))
+            bucket["retrieval"].append(timings["retrieval_time"])
+            bucket["generation"].append(timings["generation_time"])
+            bucket["total"].append(timings["total_time"])
+            time.sleep(max(0.0, args.delay))
 
     report = _render(samples)
     timestamp = datetime.now().strftime("%y%m%d-%H%M%S")

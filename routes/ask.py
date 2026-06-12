@@ -767,6 +767,15 @@ def api_ask(req: AskReq, request: Request):
             "name": classification.intent, "confidence": classification.confidence,
             "matched_keywords": classification.matched_keywords,
         }
+    response["metrics"] = {
+        "total_time": total_time,
+        "generation_time": generation_time,
+        "retrieval_time": retrieval_time,
+        "tokens_used": tokens_used,
+        "tokens_per_second": tokens_per_second,
+        "context_length": len(context),
+        "citations_count": len(cites),
+    }
 
     if session:
         response["session_id"] = session.session_id

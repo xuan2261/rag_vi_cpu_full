@@ -78,3 +78,35 @@ class TestAlphaForwardedToHybridSearch:
         assert captured["alpha"] == expected, (
             f"forwarded alpha {captured['alpha']} != pipe_cfg alpha {expected}"
         )
+
+    def test_production_retrieval_wrapper_accepts_alpha_kwargs(self, monkeypatch):
+        from core.config_values import get_config
+        from core import pipeline_executor
+
+        captured = {}
+
+        def fake_hybrid_search(query, index, bm25, chunks, emb_model, **kwargs):
+            captured.update(kwargs)
+            return []
+
+        config = get_config()
+        monkeypatch.setattr(config, "USE_RAG_FUSION", False, raising=False)
+        monkeypatch.setattr(pipeline_executor, "hybrid_search", fake_hybrid_search)
+
+        result = pipeline_executor.retrieval_with_fusion(
+            "Điều kiện học viên thi lại là gì?",
+            index=None,
+            bm25=None,
+            chunks=[],
+            emb_model=None,
+            top_k=5,
+            pool=20,
+            alpha=0.7,
+            bm25_boost=0.75,
+            session_id="dbg",
+        )
+
+        assert result == []
+        assert captured["alpha"] == 0.7
+        assert captured["bm25_boost"] == 0.75
+        assert captured["pool"] == 20

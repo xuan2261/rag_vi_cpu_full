@@ -4,6 +4,19 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ---
 
+## [2.5.8] - 2026-06-12
+
+### Fixed
+- Fixed live `/ask` crash where intent-aware retrieval passed `alpha`/`bm25_boost` into `retrieval_with_fusion()` but the production wrapper did not accept those keyword arguments.
+- Sync `/ask` normal RAG responses now expose timing `metrics` (`retrieval_time`, `generation_time`, `total_time`) consistently with low-confidence and streaming paths.
+
+### Validation
+- Live latency baseline on 22 golden questions: standard branch retrieval p50/p95 `4.1847s / 7.2162s`, generation p50/p95 `25.5757s / 82.3209s`, total p50/p95 `33.0992s / 88.4319s`.
+- Targeted regression tests: `37 passed`.
+- Full test suite: `1659 passed, 70 skipped, 63 deselected`.
+
+---
+
 ## [2.5.7] - 2026-05-31
 
 ### Added (RAG Accuracy Evaluation & Contextual Retrieval)

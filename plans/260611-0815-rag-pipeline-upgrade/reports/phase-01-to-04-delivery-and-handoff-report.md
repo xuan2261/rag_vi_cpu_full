@@ -16,6 +16,16 @@
 - Full suite: **1657 passed, 69 skipped, 0 failed** (~97s). Chênh so trước (1669) = -14 router/pipeline test đã xóa, +2 test mới (no-dead-import).
 - Gate xanh trước+sau Phase 3; không dịch baseline (golden set mọi conf=0.25<0.5 → override không kích hoạt → hành vi y hệt cũ).
 - Sync-leak test xanh TRƯỚC khi xóa router (F8): invariant ở global handler (UUID4 cid), không phải router (F10).
+- Continuation 2026-06-12: live `/ask` latency baseline completed on 22 golden questions. Report: `reports/retrieval-latency-baseline-260612-084735.md`.
+- Continuation tests: targeted regression **37 passed**; full suite **1659 passed, 70 skipped, 63 deselected**.
+
+## Latency Baseline (2026-06-12)
+
+| branch | n | retrieval p50/p95 | generation p50/p95 | total p50/p95 |
+|---|---:|---:|---:|---:|
+| standard | 22 | 4.1847s / 7.2162s | 25.5757s / 82.3209s | 33.0992s / 88.4319s |
+
+Config note: `RETRIEVAL_RETRY_ENABLED=false` and `SELECTIVE_QUERY_EXPANSION_ENABLED=false` in current `.env`, so this baseline has no retry/expansion samples.
 
 ## Red-team findings đã đóng (16/16)
 
@@ -29,7 +39,7 @@ F1 (gate qua `_do_retrieval`), F4 (single classify), F5 (ngưỡng override 0.5 
 
 ## Unresolved (vòng sau / cần bạn quyết)
 
-1. **Latency baseline số thật:** `scripts/measure_retrieval_latency.py` viết xong nhưng CHƯA chạy — env hiện không load model/faiss. Cần chạy trên máy có server+model. Quyết ưu tiên Phase 5 phụ thuộc số này.
+1. **Retry/expansion latency:** chưa có sample vì retry/expansion đang disabled trong `.env`. Nếu Phase 5 tối ưu retry CPU, chạy thêm baseline với retry enabled trước khi sửa logic retry.
 2. **echo-rate/fallback-rate (F9):** answer-level (LLM), không đo được tại `_do_retrieval`. Cần answer-mode nightly (real model) — chưa dựng, optional.
-3. **Phase 5 (retry CPU) + Phase 6 (subsection config):** giữ pending theo quyết định validation; chỉ khởi động sau khi có baseline latency thật.
-4. **Push/PR:** branch `feat/rag-pipeline-upgrade` chưa push — chờ bạn cho phép.
+3. **Phase 5 (retry CPU) + Phase 6 (subsection config):** giữ pending theo quyết định validation; Phase 5 nay có baseline standard để bắt đầu quyết định.
+4. **PR status:** PR #1 đã tạo từ branch `feat/rag-pipeline-upgrade` sang `master`.

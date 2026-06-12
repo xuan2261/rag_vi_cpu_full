@@ -47,11 +47,23 @@ Tái dùng `tests/_golden/rag_accuracy/*`, `scripts/run_rag_accuracy_eval.py`, `
 5. Script latency; chạy; ghi p50/p95 vào `reports/`; quyết ưu tiên Phase 5.
 
 ## Success Criteria
-- [ ] Gate chạy QUA `_do_retrieval`, chốt baseline (accuracy + echo-rate + fallback-rate).
-- [ ] Schema có field intent; runner báo per-intent.
-- [ ] Case mở rộng theo corpus thật (không bịa nguồn).
-- [ ] Báo cáo latency p50/p95 theo nhánh trong `reports/`.
-- [ ] Quyết định hạ tầng gate + ưu tiên Phase 5 ghi vào plan.md.
+- [x] Gate chạy QUA `_do_retrieval`, chốt baseline retrieval-level (accuracy/article-hit; echo/fallback là answer-level nightly, deferred).
+- [x] Schema có field intent; runner báo per-intent.
+- [x] Case mở rộng theo corpus thật (không bịa nguồn).
+- [x] Báo cáo latency p50/p95 theo nhánh trong `reports/`: `retrieval-latency-baseline-260612-084735.md`.
+- [x] Quyết định hạ tầng gate + ưu tiên Phase 5 ghi vào plan.md.
+
+## Latency Baseline (2026-06-12)
+
+Measured against live `/ask` on `127.0.0.1:8008` with real model/index, 22 golden questions, production config from `.env`.
+
+| branch | n | retrieval p50/p95 | generation p50/p95 | total p50/p95 |
+|---|---:|---:|---:|---:|
+| standard | 22 | 4.1847s / 7.2162s | 25.5757s / 82.3209s | 33.0992s / 88.4319s |
+
+Notes:
+- `RETRIEVAL_RETRY_ENABLED=false` and `SELECTIVE_QUERY_EXPANSION_ENABLED=false` in current production config, so no retry/expansion branch samples were produced.
+- Baseline run exposed two production-contract issues fixed in this continuation: `retrieval_with_fusion` did not accept per-query `alpha`/`bm25_boost`, and sync `/ask` did not return timing `metrics` on normal RAG responses.
 
 ## Risk Assessment
 - "CI gate không cần model" mâu thuẫn runner cần model (F2). Mitigation: quyết dứt điểm bước 1 — nightly full-eval hoặc fixture index nhỏ; ghi effort thật (có thể > 1d nếu xây fixture).

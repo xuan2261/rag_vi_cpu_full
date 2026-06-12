@@ -53,12 +53,12 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 
 `1 → 2 → (baseline đo xong, qua _do_retrieval) → 3 → 4`, song song `5, 6` sau khi Phase 2 xong. Phase 6 ưu tiên do **corpus sẽ mở rộng** (Q5).
 
-**Phạm vi đợt này (validation 2026-06-11): Phase 1→4.** Phase 5 (latency) + Phase 6 (subsection) HOÃN sang vòng sau — chỉ khởi động sau khi có baseline thật từ Phase 2 và đã đo latency. Tasks Phase 5/6 giữ ở trạng thái pending, không triển khai đợt này.
+**Phạm vi đợt này (validation 2026-06-11): Phase 1→4.** Latency baseline thật đã chạy ngày 2026-06-12 trên live `/ask` (standard branch only; retry/expansion disabled trong `.env`). Phase 5 (latency) + Phase 6 (subsection) vẫn pending; Phase 5 nay có số nền để quyết.
 
 ## Acceptance Criteria (toàn plan)
 
 - [x] Regression gate chạy QUA `_do_retrieval` (integration test fixture gọi thẳng `_do_retrieval`), KHÔNG dựa mode `retrieval` (F1). → `tests/test_rag_accuracy_regression_gate.py`.
-- [x] Gate xanh trước+sau Phase 3 (chạm retrieval). Phase 5/6 hoãn → chưa áp dụng đợt này.
+- [x] Gate xanh trước+sau Phase 3 (chạm retrieval). Latency baseline live `/ask`: `reports/retrieval-latency-baseline-260612-084735.md`.
 - [~] Không regress citation/article-hit & answerable/unanswerable: gate retrieval-level xanh (floor giữ nguyên). echo-rate/fallback-rate là metric answer-level (LLM) — KHÔNG đo tại ranh giới `_do_retrieval`, thuộc answer-mode nightly (deferred) (F9).
 - [x] `sanitize_answer` + low-confidence gating BẤT BIẾN: Phase 3/4 KHÔNG thêm fallback mới; sync-leak test xanh (F14).
 - [x] Docs khớp luồng production thật (10 file docs đang hoạt động đã sửa).
@@ -126,3 +126,15 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 - Phase 2 pin hướng fixture (khớp quyết định gate); effort cập nhật.
 - Cross-plan table qwen3 = "giữ riêng" nhất quán với Phase 5 ranh giới.
 - Không mâu thuẫn mới.
+
+### Continuation — 2026-06-12
+
+**Latency baseline live `/ask`:** `reports/retrieval-latency-baseline-260612-084735.md`
+
+| branch | n | retrieval p50/p95 | generation p50/p95 | total p50/p95 |
+|---|---:|---:|---:|---:|
+| standard | 22 | 4.1847s / 7.2162s | 25.5757s / 82.3209s | 33.0992s / 88.4319s |
+
+**Config note:** current `.env` has `RETRIEVAL_RETRY_ENABLED=false` and `SELECTIVE_QUERY_EXPANSION_ENABLED=false`; therefore this baseline has no retry/expansion branch samples. Phase 5 should either start from standard-branch latency or run an explicit retry-enabled baseline before changing retry logic.
+
+**Fixes required to measure:** `retrieval_with_fusion` now accepts `alpha`/`bm25_boost` from `_do_retrieval`; sync `/ask` normal RAG responses now expose `metrics` (`retrieval_time`, `generation_time`, `total_time`) like low-confidence/streaming paths.
