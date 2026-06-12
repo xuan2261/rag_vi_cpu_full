@@ -3,9 +3,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
-from urllib import request
+from urllib import error, request
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -28,6 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", default="plans/reports")
     parser.add_argument("--endpoint", default="http://127.0.0.1:8000")
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--delay", type=float, default=0.0)
+    parser.add_argument("--max-retries", type=int, default=0)
     parser.add_argument("--dry-run", action="store_true")
     return parser
 
@@ -50,13 +53,17 @@ def main(argv: list[str] | None = None) -> int:
     elif args.mode == "answer":
         results = run_retrieval_eval(
             cases,
-            retrieve=lambda case: answer_case(case, args.endpoint, args.timeout),
+            retrieve=lambda case: answer_case(
+                case, args.endpoint, args.timeout, args.max_retries
+            ),
+            delay_seconds=args.delay,
         )
     else:
         results = run_retrieval_eval(
             cases,
             retrieve=lambda case: retrieve_case(case, args.top_k)
-            + answer_case(case, args.endpoint, args.timeout),
+            + answer_case(case, args.endpoint, args.timeout, args.max_retries),
+            delay_seconds=args.delay,
         )
     timestamp = datetime.now().strftime("%y%m%d-%H%M%S")
     json_path, md_path = write_reports(results, Path(args.output_dir), timestamp)
@@ -82,7 +89,12 @@ def retrieve_case(case: dict, top_k: int) -> list[dict]:
     return rerank_passages(case["question"], candidates, top_k=top_k)
 
 
-def answer_case(case: dict, endpoint: str, timeout: int) -> list[dict]:
+def answer_case(
+    case: dict,
+    endpoint: str,
+    timeout: int,
+    max_retries: int = 0,
+) -> list[dict]:
     payload = json.dumps(
         {
             "question": case["question"],
@@ -94,14 +106,7 @@ def answer_case(case: dict, endpoint: str, timeout: int) -> list[dict]:
         },
         ensure_ascii=False,
     ).encode("utf-8")
-    req = request.Request(
-        f"{endpoint.rstrip('/')}/ask",
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with request.urlopen(req, timeout=timeout) as response:
-        data = json.loads(response.read().decode("utf-8"))
+    data = _post_ask(endpoint, payload, timeout, max_retries)
 
     answer = data.get("answer", "")
     citations = data.get("citations", [])
@@ -129,6 +134,25 @@ def answer_case(case: dict, endpoint: str, timeout: int) -> list[dict]:
             "_validation": validation,
         },
     }]
+
+
+def _post_ask(endpoint: str, payload: bytes, timeout: int, max_retries: int) -> dict:
+    attempts = max(1, max_retries + 1)
+    for attempt in range(attempts):
+        req = request.Request(
+            f"{endpoint.rstrip('/')}/ask",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with request.urlopen(req, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except error.HTTPError as exc:
+            if exc.code != 503 or attempt >= attempts - 1:
+                raise
+            time.sleep(min(30.0, 5.0 * (attempt + 1)))
+    raise RuntimeError("unreachable retry loop")
 
 
 if __name__ == "__main__":

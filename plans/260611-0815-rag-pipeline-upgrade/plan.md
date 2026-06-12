@@ -138,3 +138,16 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 **Config note:** current `.env` has `RETRIEVAL_RETRY_ENABLED=false` and `SELECTIVE_QUERY_EXPANSION_ENABLED=false`; therefore this baseline has no retry/expansion branch samples. Phase 5 should either start from standard-branch latency or run an explicit retry-enabled baseline before changing retry logic.
 
 **Fixes required to measure:** `retrieval_with_fusion` now accepts `alpha`/`bm25_boost` from `_do_retrieval`; sync `/ask` normal RAG responses now expose `metrics` (`retrieval_time`, `generation_time`, `total_time`) like low-confidence/streaming paths.
+
+**Phase 5 retry-enabled latency:** `reports/retrieval-latency-baseline-260612-144457.md`
+
+| branch | n | retrieval p50/p95 | generation p50/p95 | total p50/p95 |
+|---|---:|---:|---:|---:|
+| standard | 14 | 4.2948s / 7.4162s | 31.1851s / 71.9621s | 37.0445s / 78.2085s |
+| retry | 8 | 6.8603s / 8.0822s | 0.0s / 40.8281s | 8.2817s / 50.0s |
+
+**Phase 5 answer-mode guard:** `reports/rag-accuracy-eval-260612-145552.md`
+
+- 22 cases, 0 errors; `top3_source_hit=0.8421`, `article_hit=0.7368`, `citation_valid=0.7368`, `not_found_pass=1.0`.
+- Retry/validator counters: `retrieval_retry_count=8`, `validator_fallback_rate=0.3182`, `echo_response_rate=0.0`.
+- Report endpoint was warm/cache-hit for latency; use this run for quality/validator counters, not latency comparison.

@@ -36,12 +36,12 @@ Sửa `core/validation/retry_orchestrator.py`: thêm điều kiện skip LLM-ret
 1. Đọc baseline latency Phase 2 → xác định chỗ đắt nhất. **Done 2026-06-12:** standard branch total p95 88.4319s; retry/expansion disabled nên chưa có retry branch sample.
 2. Đọc qwen3-plan phase-02/04 → chốt ranh giới (Phase 5 = chỉ retry_orchestrator). **Done 2026-06-12:** context budget/adaptive selection để riêng cho qwen3-plan.
 3. Viết test call-count + không-cắt-nhầm-echo + sanitize. **Done 2026-06-12:** `tests/test_crag_lite_validator_feedback.py`.
-4. Thêm điều kiện skip có giới hạn; đo latency + accuracy + echo/fallback-rate. **Partial 2026-06-12:** skip LLM retry cho missing-citations + strong context; retry vẫn chạy cho echo. Retry-enabled latency/answer-mode metrics pending.
+4. Thêm điều kiện skip có giới hạn; đo latency + accuracy + echo/fallback-rate. **Done 2026-06-12:** skip LLM retry cho missing-citations + strong context; retry vẫn chạy cho echo. Retry-enabled latency report: `reports/retrieval-latency-baseline-260612-144457.md`. Answer-mode quality report: `reports/rag-accuracy-eval-260612-145552.md`.
 5. Spike CRAG: A/B `crag_lite_filter` sau rerank; chỉ giữ nếu cải thiện + set gate flag đúng. **Done 2026-06-12 as no-wire decision:** `crag_lite_filter` adds LLM grading calls; no evidence it improves latency/quality on current production baseline. See `reports/phase-05-crag-spike-no-wire-report.md`.
 
 ## Success Criteria
-- [ ] Latency p95 nhánh retry giảm so baseline; accuracy ≥ baseline. (Blocked on retry-enabled baseline; production `.env` currently disables retry/expansion.)
-- [ ] Echo-rate & fallback-rate KHÔNG tăng (F9). (Pending answer-mode/nightly metrics.)
+- [~] Latency p95 nhánh retry measured on retry-enabled env: retry retrieval p50/p95 `6.8603s / 8.0822s`, total p50/p95 `8.2817s / 50.0s`; no pre-change retry-enabled baseline exists, so use this as the next guardrail, not as proof of before/after reduction.
+- [~] Echo/fallback guard measured answer-mode: `echo_response_rate=0.0`, `validator_fallback_rate=0.3182`, `errors=0`; no pre-change answer-mode baseline exists, so compare future changes against `reports/rag-accuracy-eval-260612-145552.md`.
 - [x] Fallback-extract qua `sanitize_answer`, LLM-retry count=0 ở case skip (F14).
 - [x] Ranh giới với qwen3-plan ghi rõ (F15).
 
@@ -51,8 +51,9 @@ Sửa `core/validation/retry_orchestrator.py`: thêm điều kiện skip LLM-ret
 - Implemented bounded skip in `core/validation/retry_orchestrator.py`: missing citations with strong context (`top_rerank_score > 0.9`) goes straight to fallback extraction without spending a second LLM retry.
 - Guarded F9: echo responses with strong context still use LLM retry.
 - Guarded F14: sync `/ask` sanitize boundary remains after `validate_response_with_feedback`.
-- Deferred: retry-enabled latency/answer-mode metrics.
 - CRAG spike result: no-wire. `crag_lite_filter` would add at least one LLM grading call after rerank and may add a rewrite call; current baseline is already generation-dominated and retry/expansion branches are disabled, so no production wiring without a future flagged A/B.
+- Retry-enabled latency baseline collected with env overrides (`RETRIEVAL_RETRY_ENABLED=true`, `SELECTIVE_QUERY_EXPANSION_ENABLED=true`): standard n=14 total p50/p95 `37.0445s / 78.2085s`; retry n=8 total p50/p95 `8.2817s / 50.0s`; no expansion samples.
+- Answer-mode eval collected on 22 golden cases: `top3_source_hit=0.8421`, `article_hit=0.7368`, `citation_valid=0.7368`, `not_found_pass=1.0`, `retrieval_retry_count=8`, `validator_fallback_rate=0.3182`, `echo_response_rate=0.0`, `errors=0`. Endpoint was warm/cache-hit for latency, so use only quality/validator counters from this answer report.
 
 ## Risk Assessment
 - Cắt retry làm tăng echo/context-dump (F9). Mitigation: chỉ skip case dư đã chứng minh; đo echo-rate; giữ retry cho echo+context-mạnh.
