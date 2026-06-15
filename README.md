@@ -121,7 +121,7 @@ python index_and_run.py
 ```
 rag_vi_cpu_full/
 ├── index_and_run.py      # Entry point - CLI, startup orchestration (~491 LOC)
-├── core/                 # Core engine (33 modules) - RAGConfig, search, context, models, semantic_router, etc.
+├── core/                 # Core engine - RAGConfig, search, context, models, intent classifier, etc.
 ├── routes/               # API routes (14 modules, 11 registered routers, 88 endpoints)
 ├── adapters/             # LangChain integration (HVHQRetriever) - optional, off the default /ask path
 ├── prompts/              # templates.yaml (9 YAML templates)

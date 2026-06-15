@@ -8,7 +8,7 @@ Tài liệu này ghi nhanh các nơi cấu hình chính, ý nghĩa tham số, v�
 |---|---|---|
 | RAG runtime | `core/config_values.py` | Source of truth cho `.env`, `os.environ`, default RAG |
 | App runtime | `app_config.json`, `core/app_config.py` | Lưu model path, UI settings, custom settings |
-| Intent routing | `config/intents.yaml`, `core/intent_classifier.py` | Khai báo intent, pipeline, template, search config |
+| Intent routing | `config/intents.yaml`, `core/intent_classifier.py` | Khai báo intent, template, search config |
 | Prompt | `prompts/templates.yaml`, `core/prompt_manager.py` | System/user prompt, biến render như `{context}`, `{question}` |
 | Logging | `rag_log_config.json`, `core/rag_logger.py` | Log level, nhóm log, auto reload |
 | Async search | `core/async_search.py`, `core/rrf_fusion.py` | RAG Fusion, parallel search, RRF scoring |
@@ -258,7 +258,7 @@ User nhập câu hỏi
 -> kiểm tra cache
 -> load embedding/LLM/index nếu chưa có
 -> chuẩn hóa và mở rộng query
--> chọn pipeline/top_k theo độ phức tạp
+-> chọn retrieval config/top_k theo độ phức tạp
 -> chạy FAISS + BM25
 -> gộp điểm hybrid
 -> boost/penalty theo role/rank nếu có
@@ -289,9 +289,9 @@ Chi tiết theo pha:
 | Validate answer | Kiểm tra citation, echo, hallucination risk, article reference | `core/response_validator.py` |
 | Response | Trả `answer`, `citations`, `mode`, `kb`, `intent`, optional `debug` | `routes/ask.py` |
 
-## 11. Pipeline Selection Dễ Hiểu
+## 11. Retrieval Config Selection Dễ Hiểu
 
-Hệ thống có 2 lớp chọn pipeline:
+Hệ thống có 2 lớp chọn retrieval config:
 
 1. `core/query.py:get_pipeline_config` phân biệt câu đơn giản/phức tạp.
    - Simple: `top_k=3`, `max_tokens=1200`.

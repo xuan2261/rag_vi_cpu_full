@@ -80,7 +80,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | F030 | Prompt Templates | P1 | Done |
 | F031 | Conversation Memory | P1 | Done |
 | F032 | LangChain Adapter | P2 | Done |
-| F033 | Semantic Router | P1 | Done |
+| F033 | Intent-aware retrieval config | P1 | Done |
 | F034 | Response Validator | P1 | Done |
 
 ### 2.6 Security
@@ -165,7 +165,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | Core Engine | core/ (33 modules) | ~10,455+ |
 | Routes | routes/ (14 modules) | ~4,428 (88 endpoints) |
 | Adapters | adapters/ (2 modules) | ~393 |
-| Pipelines | pipelines/ (7 modules) | ~309 |
+| Pipelines | Removed dead layer | 0 |
 | Tests | tests/ (31 files) | ~5,019+ |
 | **Total** | | **~20,000+** |
 
@@ -177,7 +177,7 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | Dependency Injection | Core functions via RAGContext |
 | Factory | Lazy model loading |
 | Standard Response | Consistent API responses |
-| Pipeline Strategy | Intent-based routing to specialized pipelines (v2.5) |
+| Retrieval Strategy | Complexity + intent-aware search config in live `_do_retrieval` path |
 | Graceful Degradation | Optional dependencies like LangChain (v2.5) |
 
 ---
@@ -284,7 +284,6 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt cho Học việ
 | prompt_manager | 12 | 90% |
 | conversation_memory | 18 | 85% |
 | langchain_adapter | 15 | 85% |
-| semantic_router | 20 | 90% |
 | intent_classifier | 20+ | 85% |
 | response_validator | 20+ | 85% |
 | streaming/quality (Apr-May 2026) | 100+ | 85% |
@@ -343,7 +342,7 @@ docker-compose --profile monitoring up -d      # With monitoring
 | AC005 | Analytics dashboard shows usage stats | Pass |
 | AC006 | Prompt templates hot-reloadable without restart (9 templates) | Pass |
 | AC007 | Conversation memory persists multi-turn sessions (sliding window 10) | Pass |
-| AC008 | Semantic router routes queries to correct pipeline | Pass |
+| AC008 | Intent classifier selects template/search config for live retrieval | Pass |
 | AC009 | Streaming final render stable: no citation artifacts, no answer regression, wrong-KB returns not-found | Pass |
 
 ### 9.2 Non-Functional

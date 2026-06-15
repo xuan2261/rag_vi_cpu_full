@@ -640,7 +640,7 @@ from core.intent_classifier import get_intent_classifier
 
 clf = get_intent_classifier()
 result = clf.classify(query)
-# Returns: {name, confidence, matched_keywords, pipeline}
+# Returns: {name, confidence, matched_keywords, prompt_template, search_config}
 
 clf.reload()          # Hot-reload intent definitions
 clf.get_intents()     # List all defined intents

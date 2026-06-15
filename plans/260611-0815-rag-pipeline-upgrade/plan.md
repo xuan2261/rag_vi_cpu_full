@@ -1,6 +1,6 @@
 ---
 title: "RAG Pipeline Upgrade: Intent-Aware Retrieval, Dead-Code Cleanup & Corpus-Robust Heuristics"
-status: pending
+status: complete_with_caveats
 created: 2026-06-11
 branch: master
 mode: deep
@@ -44,7 +44,7 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 | 2 | [Golden-Set Expansion + Latency Baseline](phase-02-golden-set-and-latency-baseline.md) | P1 | 1.5d | ✅ done | — |
 | 3 | [Intent-Aware Retrieval Config](phase-03-intent-aware-retrieval.md) | P1 | 0.5d | ✅ done | 2 |
 | 4 | [Delete Dead Pipeline Layer](phase-04-delete-dead-pipeline-layer.md) | P2 | 2h | ✅ done | 3 |
-| 5 | [Reduce Retry CPU Cost (+ CRAG wiring spike)](phase-05-reduce-retry-cpu-cost.md) | P2 | 0.5d | 🟡 in progress | 2 |
+| 5 | [Reduce Retry CPU Cost (+ CRAG wiring spike)](phase-05-reduce-retry-cpu-cost.md) | P2 | 0.5d | ✅ done with caveat | 2 |
 | 6 | [Config-Driven Subsection Selection](phase-06-metadata-driven-subsection.md) | P2 | 0.5d | ✅ done | 2 |
 
 > Phase 7 (CRAG grading + semantic groundedness) đã **CẮT** sau red-team: `crag_lite_filter` (`core/crag_evaluation.py:161,234`) + `validate_response_with_feedback` (`core/validation/retry_orchestrator.py:46`) đã làm gần đủ. Phần còn giá trị (wire `crag_lite_filter` sau rerank + đo A/B) gộp thành spike trong Phase 5.
@@ -53,7 +53,7 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 
 `1 → 2 → (baseline đo xong, qua _do_retrieval) → 3 → 4`, song song `5, 6` sau khi Phase 2 xong. Phase 6 ưu tiên do **corpus sẽ mở rộng** (Q5).
 
-**Phạm vi đợt này (validation 2026-06-11): Phase 1→4.** Latency baseline thật đã chạy ngày 2026-06-12 trên live `/ask` (standard branch only; retry/expansion disabled trong `.env`). Phase 5 (latency) + Phase 6 (subsection) vẫn pending; Phase 5 nay có số nền để quyết.
+**Phạm vi đợt này:** Phase 1→6 complete. Phase 5 đóng với caveat: không có pre-change retry-enabled/answer-mode baseline, nên report hiện tại là guardrail tương lai, không phải proof before/after tuyệt đối.
 
 ## Acceptance Criteria (toàn plan)
 
@@ -160,3 +160,8 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 - `core/search.py` now runs config-driven keep/skip rules first, with legacy heuristics preserved as rollback/fallback.
 - Added config defaults: `SUBSECTION_RULES_ENABLED`, `SUBSECTION_RULES_PATH`; pinned direct `PyYAML` dependency.
 - Validation: `tests/test_search.py tests/test_config_values.py tests/test_rag_accuracy_regression_gate.py` → `68 passed`; full suite → `1668 passed, 70 skipped, 63 deselected`.
+
+### Finalization — 2026-06-15
+
+- Phase 5 closed as `done_with_caveat`: retry skip, CRAG no-wire decision, latency guardrail, and answer-mode guard are complete; caveat is no pre-change retry-enabled baseline.
+- Phase 1→6 implementation scope is complete.

@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Reduce Retry CPU Cost (+ CRAG wiring spike)"
-status: in_progress
+status: done_with_caveat
 priority: P2
 effort: "0.5d"
 dependencies: [2]
@@ -46,6 +46,10 @@ Sửa `core/validation/retry_orchestrator.py`: thêm điều kiện skip LLM-ret
 - [x] Ranh giới với qwen3-plan ghi rõ (F15).
 
 ## Progress Log
+
+### 2026-06-15
+- Closed Phase 5 as done with caveat: implementation, CRAG no-wire decision, retry-enabled latency guardrail, answer-mode echo/fallback guard, and tests are complete.
+- Caveat: no pre-change retry-enabled/answer-mode baseline exists, so Phase 5 reports are future guardrails rather than a strict before/after reduction proof.
 
 ### 2026-06-12
 - Implemented bounded skip in `core/validation/retry_orchestrator.py`: missing citations with strong context (`top_rerank_score > 0.9`) goes straight to fallback extraction without spending a second LLM retry.

@@ -1,6 +1,6 @@
 # Chi Tiết Các Module - Routes & Adapters
 
-Tài liệu mô tả chi tiết routes modules, adapters, và pipelines trong hệ thống RAG tiếng Việt.
+Tài liệu mô tả chi tiết routes modules, adapters, và intent/retrieval helpers trong hệ thống RAG tiếng Việt.
 
 ---
 
@@ -8,7 +8,7 @@ Tài liệu mô tả chi tiết routes modules, adapters, và pipelines trong h�
 
 1. [Routes Modules](#1-routes-modules)
 2. [Adapters Module](#2-adapters-module)
-3. [Semantic Router Module (Phase 4)](#3-semantic-router-module-phase-4)
+3. [Intent Classifier & Retrieval Config](#3-intent-classifier--retrieval-config)
 4. [Các Module Hỗ Trợ](#4-các-module-hỗ-trợ)
 
 ---
@@ -109,8 +109,7 @@ Synchronous RAG query:
     "intent": {
         "name": "legal",
         "confidence": 0.85,
-        "matched_keywords": ["quy định"],
-        "pipeline": "legal"
+        "matched_keywords": ["quy định"]
     },
     "session_id": "optional-session-id",
     "mode": "normal",
@@ -354,7 +353,7 @@ docs = retriever.get_relevant_documents("Điều 15 là gì?")
 
 ---
 
-## 3. Semantic Router Module (Phase 4)
+## 3. Intent Classifier & Retrieval Config
 
 ### 3.1 `core/intent_classifier.py` - Intent Classification
 
@@ -374,7 +373,6 @@ class Intent:
     description: str    # Intent description
     keywords: List[str] # Keywords for matching
     examples: List[str] # Example queries
-    pipeline: str       # Pipeline to use
     prompt_template: str # Template for this intent
     search_config: Dict[str, Any]  # Optimized search params
 ```
@@ -387,7 +385,6 @@ class ClassificationResult:
     intent: str              # Detected intent name
     confidence: float        # Confidence score (0-1)
     matched_keywords: List[str]  # Keywords that matched
-    pipeline: str            # Recommended pipeline
     prompt_template: str     # Template to use
     search_config: Dict[str, Any]  # Search parameters
 ```
@@ -403,7 +400,7 @@ classifier = get_intent_classifier()
 result = classifier.classify("Dieu 15 quy dinh gi?")
 print(result.intent)       # "legal"
 print(result.confidence)   # 0.5
-print(result.pipeline)    # "legal"
+print(result.prompt_template)  # "qa_legal"
 
 # List all intents
 intents = classifier.list_intents()
@@ -480,7 +477,6 @@ intents:
       - "luat"
     examples:
       - "Dieu 15 quy dinh gi?"
-    pipeline: "legal"
     prompt_template: "qa_legal"
     search_config:
       alpha: 0.7

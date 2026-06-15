@@ -137,7 +137,6 @@ Phan loai intent cua query ma khong thuc thi RAG pipeline.
         "intent": "legal",
         "confidence": 0.5,
         "matched_keywords": ["dieu", "quy dinh"],
-        "pipeline": "legal",
         "prompt_template": "qa_legal",
         "search_config": {
             "alpha": 0.7,
@@ -155,7 +154,6 @@ Phan loai intent cua query ma khong thuc thi RAG pipeline.
 | `intent` | string | Detected intent (legal, technical, comparison, definition, general) |
 | `confidence` | float | Confidence score (0-1) |
 | `matched_keywords` | array | Keywords that matched from query |
-| `pipeline` | string | Recommended pipeline for this intent |
 | `prompt_template` | string | Template to use for generation |
 | `search_config` | object | Optimized search parameters |
 
@@ -185,8 +183,7 @@ Response cua `/ask` endpoint gio bao gom `intent` field:
     "intent": {
         "name": "legal",
         "confidence": 0.5,
-        "matched_keywords": ["dieu", "quy dinh"],
-        "pipeline": "legal"
+        "matched_keywords": ["dieu", "quy dinh"]
     },
     "session_id": "sess-1736834520-a1b2c3d4"
 }

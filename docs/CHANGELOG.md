@@ -12,6 +12,7 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 - Reduced validation retry CPU cost for a bounded case: missing-citation responses with strong retrieved context now skip the second LLM retry and go straight to fallback extraction; echo responses still retry.
 - Accuracy eval answer mode now records echo/fallback summary counters and supports bounded 503 retry plus request delay for live CPU runs.
 - Subsection selection rules are now config-driven via `config/subsection_rules.yaml` behind `SUBSECTION_RULES_ENABLED`, with legacy search heuristics preserved as rollback/fallback.
+- Phase 5 retry optimization is closed with a guardrail caveat: retry-enabled latency and answer-mode reports are future comparison baselines because no pre-change retry-enabled baseline existed.
 
 ### Validation
 - Live latency baseline on 22 golden questions: standard branch retrieval p50/p95 `4.1847s / 7.2162s`, generation p50/p95 `25.5757s / 82.3209s`, total p50/p95 `33.0992s / 88.4319s`.

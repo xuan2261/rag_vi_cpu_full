@@ -23,9 +23,8 @@ rag_vi_cpu_full/
 ├── core/                 # Core engine (33 modules)
 ├── routes/               # API routes (14 modules, 88 endpoints)
 ├── adapters/             # LangChain integration (2 modules, ~395 LOC)
-├── pipelines/            # RAG pipelines (7 modules, ~325 LOC)
 ├── prompts/              # Prompt templates YAML (9 templates)
-├── config/               # Intent configuration YAML
+├── config/               # Intent + subsection-rule YAML
 ├── static/               # Frontend (~10,300 LOC)
 ├── tests/                # Unit tests (31 files, ~500+ tests)
 ├── _archive/             # Archived dead code (9 files)
@@ -54,6 +53,7 @@ rag_vi_cpu_full/
 | `crag_evaluation.py` | 291 | CRAG-lite evaluation (v2.3) |
 | `legal_graph.py` | 473 | Graph RAG cho legal docs (v2.3) |
 | `rag_eval.py` | ~250 | Golden RAG accuracy scoring/reporting helpers |
+| `subsection_rules.py` | ~130 | Config-driven query→subsection keep/skip rules |
 | `cache.py` | 374 | Multi-tier caching (Exact, Semantic, Embedding, Rerank) |
 
 ### RAG v2.5 Modules
@@ -156,17 +156,12 @@ rag_vi_cpu_full/
 
 ---
 
-## Pipelines (`pipelines/`) - v2.5
+## Pipelines (`pipelines/`) - REMOVED
 
-| Module | LOC | Mô tả |
-|--------|-----|-------|
-| `__init__.py` | ~30 | Package init, pipeline exports |
-| `base_pipeline.py` | 129 | BasePipeline abstract class |
-| `general_pipeline.py` | ~30 | General QA (alpha=0.75, top_k=5) |
-| `legal_pipeline.py` | ~35 | Legal docs (alpha=0.70, top_k=8) |
-| `technical_pipeline.py` | ~30 | Technical (alpha=0.80, top_k=6) |
-| `comparison_pipeline.py` | ~30 | Comparison (alpha=0.75, top_k=10) |
-| `definition_pipeline.py` | ~20 | Definition (alpha=0.85, top_k=4) |
+The old `semantic_router` + `pipelines/` layer was dead in production and has
+been removed. Live `/ask` retrieval runs through `routes/ask_pipeline.py`; intent
+classification now tunes prompt/search config through `core/query.py` and
+`core/intent_classifier.py`.
 
 ---
 
@@ -187,7 +182,6 @@ rag_vi_cpu_full/
 | `test_prompt_manager.py` | 12 | Prompt templates (v2.5) |
 | `test_conversation_memory.py` | 18 | Conversation memory (v2.5) |
 | `test_langchain_adapter.py` | 15 | LangChain adapter (v2.5) |
-| `test_semantic_router.py` | 20 | Semantic router (v2.5) |
 | `test_intent_classifier.py` | 20+ | Intent classifier (v2.5) |
 | `test_response_validator.py` | 20+ | Response validator (v2.5) |
 | `test_cache.py` | - | Cache layer |
