@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .config_values import get_config
 from .context import compress_passage
+from .subsection_rules import apply_keep_rule, should_skip
 from .text_processing import estimate_tokens, nice_title
 
 
@@ -167,6 +168,18 @@ def _select_relevant_subsection(text: str, query: str) -> str:
     if not query or not text:
         return text
 
+    if _subsection_rules_enabled():
+        config = get_config()
+        selected = apply_keep_rule(
+            text,
+            query,
+            getattr(config, "SUBSECTION_RULES_PATH"),
+            _keep_numbered_section,
+            _keep_lettered_item_in_numbered_section,
+        )
+        if selected is not None:
+            return selected
+
     q = _normalize_query_for_match(query)
     asks_cntt = any(term in q for term in ("cong nghe thong tin", "cntt", "tin hoc"))
     asks_foreign = "ngoai ngu" in q
@@ -221,6 +234,12 @@ def _should_skip_for_query(text: str, query: str) -> bool:
     """Drop clearly unrelated passages for exact high-noise query classes."""
     if not query or not text:
         return False
+
+    if _subsection_rules_enabled():
+        config = get_config()
+        skip = should_skip(text, query, getattr(config, "SUBSECTION_RULES_PATH"))
+        if skip is True:
+            return True
 
     q = _normalize_query_for_match(query)
     body = _normalize_query_for_match(text)
@@ -296,6 +315,10 @@ def _should_skip_for_query(text: str, query: str) -> bool:
     if asks_truong_khoa and "cac khoa giang vien" not in body:
         return True
     return False
+
+
+def _subsection_rules_enabled() -> bool:
+    return bool(getattr(get_config(), "SUBSECTION_RULES_ENABLED", False))
 
 
 def format_context_with_token_limit(

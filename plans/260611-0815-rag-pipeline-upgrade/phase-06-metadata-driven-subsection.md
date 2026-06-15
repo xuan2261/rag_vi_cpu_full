@@ -1,7 +1,7 @@
 ---
 phase: 6
 title: "Config-Driven Subsection Selection"
-status: pending
+status: done
 priority: P2
 effort: "0.5d"
 dependencies: [2]
@@ -25,7 +25,7 @@ dependencies: [2]
 4. Regression gate accuracy ≥ baseline (qua `_do_retrieval`).
 
 ## Architecture
-`config/subsection_rules.yaml`: list rule `{query_match: [...], section_pattern: "...", action: keep|skip}`. `search.py` load rule (hot-reload tùy chọn theo `prompt_manager` pattern), thay if-else cứng bằng vòng lặp rule. Flag `SUBSECTION_RULES_ENABLED` trong `RAGConfig`; tắt → fallback hàm cũ giữ nguyên.
+`config/subsection_rules.yaml`: list rule `{query_all/query_any/query_none/text_all/text_any/text_none, section_pattern, action}`. `search.py` load rule sau flag, chạy config-driven rules trước, rồi fallback legacy nếu không có rule match hoặc flag tắt. Flag `SUBSECTION_RULES_ENABLED` trong `RAGConfig`; tắt → fallback hàm cũ giữ nguyên.
 
 ## Related Code Files
 - Create: `config/subsection_rules.yaml`
@@ -34,17 +34,27 @@ dependencies: [2]
 - Read: `core/chunking.py:329-348` (xác nhận metadata article-level — biện minh hướng b), `tests/test_search*.py`, `tests/test_retrieval.py`
 
 ## Implementation Steps
-1. Liệt kê toàn bộ rule cứng hiện tại trong `search.py` (cntt/ngoại ngữ/giảng viên/học viên/trưởng khoa/thi lại/exam-eligibility).
-2. Port test hành vi cũ thành contract tests.
-3. Thiết kế `subsection_rules.yaml`; cài loader + vòng lặp rule sau flag.
-4. Thêm flag; flag TẮT = hàm cũ.
-5. Test robust domain giả + regression gate.
+1. Liệt kê toàn bộ rule cứng hiện tại trong `search.py` (cntt/ngoại ngữ/giảng viên/học viên/trưởng khoa/thi lại/exam-eligibility). **Done 2026-06-15:** ported into `config/subsection_rules.yaml`.
+2. Port test hành vi cũ thành contract tests. **Done 2026-06-15:** existing `tests/test_search.py` contract remains green; added config-driven/flag tests.
+3. Thiết kế `subsection_rules.yaml`; cài loader + vòng lặp rule sau flag. **Done 2026-06-15:** `core/subsection_rules.py` loads cached YAML rules.
+4. Thêm flag; flag TẮT = hàm cũ. **Done 2026-06-15:** `SUBSECTION_RULES_ENABLED`.
+5. Test robust domain giả + regression gate. **Done 2026-06-15:** fake maritime domain works via YAML; `_do_retrieval` gate green.
 
 ## Success Criteria
-- [ ] Rule externalize ra YAML; `search.py` đọc từ config sau flag.
-- [ ] Accuracy HVHQ ≥ baseline (contract tests xanh).
-- [ ] Thêm domain = thêm rule YAML, không sửa `search.py` (test robust xanh).
-- [ ] Flag TẮT → hành vi cũ (rollback path xanh).
+- [x] Rule externalize ra YAML; `search.py` đọc từ config sau flag.
+- [x] Accuracy HVHQ ≥ baseline (contract tests xanh).
+- [x] Thêm domain = thêm rule YAML, không sửa `search.py` (test robust xanh).
+- [x] Flag TẮT → hành vi cũ (rollback path xanh).
+
+## Progress Log
+
+### 2026-06-15
+- Added `config/subsection_rules.yaml` and `core/subsection_rules.py` for cached config-driven keep/skip rules.
+- Added `SUBSECTION_RULES_ENABLED` and `SUBSECTION_RULES_PATH` to `RAGConfig`.
+- Kept legacy hard-coded heuristics as rollback/fallback path; config rules run first when enabled.
+- Added tests for flag-off rollback, YAML-equivalent CNTT section selection, YAML-only fake maritime domain, YAML skip rule, and config defaults.
+- Validation: `tests/test_search.py tests/test_config_values.py tests/test_rag_accuracy_regression_gate.py` → `68 passed`.
+- Full suite: `1668 passed, 70 skipped, 63 deselected`.
 
 ## Risk Assessment
 - Externalize không giảm brittleness thật (vẫn match chuỗi, chỉ chuyển chỗ). Mitigation: chấp nhận — mục tiêu là "thêm domain không sửa code" + có flag, KHÔNG hứa robust hoàn toàn. Robust mức metadata cần re-chunk (phase riêng tương lai).

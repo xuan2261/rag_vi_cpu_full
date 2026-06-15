@@ -99,6 +99,8 @@ class TestRAGConfig:
         assert config.CHUNK_SIZE > 0
         assert isinstance(config.TOP_K_DEFAULT, int)
         assert config.TOP_K_DEFAULT > 0
+        assert isinstance(config.SUBSECTION_RULES_ENABLED, bool)
+        assert config.SUBSECTION_RULES_PATH.name == "subsection_rules.yaml"
 
     def test_safe_int_with_valid_env(self):
         """Test _safe_int with valid environment variable"""

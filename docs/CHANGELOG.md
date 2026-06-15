@@ -11,13 +11,15 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 - Sync `/ask` normal RAG responses now expose timing `metrics` (`retrieval_time`, `generation_time`, `total_time`) consistently with low-confidence and streaming paths.
 - Reduced validation retry CPU cost for a bounded case: missing-citation responses with strong retrieved context now skip the second LLM retry and go straight to fallback extraction; echo responses still retry.
 - Accuracy eval answer mode now records echo/fallback summary counters and supports bounded 503 retry plus request delay for live CPU runs.
+- Subsection selection rules are now config-driven via `config/subsection_rules.yaml` behind `SUBSECTION_RULES_ENABLED`, with legacy search heuristics preserved as rollback/fallback.
 
 ### Validation
 - Live latency baseline on 22 golden questions: standard branch retrieval p50/p95 `4.1847s / 7.2162s`, generation p50/p95 `25.5757s / 82.3209s`, total p50/p95 `33.0992s / 88.4319s`.
 - Retry-enabled latency run: standard n=14 total p50/p95 `37.0445s / 78.2085s`; retry n=8 total p50/p95 `8.2817s / 50.0s`; no expansion samples.
 - Answer-mode guard run on 22 golden questions: `errors=0`, `not_found_pass=1.0`, `validator_fallback_rate=0.3182`, `echo_response_rate=0.0`.
 - Targeted regression tests: `37 passed`.
-- Full test suite: `1664 passed, 70 skipped, 63 deselected`.
+- Phase 6 subsection/config regression: `68 passed`.
+- Full test suite: `1668 passed, 70 skipped, 63 deselected`.
 - Phase 5 validator tests: `21 passed`.
 
 ---

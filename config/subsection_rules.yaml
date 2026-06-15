@@ -1,0 +1,96 @@
+rules:
+  - id: cntt-exemption-section
+    action: keep_numbered_section
+    query_any: ["cong nghe thong tin", "cntt", "tin hoc"]
+    query_none: ["ngoai ngu"]
+    section_pattern: '(?:^|\n)\s*2\.\s*Các trường hợp được miễn điều kiện về công nghệ thông tin\b'
+
+  - id: foreign-language-exemption-section
+    action: keep_numbered_section
+    query_all: ["ngoai ngu"]
+    query_none: ["cong nghe thong tin", "cntt", "tin hoc"]
+    section_pattern: '(?:^|\n)\s*1\.\s*Các trường hợp được miễn điều kiện về ngoại ngữ\b'
+
+  - id: lecturer-task-section
+    action: keep_numbered_section
+    query_all: ["nhiem vu", "giang vien"]
+    query_none: ["hoc vien"]
+    section_pattern: '(?:^|\n)\s*1\.\s*Giảng viên\b'
+
+  - id: student-task-section
+    action: keep_numbered_section
+    query_all: ["nhiem vu", "hoc vien"]
+    section_pattern: '(?:^|\n)\s*2\.\s*Học viên\b'
+
+  - id: faculty-chief-scope-section
+    action: keep_numbered_section
+    query_all: ["truong khoa"]
+    section_pattern: '(?:^|\n)\s*\d+\.\s*Các khoa giảng viên\b'
+
+  - id: retake-section
+    action: keep_numbered_section
+    query_all: ["thi lai"]
+    section_pattern: '(?:^|\n)\s*2\.\s*Sau khi học xong mỗi học phần\b'
+
+  - id: course-exam-eligibility-item-a
+    action: keep_lettered_item
+    query_all: ["khong du dieu kien", "du thi ket thuc hoc phan"]
+    section_pattern: '(?:^|\n)\s*3\.\s*Điều kiện dự thi kết thúc học phần\b'
+    letter: "a"
+
+  - id: skip-teacher-for-lecturer-query
+    action: skip
+    query_all: ["giang vien"]
+    query_none: ["giao vien"]
+    text_all: ["giao vien"]
+    text_none: ["giang vien"]
+
+  - id: skip-non-cntt-exemption
+    action: skip
+    query_all: ["dieu kien"]
+    query_any: ["mien", "khong can"]
+    query_none: ["ngoai ngu"]
+    text_any: ["cong nghe thong tin", "cntt", "tin hoc", "dieu kien"]
+    text_none: ["mien dieu kien ve cong nghe thong tin"]
+
+  - id: skip-non-foreign-language-exemption
+    action: skip
+    query_all: ["dieu kien", "ngoai ngu"]
+    query_any: ["mien", "khong can"]
+    query_none: ["cong nghe thong tin", "cntt", "tin hoc"]
+    text_none: ["mien dieu kien ve ngoai ngu"]
+
+  - id: skip-retake-without-retake-signals
+    action: skip
+    query_all: ["thi lai"]
+    query_none: ["tu nguyen", "hoc bu", "hoc tang cuong", "le phi"]
+    text_none:
+      - "sau khi hoc xong moi hoc phan"
+      - "du thi hai lan"
+      - "lan thu hai la thi lai"
+      - "diem thi lai duoi 5,0"
+
+  - id: skip-retake-voluntary-noise
+    action: skip
+    query_all: ["thi lai"]
+    query_none: ["tu nguyen", "hoc bu", "hoc tang cuong", "le phi"]
+    text_any: ["hoc bu", "hoc tang cuong", "dang ki tu nguyen", "nop le phi", "lay thu bu chi"]
+
+  - id: skip-course-exam-without-eligibility-signals
+    action: skip
+    query_all: ["khong du dieu kien", "du thi ket thuc hoc phan"]
+    text_none:
+      - "tham gia hoc tap tren lop tu 80%"
+      - "du so lan kiem tra"
+      - "diem trung binh danh gia qua trinh"
+
+  - id: skip-unrelated-exam-policy
+    action: skip
+    query_all: ["khong du dieu kien", "du thi ket thuc hoc phan"]
+    text_any: ["xu li vi pham", "thi tot nghiep", "khoa luan tot nghiep"]
+    text_none: ["du thi ket thuc hoc phan"]
+
+  - id: skip-non-faculty-chief-task
+    action: skip
+    query_all: ["truong khoa", "nhiem vu"]
+    text_none: ["cac khoa giang vien"]

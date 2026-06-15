@@ -45,7 +45,7 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 | 3 | [Intent-Aware Retrieval Config](phase-03-intent-aware-retrieval.md) | P1 | 0.5d | ✅ done | 2 |
 | 4 | [Delete Dead Pipeline Layer](phase-04-delete-dead-pipeline-layer.md) | P2 | 2h | ✅ done | 3 |
 | 5 | [Reduce Retry CPU Cost (+ CRAG wiring spike)](phase-05-reduce-retry-cpu-cost.md) | P2 | 0.5d | 🟡 in progress | 2 |
-| 6 | [Config-Driven Subsection Selection](phase-06-metadata-driven-subsection.md) | P2 | 0.5d | ⬜ pending | 2 |
+| 6 | [Config-Driven Subsection Selection](phase-06-metadata-driven-subsection.md) | P2 | 0.5d | ✅ done | 2 |
 
 > Phase 7 (CRAG grading + semantic groundedness) đã **CẮT** sau red-team: `crag_lite_filter` (`core/crag_evaluation.py:161,234`) + `validate_response_with_feedback` (`core/validation/retry_orchestrator.py:46`) đã làm gần đủ. Phần còn giá trị (wire `crag_lite_filter` sau rerank + đo A/B) gộp thành spike trong Phase 5.
 
@@ -151,3 +151,12 @@ Nâng cấp hệ RAG theo 4 mục tiêu user: tăng độ chính xác, giảm đ
 - 22 cases, 0 errors; `top3_source_hit=0.8421`, `article_hit=0.7368`, `citation_valid=0.7368`, `not_found_pass=1.0`.
 - Retry/validator counters: `retrieval_retry_count=8`, `validator_fallback_rate=0.3182`, `echo_response_rate=0.0`.
 - Report endpoint was warm/cache-hit for latency; use this run for quality/validator counters, not latency comparison.
+
+### Continuation — 2026-06-15
+
+**Phase 6 complete:** subsection heuristics externalized behind `SUBSECTION_RULES_ENABLED`.
+
+- Added `config/subsection_rules.yaml` and cached loader `core/subsection_rules.py`.
+- `core/search.py` now runs config-driven keep/skip rules first, with legacy heuristics preserved as rollback/fallback.
+- Added config defaults: `SUBSECTION_RULES_ENABLED`, `SUBSECTION_RULES_PATH`; pinned direct `PyYAML` dependency.
+- Validation: `tests/test_search.py tests/test_config_values.py tests/test_rag_accuracy_regression_gate.py` → `68 passed`; full suite → `1668 passed, 70 skipped, 63 deselected`.

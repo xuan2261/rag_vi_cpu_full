@@ -7,6 +7,21 @@ from unittest.mock import Mock
 import pytest
 
 
+@pytest.fixture
+def subsection_rules_file(tmp_path, monkeypatch):
+    from core import config_values
+    from core import subsection_rules
+
+    rules_path = tmp_path / "subsection_rules.yaml"
+    monkeypatch.setenv("SUBSECTION_RULES_PATH", str(rules_path))
+    monkeypatch.setenv("SUBSECTION_RULES_ENABLED", "true")
+    config_values.RAGConfig.reset()
+    config_values._config = None
+    subsection_rules.clear_subsection_rules_cache()
+    yield rules_path
+    subsection_rules.clear_subsection_rules_cache()
+
+
 class TestQueryExpansion:
     """Tests for sparse Vietnamese query expansion."""
 
@@ -473,6 +488,126 @@ d) Trường hợp học viên không đủ điều kiện dự thi kết thúc 
 
         assert "Các khoa giảng viên" in result
         assert "Đơn vị quản lí học viên" not in result
+
+    def test_subsection_rules_flag_off_uses_legacy_heuristic(self, monkeypatch):
+        """Rollback flag off should preserve existing hard-coded behavior."""
+        from core.config_values import get_config
+        from core.search import format_context_with_token_limit
+
+        config = get_config()
+        monkeypatch.setattr(config, "SUBSECTION_RULES_ENABLED", False)
+        text = """Điều 7. Các trường hợp được miễn điều kiện
+1. Các trường hợp được miễn điều kiện về ngoại ngữ:
+a) Có bằng tốt nghiệp đại học ngoại ngữ.
+2. Các trường hợp được miễn điều kiện về công nghệ thông tin:
+Người có bằng tốt nghiệp từ trung cấp chuyên ngành công nghệ thông tin, tin học trở lên được miễn điều kiện về công nghệ thông tin.
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 7"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="điều kiện được miễn công nghệ thông tin là gì?",
+        )
+
+        assert "trung cấp chuyên ngành công nghệ thông tin" in result
+        assert "đại học ngoại ngữ" not in result
+
+    def test_subsection_rules_yaml_keeps_equivalent_cntt_section(self, subsection_rules_file):
+        """Config-driven rules should reproduce the CNTT subsection behavior."""
+        from core.search import format_context_with_token_limit
+
+        subsection_rules_file.write_text(
+            """
+rules:
+  - id: cntt-exemption
+    action: keep_numbered_section
+    query_all: ["dieu kien"]
+    query_any: ["cong nghe thong tin", "cntt", "tin hoc"]
+    query_none: ["ngoai ngu"]
+    section_pattern: '(?:^|\\n)\\s*2\\.\\s*Các trường hợp được miễn điều kiện về công nghệ thông tin\\b'
+""".strip(),
+            encoding="utf-8",
+        )
+        text = """Điều 7. Các trường hợp được miễn điều kiện
+1. Các trường hợp được miễn điều kiện về ngoại ngữ:
+a) Có bằng tốt nghiệp đại học ngoại ngữ.
+2. Các trường hợp được miễn điều kiện về công nghệ thông tin:
+Người có bằng tốt nghiệp từ trung cấp chuyên ngành công nghệ thông tin, tin học trở lên được miễn điều kiện về công nghệ thông tin.
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 7"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="điều kiện được miễn công nghệ thông tin là gì?",
+        )
+
+        assert "trung cấp chuyên ngành công nghệ thông tin" in result
+        assert "đại học ngoại ngữ" not in result
+
+    def test_subsection_rules_yaml_adds_domain_without_search_code(self, subsection_rules_file):
+        """A new domain-specific rule should work by editing YAML only."""
+        from core.search import format_context_with_token_limit
+
+        subsection_rules_file.write_text(
+            """
+rules:
+  - id: maritime-safety
+    action: keep_numbered_section
+    query_all: ["an toan hang hai"]
+    section_pattern: '(?:^|\\n)\\s*2\\.\\s*An toàn hàng hải\\b'
+""".strip(),
+            encoding="utf-8",
+        )
+        text = """Điều 1. Quy định mới
+1. Điều khoản chung
+Nội dung chung không liên quan.
+2. An toàn hàng hải
+Quy định trực canh và bảo đảm an toàn hàng hải.
+3. Hậu cần kỹ thuật
+Nội dung hậu cần.
+"""
+        items = [{"meta": {"source": "doc.txt", "article": "Điều 1"}, "text": text}]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="quy định an toàn hàng hải là gì?",
+        )
+
+        assert "Quy định trực canh" in result
+        assert "Điều khoản chung" not in result
+        assert "Hậu cần kỹ thuật" not in result
+
+    def test_subsection_rules_yaml_skips_unrelated_domain(self, subsection_rules_file):
+        """Config-driven skip rules should drop unrelated passages."""
+        from core.search import format_context_with_token_limit
+
+        subsection_rules_file.write_text(
+            """
+rules:
+  - id: skip-non-maritime-safety
+    action: skip
+    query_all: ["an toan hang hai"]
+    text_none: ["an toan hang hai"]
+""".strip(),
+            encoding="utf-8",
+        )
+        items = [
+            {
+                "meta": {"source": "doc.txt", "article": "Điều 1"},
+                "text": "Điều 1. Hậu cần\nNội dung hậu cần không liên quan.",
+            }
+        ]
+
+        result = format_context_with_token_limit(
+            items,
+            max_tokens=1200,
+            query="quy định an toàn hàng hải là gì?",
+        )
+
+        assert result == ""
 
 
 class TestReorderContext:
