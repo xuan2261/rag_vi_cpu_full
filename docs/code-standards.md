@@ -42,7 +42,6 @@ from core.rag_context import get_rag_context
 from core.search import hybrid_search
 from core.prompt_manager import get_prompt_manager
 from core.conversation_memory import get_conversation_manager
-from core.semantic_router import get_semantic_router
 from core.intent_classifier import get_intent_classifier
 from core.response_validator import get_response_validator
 
@@ -103,7 +102,6 @@ class RAGConfig:
 - `RAGCache` - Two-tier caching (core/cache.py)
 - `PromptManager` - Prompt templates w/ hot-reload (core/prompt_manager.py)
 - `ConversationManager` - Session memory (core/conversation_memory.py)
-- `SemanticRouter` - Intent routing (core/semantic_router.py)
 - `IntentClassifier` - Intent classification (core/intent_classifier.py)
 - `ResponseValidator` - Validates citations, hallucination, echo; retry/fallback (core/response_validator.py)
 
@@ -200,26 +198,17 @@ qa_default:
     Ngữ cảnh: {context}
 ```
 
-### 6. Pipeline Strategy Pattern
+### 6. Per-Intent Retrieval Config
 
-Intent-based routing to specialized pipelines.
+The live `/ask` path resolves retrieval config in `core/query.py`: complexity-based
+`get_pipeline_config`, optionally overridden by `get_intent_aware_config` when a
+corpus-backed intent is classified with enough confidence. (The old
+`semantic_router` + `pipelines/` strategy layer was dead and has been removed.)
 
-```python
-from pipelines.legal_pipeline import LegalPipeline
+Per-intent alpha/top_k live in `config/intents.yaml`:
 
-class LegalPipeline(BasePipeline):
-    alpha = 0.70
-    top_k = 8
-    template = "qa_legal"
-
-router = get_semantic_router()
-pipeline = router.route(query)
-result = pipeline.execute(query, context)
-```
-
-**Pipelines (`pipelines/`):**
-| Pipeline | Alpha | Top-K | Use Case |
-|----------|-------|-------|----------|
+| Intent | Alpha | Top-K | Use Case |
+|--------|-------|-------|----------|
 | general | 0.75 | 5 | Default fallback |
 | legal | 0.70 | 8 | Legal documents |
 | technical | 0.80 | 6 | Technical queries |

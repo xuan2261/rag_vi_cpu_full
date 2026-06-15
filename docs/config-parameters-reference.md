@@ -8,7 +8,7 @@ Tài liệu này ghi nhanh các nơi cấu hình chính, ý nghĩa tham số, v�
 |---|---|---|
 | RAG runtime | `core/config_values.py` | Source of truth cho `.env`, `os.environ`, default RAG |
 | App runtime | `app_config.json`, `core/app_config.py` | Lưu model path, UI settings, custom settings |
-| Intent routing | `config/intents.yaml`, `core/intent_classifier.py` | Khai báo intent, pipeline, template, search config |
+| Intent routing | `config/intents.yaml`, `core/intent_classifier.py` | Khai báo intent, template, search config |
 | Prompt | `prompts/templates.yaml`, `core/prompt_manager.py` | System/user prompt, biến render như `{context}`, `{question}` |
 | Logging | `rag_log_config.json`, `core/rag_logger.py` | Log level, nhóm log, auto reload |
 | Async search | `core/async_search.py`, `core/rrf_fusion.py` | RAG Fusion, parallel search, RRF scoring |
@@ -137,9 +137,8 @@ File: `config/intents.yaml`.
 Routing chung: `default_intent=general`, `confidence_threshold=0.2`, `use_embedding_fallback=false`.
 
 Lưu ý production flow hiện tại:
-- **`/ask` endpoint**: dùng `IntentClassifier` chủ yếu để chọn `prompt_template` và trả metadata `intent`. Cột `pipeline`/`search_config` trong YAML phục vụ lớp `SemanticRouter`/`pipelines` nếu được gọi riêng.
-- **`SemanticRouter` (direct call)**: dùng đầy đủ `pipeline` và `search_config` từ YAML.
-- **`/ask/classify`**: chỉ phân loại intent, không execute pipeline.
+- **`/ask` endpoint**: dùng `IntentClassifier` để chọn `prompt_template`, trả metadata `intent`, và (qua `get_intent_aware_config`) override `search_config` (alpha/top_k) khi đủ tự tin. Retrieval chạy qua `_do_retrieval` (`routes/ask_pipeline.py`).
+- **`/ask/classify`**: chỉ phân loại intent, không execute retrieval.
 
 ## 6. Prompt Templates
 
@@ -259,7 +258,7 @@ User nhập câu hỏi
 -> kiểm tra cache
 -> load embedding/LLM/index nếu chưa có
 -> chuẩn hóa và mở rộng query
--> chọn pipeline/top_k theo độ phức tạp
+-> chọn retrieval config/top_k theo độ phức tạp
 -> chạy FAISS + BM25
 -> gộp điểm hybrid
 -> boost/penalty theo role/rank nếu có
@@ -290,9 +289,9 @@ Chi tiết theo pha:
 | Validate answer | Kiểm tra citation, echo, hallucination risk, article reference | `core/response_validator.py` |
 | Response | Trả `answer`, `citations`, `mode`, `kb`, `intent`, optional `debug` | `routes/ask.py` |
 
-## 11. Pipeline Selection Dễ Hiểu
+## 11. Retrieval Config Selection Dễ Hiểu
 
-Hệ thống có 2 lớp chọn pipeline:
+Hệ thống có 2 lớp chọn retrieval config:
 
 1. `core/query.py:get_pipeline_config` phân biệt câu đơn giản/phức tạp.
    - Simple: `top_k=3`, `max_tokens=1200`.
@@ -302,7 +301,7 @@ Hệ thống có 2 lớp chọn pipeline:
    - Câu có `so sánh`, `khác nhau` -> `comparison`.
    - Câu có `là gì`, `định nghĩa` -> `definition`.
 
-Trong `/ask`, intent chủ yếu ảnh hưởng prompt template. Query complexity ảnh hưởng lượng context và độ dài câu trả lời. `pipeline`/`search_config` trong `config/intents.yaml` là cấu hình cho `SemanticRouter`/`pipelines` nếu lớp đó được gọi riêng.
+Trong `/ask`, intent ảnh hưởng prompt template và (qua `get_intent_aware_config`) có thể override `search_config` (alpha/top_k) khi classifier đủ tự tin với intent có corpus. Query complexity ảnh hưởng lượng context và độ dài câu trả lời. (Lớp `semantic_router`/`pipelines` cũ đã được xóa.)
 
 ## 12. Context Biến Thành Prompt Như Thế Nào
 

@@ -20,9 +20,11 @@ Hệ thống trợ lý AI hỏi đáp thông minh, chạy **hoàn toàn offline*
 ### RAG v2.5 Features (New)
 - **Prompt Templates** - Hot-reloadable prompt management (9 templates)
 - **Conversation Memory** - Multi-turn chat với sliding window (10 exchanges)
-- **LangChain Adapter** - External RAG integration (HVHQRetriever)
-- **Semantic Router** - Intent-based query routing (5 pipelines)
+- **Intent Classifier** - Keyword/embedding intent classification (prompt-template selection + metadata)
 - **Response Validator** - Response quality validation (citations, hallucination detection)
+
+### Optional Integrations
+- **LangChain Adapter** - External RAG integration (HVHQRetriever); not on the default `/ask` path
 
 ### UI & UX
 - Giao diện web responsive (Dark/Light theme)
@@ -119,10 +121,9 @@ python index_and_run.py
 ```
 rag_vi_cpu_full/
 ├── index_and_run.py      # Entry point - CLI, startup orchestration (~491 LOC)
-├── core/                 # Core engine (33 modules) - RAGConfig, search, context, models, semantic_router, etc.
+├── core/                 # Core engine - RAGConfig, search, context, models, intent classifier, etc.
 ├── routes/               # API routes (14 modules, 11 registered routers, 88 endpoints)
-├── adapters/             # LangChain integration (HVHQRetriever)
-├── pipelines/            # RAG pipelines (general, legal, technical, comparison, definition)
+├── adapters/             # LangChain integration (HVHQRetriever) - optional, off the default /ask path
 ├── prompts/              # templates.yaml (9 YAML templates)
 ├── config/               # intents.yaml
 ├── static/               # Frontend (index.html, analytics.html, debug dashboards, libs/)

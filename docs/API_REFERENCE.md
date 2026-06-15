@@ -119,15 +119,15 @@ Model selection is not accepted on public `/ask` requests. Use admin-gated
     "intent": {
         "name": "legal",
         "confidence": 0.5,
-        "matched_keywords": ["điều", "quy định"],
-        "pipeline": "legal"
+        "matched_keywords": ["điều", "quy định"]
     },
+    "metrics": {"retrieval_time": 0.42, "generation_time": 3.1, "total_time": 3.52},
     "session_id": "sess-1736834520-a1b2c3d4",
     "debug": {"session_id": "dbg-xxx", "summary": {...}}
 }
 ```
 
-> `intent` có mặt khi classifier thành công. `session_id` có mặt khi dùng conversation memory. `debug` có mặt khi `include_debug=true`. `metrics` luôn có mặt khi `mode=low_confidence_not_found`.
+> `intent` có mặt khi classifier thành công. `session_id` có mặt khi dùng conversation memory. `debug` có mặt khi `include_debug=true`. `metrics` có mặt trên sync `/ask` responses.
 
 **Error Responses:**
 

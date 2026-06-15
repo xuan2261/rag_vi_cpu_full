@@ -190,6 +190,8 @@ class RAGConfig:
         # --- Context ---
         self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 4096)  # So token toi da trong context gui LLM (tang tu 2560 de chua du passage lon hon)
         self.MAX_PASSAGE_CHARS = safe_int("MAX_PASSAGE_CHARS", 3000)    # So ky tu toi da moi passage (tang tu 2000 de giu du structured content nhu dieu kien a/b/c/d)
+        self.SUBSECTION_RULES_ENABLED = safe_bool("SUBSECTION_RULES_ENABLED", True)
+        self.SUBSECTION_RULES_PATH = Path(os.environ.get("SUBSECTION_RULES_PATH", str(self.ROOT / "config" / "subsection_rules.yaml")))
 
         # --- Parallel search (Phase 5) ---
         self.USE_PARALLEL_SEARCH = safe_bool("USE_PARALLEL_SEARCH", True)    # Chay FAISS+BM25 song song

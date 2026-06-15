@@ -104,6 +104,83 @@ def test_high_hallucination_triggers_bounded_fallback():
     assert "Có thể là theo kinh nghiệm" not in answer
 
 
+def test_missing_citations_with_strong_context_skips_llm_retry():
+    from core.validation.retry_orchestrator import validate_response_with_feedback
+
+    class UnusedLLM:
+        calls = 0
+
+        def create_chat_completion(self, **kwargs):
+            self.calls += 1
+            raise AssertionError("missing-citation fallback should not spend a retry")
+
+    llm = UnusedLLM()
+    answer, feedback = validate_response_with_feedback(
+        ans="**Trả lời:** Học viên đủ điều kiện dự thi.",
+        context="Điều 9. Thi kết thúc học phần. Học viên đủ điều kiện dự thi.",
+        question="Học viên có đủ điều kiện dự thi không?",
+        ctx_items=[_ctx_item(score=0.95)],
+        llm=llm,
+        config=_Cfg(),
+        clean_response_text=lambda text: text,
+        nice_title=lambda source: source,
+    )
+
+    assert llm.calls == 0
+    assert feedback["attempted"] is True
+    assert feedback["final_action"] == "fallback"
+    assert "missing_citations" in feedback["reasons"]
+    assert "Theo tài liệu" in answer
+
+
+def test_echo_with_strong_context_still_uses_llm_retry():
+    from core.validation.retry_orchestrator import validate_response_with_feedback
+
+    class RetryLLM:
+        calls = 0
+
+        def create_chat_completion(self, **kwargs):
+            self.calls += 1
+            return {
+                "choices": [{
+                    "message": {
+                        "content": (
+                            "**Trả lời:** Học viên đủ điều kiện dự thi khi đáp ứng "
+                            "quy định trong Điều 9 về thi kết thúc học phần [1]."
+                        )
+                    }
+                }]
+            }
+
+    llm = RetryLLM()
+    answer, feedback = validate_response_with_feedback(
+        ans="**Trả lời:** Học viên có đủ điều kiện dự thi không? [1]",
+        context="Điều 9. Thi kết thúc học phần. Học viên đủ điều kiện dự thi.",
+        question="Học viên có đủ điều kiện dự thi không?",
+        ctx_items=[_ctx_item(score=0.95)],
+        llm=llm,
+        config=_Cfg(),
+        clean_response_text=lambda text: text,
+        nice_title=lambda source: source,
+    )
+
+    assert llm.calls == 1
+    assert feedback["attempted"] is True
+    assert feedback["final_action"] == "retry"
+    assert "echo" in feedback["reasons"]
+    assert answer.endswith("[1].")
+
+
+def test_sync_ask_sanitizes_after_validation_feedback():
+    from routes.ask import api_ask
+    import inspect
+
+    source = inspect.getsource(api_ask)
+    validate_pos = source.index("validate_response_with_feedback(")
+    sanitize_pos = source.index("ans = sanitize_answer(ans)", validate_pos)
+    assert sanitize_pos > validate_pos
+
+
 def test_public_validation_feedback_hides_internal_scores():
     from routes.ask import _public_validation_feedback
 
@@ -324,7 +401,7 @@ def test_sync_ask_passes_ctx_items_to_prompt_builder():
     import inspect
 
     source = inspect.getsource(api_ask)
-    assert "_build_prompts(req, state, context, q, ctx_items)" in source
+    assert "_build_prompts(req, state, context, q, ctx_items, classification)" in source
 
 
 def test_cached_response_strips_debug_and_adds_validation():

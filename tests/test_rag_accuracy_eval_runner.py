@@ -113,6 +113,7 @@ def test_summarize_results_splits_answerable_and_negative_cases():
             "retrieval_retry_count": 1,
             "query_expansion_count": 1,
             "validator_action": "fallback",
+            "echo_response": True,
         },
         "error": "",
     }
@@ -127,6 +128,23 @@ def test_summarize_results_splits_answerable_and_negative_cases():
     assert summary["retrieval_retry_count"] == 1
     assert summary["query_expansion_count"] == 1
     assert summary["validator_retry_count"] == 1
+    assert summary["validator_fallback_count"] == 1
+    assert summary["validator_fallback_rate"] == 0.5
+    assert summary["echo_response_count"] == 1
+    assert summary["echo_response_rate"] == 0.5
+
+
+def test_score_case_marks_echo_response():
+    case = {
+        "id": "echo",
+        "question": "Điều kiện thi lại?",
+        "kb": "daotao",
+        "answerable": True,
+    }
+
+    metrics = score_case(case, [], answer="Điều kiện thi lại?")
+
+    assert metrics["echo_response"] is True
 
 
 def test_sanitize_error_removes_absolute_paths():
@@ -257,6 +275,40 @@ def test_answer_case_records_retrieval_retry_metadata(monkeypatch):
     assert metrics["retrieval_retry_count"] == 1
     assert metrics["query_expansion_count"] == 1
     assert metrics["validator_action"] == "fallback"
+
+
+def test_answer_case_retries_http_503(monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return b'{"answer":"OK","citations":[]}'
+
+    calls = {"count": 0}
+
+    def fake_urlopen(_req, timeout):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise run_rag_accuracy_eval.error.HTTPError(
+                url="http://127.0.0.1:8000/ask",
+                code=503,
+                msg="busy",
+                hdrs=None,
+                fp=None,
+            )
+        return FakeResponse()
+
+    monkeypatch.setattr(run_rag_accuracy_eval.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(run_rag_accuracy_eval.time, "sleep", lambda _seconds: None)
+
+    items = answer_case({"question": "x", "kb": "daotao"}, "http://127.0.0.1:8000", 30, 1)
+
+    assert calls["count"] == 2
+    assert items[0]["text"] == "OK"
 
 
 def test_write_reports_persists_summary_and_markdown(tmp_path):

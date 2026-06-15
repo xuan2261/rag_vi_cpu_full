@@ -619,20 +619,12 @@ mgr.get_kb_stats(kb_name)               # Document count, index size, etc.
 
 ---
 
-## 18. `semantic_router.py`
+## 18. `semantic_router.py` — REMOVED
 
-**Mục đích:** Routes queries to specialized pipelines (general/legal/technical/comparison/definition) based on intent. 240 LOC.
-
-**Pattern:** Singleton
-
-**Public API:**
-```python
-from core.semantic_router import get_semantic_router
-
-router = get_semantic_router()
-pipeline = router.route(query, intent=None)   # Returns BasePipeline subclass
-router.get_routes()                           # List registered route names
-```
+The `semantic_router` + `pipelines/` layer was dead in production and has been
+removed. The live `/ask` path runs through `routes/ask_pipeline.py::_do_retrieval`;
+per-intent retrieval tuning is applied there via `core/query.py::get_intent_aware_config`,
+and `core/intent_classifier.py` still drives prompt-template selection + metadata.
 
 ---
 
@@ -648,7 +640,7 @@ from core.intent_classifier import get_intent_classifier
 
 clf = get_intent_classifier()
 result = clf.classify(query)
-# Returns: {name, confidence, matched_keywords, pipeline}
+# Returns: {name, confidence, matched_keywords, prompt_template, search_config}
 
 clf.reload()          # Hot-reload intent definitions
 clf.get_intents()     # List all defined intents

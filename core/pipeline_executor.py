@@ -311,7 +311,7 @@ def hybrid_search(
 
 def retrieval_with_fusion(
     query, index, bm25, chunks, emb_model,
-    top_k=5, pool=None, session_id=None,
+    top_k=5, pool=None, alpha=None, bm25_boost=None, session_id=None,
 ):
     """Wrapper for hybrid search with optional RAG Fusion."""
     _cfg = get_config()
@@ -319,7 +319,18 @@ def retrieval_with_fusion(
     if not _cfg.USE_RAG_FUSION:
         return hybrid_search(
             query, index, bm25, chunks, emb_model,
-            top_k=top_k, pool=pool, session_id=session_id
+            top_k=top_k, pool=pool, alpha=alpha,
+            bm25_boost=bm25_boost, session_id=session_id
+        )
+
+    def _hybrid_search_with_overrides(
+        variant_query, index, bm25, chunks, emb_model,
+        top_k=5, pool=None, session_id=None,
+    ):
+        return hybrid_search(
+            variant_query, index, bm25, chunks, emb_model,
+            top_k=top_k, pool=pool, alpha=alpha,
+            bm25_boost=bm25_boost, session_id=session_id,
         )
 
     rag_logger.info("RAG_FUSION", "RAG Fusion enabled, generating query variants...")
@@ -333,7 +344,7 @@ def retrieval_with_fusion(
             rag_logger.warning("RAG_FUSION", f"LLM not available for query expansion: {e}")
 
     results = rag_fusion_search(
-        query=query, hybrid_search_fn=hybrid_search,
+        query=query, hybrid_search_fn=_hybrid_search_with_overrides,
         index=index, bm25=bm25, chunks=chunks, emb_model=emb_model,
         llm=llm, top_k=top_k, rrf_k=_cfg.RRF_K,
         use_llm=_cfg.USE_LLM_QUERY_EXPANSION and llm is not None,

@@ -186,6 +186,19 @@ async def _acquire_rate_limit_async(request: Request, state) -> None:
     await to_thread_safe(_acquire_rate_limit_sync, request, state)
 
 
+def _classify_safe(question: str):
+    """Classify once per request; reused for retrieval, template, and metadata.
+
+    Returns None on any failure so retrieval/template fall back to the
+    complexity-based defaults (never raises into the request path).
+    """
+    try:
+        return get_intent_classifier().classify(question)
+    except Exception as exc:  # pragma: no cover - defensive, classify is keyword-only
+        logger.warning("Intent classification failed: %s", exc)
+        return None
+
+
 @router.post("/ask/stream")
 async def api_ask_stream(req: AskReq, request: Request):
     """Streaming RAG query endpoint with real-time LLM generation."""
@@ -317,8 +330,9 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
 
         # Load LLM and do retrieval
         llm = await to_thread_safe(state.get_llm, req.llm_model) if req.llm_model else await to_thread_safe(state.get_llm)
+        classification = await to_thread_safe(_classify_safe, req.question)
         q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = await to_thread_safe(
-            _do_retrieval, req, state, emb_model, llm, debug_session_id
+            _do_retrieval, req, state, emb_model, llm, debug_session_id, classification
         )
 
         if _retrieval_retry_exhausted(pipe_cfg) or _is_very_low_confidence_context(ctx_items):
@@ -405,7 +419,7 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
         sessions_to_clean.append(llm_session_id)
 
         # Build prompts
-        sys_prompt, user_prompt, session = _build_prompts(req, state, context, q, ctx_items)
+        sys_prompt, user_prompt, session = _build_prompts(req, state, context, q, ctx_items, classification)
 
         rag_logger.info("ASK_STREAM", f"Context prepared - length={len(context)} chars")
 
@@ -522,9 +536,12 @@ def api_ask(req: AskReq, request: Request):
 
     llm = state.get_llm(req.llm_model) if req.llm_model else state.get_llm()
 
+    # Classify once; reused for retrieval config, prompt template, and metadata.
+    classification = _classify_safe(req.question)
+
     # Retrieval
     q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = _do_retrieval(
-        req, state, emb_model, llm, debug_session_id
+        req, state, emb_model, llm, debug_session_id, classification
     )
 
     if _retrieval_retry_exhausted(pipe_cfg) or _is_very_low_confidence_context(ctx_items):
@@ -597,7 +614,7 @@ def api_ask(req: AskReq, request: Request):
     )
 
     # Build prompts
-    sys_prompt, user_prompt, session = _build_prompts(req, state, context, q, ctx_items)
+    sys_prompt, user_prompt, session = _build_prompts(req, state, context, q, ctx_items, classification)
     rag_logger.step_debugging(f"System prompt:\n{sys_prompt}")
     rag_logger.step_debugging(f"User prompt:\n{user_prompt}")
 
@@ -744,16 +761,21 @@ def api_ask(req: AskReq, request: Request):
     if auto.routing_metadata:
         response["routing_metadata"] = auto.routing_metadata
 
-    # Intent classification
-    try:
-        classifier = get_intent_classifier()
-        classification = classifier.classify(req.question)
+    # Intent metadata — reuse the single classification from above (no re-classify).
+    if classification is not None:
         response["intent"] = {
             "name": classification.intent, "confidence": classification.confidence,
-            "matched_keywords": classification.matched_keywords, "pipeline": classification.pipeline,
+            "matched_keywords": classification.matched_keywords,
         }
-    except Exception as e:
-        rag_logger.warning("INTENT", f"Intent classification failed: {e}")
+    response["metrics"] = {
+        "total_time": total_time,
+        "generation_time": generation_time,
+        "retrieval_time": retrieval_time,
+        "tokens_used": tokens_used,
+        "tokens_per_second": tokens_per_second,
+        "context_length": len(context),
+        "citations_count": len(cites),
+    }
 
     if session:
         response["session_id"] = session.session_id

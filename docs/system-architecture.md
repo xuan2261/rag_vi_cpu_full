@@ -34,17 +34,17 @@ Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiế
                                 │
                     ┌───────────┼───────────┐
                     ▼           ▼           ▼
-┌──────────────────────┐ ┌──────────────┐ ┌──────────────────────┐
-│  Core Engine (core/) │ │ Pipelines    │ │ Adapters             │
-│  33 modules          │ │ (pipelines/) │ │ (adapters/)          │
-├──────────────────────┤ ├──────────────┤ ├──────────────────────┤
-│  config_values.py    │ │ base_pipeline│ │ langchain_adapter.py │
-│  rag_context.py      │ │ general      │ │ HVHQRetriever        │
-│  search.py           │ │ legal        │ │ HVHQRetrieverSimple  │
-│  model_initializer   │ │ technical    │ └──────────────────────┘
-│  pipeline_executor   │ │ comparison   │
-│  app_factory.py      │ │ definition   │
-│  semantic_router.py  │ └──────────────┘
+┌──────────────────────┐                  ┌──────────────────────┐
+│  Core Engine (core/) │                  │ Adapters             │
+│  33 modules          │                  │ (adapters/)          │
+├──────────────────────┤                  ├──────────────────────┤
+│  config_values.py    │                  │ langchain_adapter.py │
+│  rag_context.py      │                  │ HVHQRetriever        │
+│  search.py           │                  │ HVHQRetrieverSimple  │
+│  model_initializer   │                  └──────────────────────┘
+│  pipeline_executor   │
+│  app_factory.py      │
+│  intent_classifier   │
 │  prompt_manager.py   │
 │  conversation_memory │
 │  cache.py            │
@@ -244,25 +244,16 @@ Multi-turn chat với sliding window.
 - `GET /ask/session/{id}` - Get session info
 - `GET /ask/sessions/stats` - Session statistics
 
-### Semantic Router (`core/semantic_router.py`)
+### Per-Intent Retrieval Tuning (`core/query.py::get_intent_aware_config`)
 
-Intent-based query routing to specialized pipelines.
+The legacy `semantic_router` + `pipelines/` layer was dead in production and has
+been **removed**. The live `/ask` path runs through `routes/ask_pipeline.py::_do_retrieval`
+and `core/query.py` (complexity-based `get_pipeline_config`, optionally overridden
+by `get_intent_aware_config`). A request is classified once; a corpus-backed intent
+above the confidence floor overrides alpha/top_k, otherwise the complexity default
+stands.
 
-```
-Query ──▶ IntentClassifier ──▶ SemanticRouter ──▶ Pipeline
-                │                    │
-                ▼                    ▼
-         ┌──────────┐         ┌──────────────┐
-         │ general  │         │ GeneralPipe  │
-         │ legal    │         │ LegalPipe    │
-         │ technical│    ──▶  │ TechnicalPipe│
-         │ compare  │         │ ComparePipe  │
-         │ define   │         │ DefinePipe   │
-         └──────────┘         └──────────────┘
-```
-
-**Pipelines (`pipelines/`):**
-| Pipeline | Template | Alpha | Top-K | Use Case |
+| Intent | Template | Alpha | Top-K | Use Case |
 |----------|----------|-------|-------|----------|
 | general | qa_default | 0.75 | 5 | Fallback |
 | legal | qa_legal | 0.70 | 8 | Legal docs, citations |

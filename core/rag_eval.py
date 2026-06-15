@@ -70,12 +70,14 @@ def score_case(
         "retrieval_retry_count": _retrieval_retry_count(retrieval_items),
         "query_expansion_count": _query_expansion_count(retrieval_items),
         "validator_action": _validator_action(retrieval_items),
+        "echo_response": _echo_response(evidence_text, case.get("question", "")),
     }
 
 
 def run_retrieval_eval(
     cases: list[dict[str, Any]],
     retrieve: Callable[[dict[str, Any]], list[dict[str, Any]]],
+    delay_seconds: float = 0.0,
 ) -> list[dict[str, Any]]:
     results = []
     for case in cases:
@@ -94,6 +96,8 @@ def run_retrieval_eval(
                     "error": sanitize_error(exc),
                 }
             )
+        if delay_seconds > 0:
+            time.sleep(delay_seconds)
     return results
 
 
@@ -131,6 +135,19 @@ def summarize_results(results: list[dict[str, Any]]) -> dict[str, Any]:
     summary["validator_retry_count"] = sum(
         1 for result in results
         if result["metrics"].get("validator_action") in ("retry", "fallback")
+    )
+    summary["validator_fallback_count"] = sum(
+        1 for result in results
+        if result["metrics"].get("validator_action") == "fallback"
+    )
+    summary["validator_fallback_rate"] = (
+        round(summary["validator_fallback_count"] / len(results), 4) if results else 0.0
+    )
+    summary["echo_response_count"] = sum(
+        1 for result in results if result["metrics"].get("echo_response")
+    )
+    summary["echo_response_rate"] = (
+        round(summary["echo_response_count"] / len(results), 4) if results else 0.0
     )
     return summary
 
@@ -209,6 +226,13 @@ def _validator_action(items: list[dict[str, Any]]) -> str:
         if isinstance(validation, dict) and validation:
             return str(validation.get("final_action", "keep"))
     return "unknown"
+
+
+def _echo_response(answer: str, question: str) -> bool:
+    if not answer or not question:
+        return False
+    from core.validation.response_validator_core import get_response_validator
+    return bool(get_response_validator()._is_echo_response(answer, question))
 
 
 def _normalize(text: str) -> str:

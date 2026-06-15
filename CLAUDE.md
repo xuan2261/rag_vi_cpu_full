@@ -54,14 +54,13 @@ kb_manager = state.kb_manager
 - `core/app_config.py` - Runtime config persistence (`app_config.json`)
 - `core/search.py` / `core/rrf_fusion.py` - Hybrid search + RRF fusion
 - `core/query.py` / `core/context.py` - Query processing & context assembly
-- `core/semantic_router.py` - Intent-based pipeline routing (5 pipelines)
-- `core/intent_classifier.py` - Intent classification engine
+- `core/intent_classifier.py` - Intent classification engine (used for prompt-template selection, per-intent retrieval config, and response metadata on the live path)
 - `core/prompt_manager.py` - YAML prompt template manager (hot-reloadable)
 - `core/conversation_memory.py` - Multi-turn sliding window memory
 - `core/response_validator.py` - Citation & hallucination validation
 - `core/cache.py` / `core/embedding_rerank_cache.py` - Caching layers
-- `core/crag_evaluation.py` - CRAG-style retrieval evaluation
-- `core/legal_graph.py` - Legal document relation graph
+- `core/crag_evaluation.py` - CRAG-style retrieval evaluation. Currently unused in production (0 callers). KB-routing uses a separate module, `core/kb_router_crag.py`.
+- `core/legal_graph.py` - Legal document relation graph (experimental)
 - `core/kb_manager.py` - Knowledge Base CRUD & metadata
 - `core/rag_logger.py` - Advanced logging with hot-reload
 - `core/rag_debugger.py` - Step-by-step pipeline debugging
@@ -84,20 +83,21 @@ All FastAPI routers are in `routes/` (11 routers registered in `core/app_factory
 - `logging_metrics_routes.py` - Logging config & metrics (`/logging/*`)
 - `state.py` - Shared state (not a router)
 
-### Adapters & Pipelines
-- `adapters/` - LangChain integration (`HVHQRetriever`)
-- `pipelines/` - Intent-specific RAG pipelines (general, legal, technical, comparison, definition)
+### Adapters
+- `adapters/` - LangChain integration (`HVHQRetriever`) — optional external integration, not on the default `/ask` path
 - `prompts/templates.yaml` - 9 hot-reloadable prompt templates
-- `config/intents.yaml` - Intent definitions for semantic router
+- `config/intents.yaml` - Intent definitions for `intent_classifier` (keyword/embedding matching → prompt-template selection + per-intent search_config)
 
 ### RAG Pipeline Flow
-1. Query → `semantic_router.route()` (intent classification → pipeline selection)
-2. Selected pipeline → `hybrid_search()` (FAISS semantic + BM25 keyword) → `rrf_fusion()`
-3. Results → `rerank_passages()` (BGE cross-encoder)
-4. Context → `format_context_with_token_limit()` (passage compression, dedup, score-gap filter)
-5. Conversation memory → injected via `conversation_memory.get_history()`
-6. LLM → Streaming or sync response generation
-7. Response → `response_validator.validate()` (citations, hallucination detection)
+The production `/ask` answer path runs through `routes/ask.py` → `_do_retrieval` (`routes/ask_pipeline.py`). The legacy `semantic_router`/`pipelines/` layer has been removed; per-intent retrieval tuning now happens inside `_do_retrieval` via `get_intent_aware_config`.
+1. Query → `get_pipeline_config()` (`core/query.py`) selects simple/complex retrieval config (top_k, max_tokens). Per-intent routing is performed inside `_do_retrieval` (after Phase 3), not via `semantic_router`.
+2. `hybrid_search()` (FAISS semantic + BM25 keyword) → `rrf_fusion()`
+3. `rerank_passages()` (BGE cross-encoder)
+4. Retrieval retry + selective query expansion (`routes/retrieval_retry.py`) when scores are low
+5. Context filtering, article/topic dedup, adaptive passage selection → `format_context()` (passage compression, dedup, score-gap filter)
+6. Conversation memory → injected via `conversation_memory.get_history()`
+7. LLM → Streaming or sync response generation
+8. Response → `response_validator.validate()` (citations, hallucination detection) + `sanitize_answer` boundary
 
 ### Frontend
 - `static/index.html` - Main UI

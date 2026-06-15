@@ -47,7 +47,7 @@ HVHQ RAG Assistant là hệ thống trợ lý AI thông minh, được thiết k
 |-----------|-------|
 | **Prompt Templates** | 9 templates chuyên biệt (pháp luật, kỹ thuật, so sánh...), hot-reload không cần restart |
 | **Conversation Memory** | Multi-turn chat qua `session_id` — hệ thống nhớ ngữ cảnh hội thoại |
-| **Semantic Router** | Phân loại intent tự động, chọn pipeline và template phù hợp với từng loại câu hỏi |
+| **Intent Classifier** | Phân loại intent tự động, chọn prompt template và search config phù hợp với từng loại câu hỏi |
 
 ---
 

@@ -107,7 +107,7 @@ def classify_intent(req: ClassifyRequest):
             "success": True, "question": req.question,
             "classification": {
                 "intent": result.intent, "confidence": result.confidence,
-                "matched_keywords": result.matched_keywords, "pipeline": result.pipeline,
+                "matched_keywords": result.matched_keywords,
                 "prompt_template": result.prompt_template, "search_config": result.search_config,
             },
         }

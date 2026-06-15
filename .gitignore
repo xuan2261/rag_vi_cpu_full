@@ -56,6 +56,7 @@ secrets.json
 !package.json
 !package-lock.json
 !tests/_golden/answer_baseline/*.json
+!tests/_golden/rag_accuracy/*.json
 
 # Test artifacts
 .coverage

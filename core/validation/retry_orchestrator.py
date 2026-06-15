@@ -154,6 +154,27 @@ def validate_response_with_feedback(
     feedback["attempted"] = True
     logger.warning("Retrying due to %s", ", ".join(reasons))
 
+    skip_retry_for_missing_citations = (
+        is_missing_citations
+        and not (
+            is_echo
+            or is_false_not_found
+            or is_hallucinated_article
+            or is_ungrounded
+            or is_high_hallucination
+        )
+        and top_rerank_score > 0.9
+    )
+    if skip_retry_for_missing_citations:
+        logger.info(
+            "Skipping LLM retry for missing citations with strong context "
+            "(top_rerank_score=%.3f)",
+            top_rerank_score,
+        )
+        feedback["retry_skipped"] = "missing_citations_strong_context"
+        feedback["final_action"] = "fallback"
+        return _build_fallback_answer(ctx_items, nice_title), feedback
+
     try:
         retry_sys = (
             "Bạn là trợ lý tra cứu tài liệu. "
