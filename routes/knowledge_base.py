@@ -641,10 +641,12 @@ def precompute_then_flip(kb_name: str):
         expected_go_live=False,
     )
     if success:
-        kb_manager.set_go_live(kb_name, True)
+        if not kb_manager.set_go_live(kb_name, True):
+            raise RuntimeError("Failed to persist go-live state")
         logger.info(f"Successfully eager precomputed and flipped go_live=True for KB {kb_name}")
     else:
-        kb_manager.set_go_live(kb_name, True)
+        if not kb_manager.set_go_live(kb_name, True):
+            raise RuntimeError("Failed to persist go-live state after eager precompute failure")
         logger.warning(f"Eager precompute failed for KB {kb_name}, but go_live=True was flipped anyway (will use lazy fallback).")
         raise RuntimeError("Eager precompute failed")
 
@@ -690,15 +692,31 @@ def api_go_live_status(kb_name: str):
         
     fut, started_at = status_entry
     elapsed_ms = int((time.time() - started_at) * 1000)
+    descriptor = state.kb_manager.get_descriptor(kb_name) if state.kb_manager else None
+    go_live = bool(descriptor and descriptor.get("go_live"))
     
     if fut.running():
-        return {"ok": True, "state": "running", "elapsed_ms": elapsed_ms}
+        return {
+            "ok": True, "state": "running", "precompute_state": "running",
+            "go_live": go_live, "elapsed_ms": elapsed_ms,
+        }
     elif fut.done():
         exc = fut.exception()
         if exc is None:
-            return {"ok": True, "state": "done", "elapsed_ms": elapsed_ms}
+            return {
+                "ok": True, "state": "done", "precompute_state": "done",
+                "go_live": go_live, "fallback_mode": None, "elapsed_ms": elapsed_ms,
+            }
         else:
-            return {"ok": True, "state": "failed", "error": type(exc).__name__, "elapsed_ms": elapsed_ms}
+            return {
+                "ok": True, "state": "failed", "precompute_state": "failed",
+                "go_live": go_live,
+                "fallback_mode": "lazy" if go_live else None,
+                "error": type(exc).__name__, "elapsed_ms": elapsed_ms,
+            }
     else:
-        return {"ok": True, "state": "pending", "elapsed_ms": elapsed_ms}
+        return {
+            "ok": True, "state": "pending", "precompute_state": "pending",
+            "go_live": go_live, "elapsed_ms": elapsed_ms,
+        }
 

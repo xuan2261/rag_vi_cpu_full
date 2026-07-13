@@ -432,7 +432,10 @@ def build_index_for_kb(kb: str):
 
 
 # Wrapper for multi_hop_context that uses load_index
-def _multi_hop_context_with_index(q, kb, emb_model, llm, top_k=5, session_id=None):
+def _multi_hop_context_with_index(
+    q, kb, emb_model, llm, top_k=5, session_id=None,
+    use_hybrid=True, use_reranker=True,
+):
     """Multi-hop context wrapper with load_index reference."""
     from core.search import multi_hop_context as core_multi_hop_context
     return core_multi_hop_context(
@@ -442,7 +445,9 @@ def _multi_hop_context_with_index(q, kb, emb_model, llm, top_k=5, session_id=Non
         hybrid_search_fn=hybrid_search,
         rerank_passages_fn=rerank_passages,
         hybrid_pool=_cfg.HYBRID_POOL,
-        top_k=top_k, session_id=session_id, logger=rag_logger,
+        top_k=top_k, session_id=session_id,
+        use_hybrid=use_hybrid, use_reranker=use_reranker,
+        logger=rag_logger,
     )
 
 

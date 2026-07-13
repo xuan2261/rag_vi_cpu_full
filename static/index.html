@@ -13,6 +13,7 @@
         <!-- Local libraries for offline support -->
         <script src="/static/libs/marked.min.js"></script>
         <script src="/static/libs/purify.min.js"></script>
+        <script src="/static/sse_parser.js"></script>
         <style>
             :root {
                 --radius: 12px;
@@ -3988,108 +3989,83 @@
                     }
 
                     const reader = response.body.getReader();
-                    const decoder = new TextDecoder();
+                    const parser = createSSEParser((data) => {
+                        if (data.token) {
+                            fullAnswer += data.token;
+                            streamingContent.innerHTML =
+                                formatAssistantAnswer(fullAnswer) +
+                                '<span class="streaming-cursor">▊</span>';
+                            messagesContainer.scrollTop =
+                                messagesContainer.scrollHeight;
+                        }
+
+                        if (
+                            data.type === "content" &&
+                            data.data?.content
+                        ) {
+                            fullAnswer += data.data.content;
+                            streamingContent.innerHTML =
+                                formatAssistantAnswer(fullAnswer) +
+                                '<span class="streaming-cursor">▊</span>';
+                            messagesContainer.scrollTop =
+                                messagesContainer.scrollHeight;
+                        }
+
+                        if (data.citations) {
+                            citations = data.citations;
+                        }
+
+                        if (data.done) {
+                            streamingContent.innerHTML =
+                                formatAssistantAnswer(
+                                    fullAnswer,
+                                    citations,
+                                );
+                            streamingMeta.textContent = `${timestamp} • KB: ${kb}`;
+
+                            if (data.stats) {
+                                const tps =
+                                    data.stats.tokens_per_second?.toFixed(
+                                        1,
+                                    ) || "N/A";
+                                streamingMeta.textContent += ` • ${tps} tok/s`;
+                            }
+                        }
+
+                        if (data.error) {
+                            throw new Error(data.error);
+                        }
+
+                        if (data.type === "error" && data.data?.error) {
+                            const streamError = new Error(data.data.error);
+                            streamError.correlationId =
+                                data.data.correlation_id;
+                            throw streamError;
+                        }
+
+                        if (data.type === "complete" && data.data) {
+                            const finalAnswer = data.data.answer || "";
+                            citations = data.data.citations || [];
+                            fullAnswer = finalAnswer;
+                            streamingContent.innerHTML =
+                                formatAssistantAnswer(
+                                    fullAnswer,
+                                    citations,
+                                );
+                            streamingMeta.textContent = `${timestamp} • KB: ${kb}`;
+
+                            if (data.data.session_id) {
+                                setSessionId(data.data.session_id);
+                            }
+                        }
+                    });
 
                     while (true) {
                         const { done, value } = await reader.read();
                         if (done) break;
-
-                        const chunk = decoder.decode(value, { stream: true });
-                        const lines = chunk.split("\n");
-
-                        for (const line of lines) {
-                            if (line.startsWith("data: ")) {
-                                try {
-                                    const data = JSON.parse(line.slice(6));
-
-                                    if (data.token) {
-                                        fullAnswer += data.token;
-                                        streamingContent.innerHTML =
-                                            formatAssistantAnswer(fullAnswer) +
-                                            '<span class="streaming-cursor">▊</span>';
-                                        messagesContainer.scrollTop =
-                                            messagesContainer.scrollHeight;
-                                    }
-
-                                    if (
-                                        data.type === "content" &&
-                                        data.data?.content
-                                    ) {
-                                        fullAnswer += data.data.content;
-                                        streamingContent.innerHTML =
-                                            formatAssistantAnswer(fullAnswer) +
-                                            '<span class="streaming-cursor">▊</span>';
-                                        messagesContainer.scrollTop =
-                                            messagesContainer.scrollHeight;
-                                    }
-
-                                    if (data.citations) {
-                                        citations = data.citations;
-                                    }
-
-                                    if (data.done) {
-                                        // Streaming complete
-                                        const visibleCitationEntries =
-                                            getVisibleCitationEntries(
-                                                fullAnswer,
-                                                citations,
-                                            );
-                                        streamingContent.innerHTML =
-                                            formatAssistantAnswer(
-                                                fullAnswer,
-                                                citations,
-                                            );
-                                        streamingMeta.textContent = `${timestamp} • KB: ${kb}`;
-
-                                        if (data.stats) {
-                                            const tps =
-                                                data.stats.tokens_per_second?.toFixed(
-                                                    1,
-                                                ) || "N/A";
-                                            streamingMeta.textContent += ` • ${tps} tok/s`;
-                                        }
-                                    }
-
-                                    if (data.error) {
-                                        throw new Error(data.error);
-                                    }
-
-                                    // Handle complete response (non-streaming format)
-                                    if (data.type === "complete" && data.data) {
-                                        const finalAnswer =
-                                            data.data.answer || "";
-                                        citations = data.data.citations || [];
-                                        if (
-                                            shouldReplaceStreamingAnswer(
-                                                fullAnswer,
-                                                finalAnswer,
-                                            )
-                                        ) {
-                                            fullAnswer = finalAnswer;
-                                        }
-                                        const visibleCitationEntries =
-                                            getVisibleCitationEntries(
-                                                fullAnswer,
-                                                citations,
-                                            );
-                                        streamingContent.innerHTML =
-                                            formatAssistantAnswer(
-                                                fullAnswer,
-                                                citations,
-                                            );
-                                        streamingMeta.textContent = `${timestamp} • KB: ${kb}`;
-
-                                        // Save session_id for multi-turn conversations
-                                        if (data.data.session_id) {
-                                            setSessionId(data.data.session_id);
-                                        }
-                                    }
-                                } catch (parseErr) {
-                                    // Ignore parse errors for incomplete JSON
-                                }
-                            }
-                        }
+                        parser.push(value);
                     }
+                    parser.finish();
 
                     // Render citations if available
                     const visibleCitationEntries = getVisibleCitationEntries(

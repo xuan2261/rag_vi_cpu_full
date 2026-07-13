@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from core.auth import validate_token_strength
 from core.config_values import get_config
 from core.rag_logger import rag_logger
 
@@ -76,6 +77,7 @@ def create_app(
             for parity with production.
     """
     rag_logger.info("STARTUP", "Initializing FastAPI app...")
+    validate_token_strength()
     # Disable interactive docs in non-debug deployments — /openapi.json,
     # /docs, /redoc enumerate the entire API surface to unauthenticated
     # callers. Re-enable only when HVHQ_ENABLE_API_DOCS=1.

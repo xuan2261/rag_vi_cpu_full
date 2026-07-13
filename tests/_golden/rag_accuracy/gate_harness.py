@@ -133,7 +133,7 @@ def build_gate_state(corpus: dict[str, list[dict[str, Any]]]) -> SimpleNamespace
     state.rerank_passages = _rerank_passages
     state.reorder_context = lambda items: reorder_context(items)
     state.filter_context_by_query_intent = filter_context_by_query_intent
-    state.format_context = lambda items, **kw: format_context(items)
+    state.format_context = lambda items, **kw: (format_context(items), list(items))
     state._gate_capture = holder
     return state
 

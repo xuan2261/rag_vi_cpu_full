@@ -59,7 +59,7 @@ class TestAlphaForwardedToHybridSearch:
         state.get_index = lambda kb: (None, None, None)
         state.hybrid_search = fake_hybrid_search
         state.filter_context_by_query_intent = lambda q, items: (items, [])
-        state.format_context = lambda items, **kw: ""
+        state.format_context = lambda items, **kw: ("", list(items))
         state.current_llm_path = ""
 
         req = types.SimpleNamespace(

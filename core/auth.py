@@ -51,6 +51,11 @@ def validate_token_strength() -> None:
             f"(got {len(expected)}). Generate via "
             "`python scripts/generate_admin_token.py`."
         )
+    if len(expected) > MAX_ADMIN_TOKEN_LEN:
+        raise RuntimeError(
+            f"HVHQ_ADMIN_TOKEN must be <= {MAX_ADMIN_TOKEN_LEN} chars "
+            f"(got {len(expected)})."
+        )
     _log.info("[STARTUP] Admin auth: ENABLED (token len=%d)", len(expected))
 
 
@@ -69,7 +74,14 @@ def constant_time_equal(presented: str, expected: str, max_len: int = MAX_ADMIN_
     
     # Length-equality check AFTER compare_digest does not leak timing
     # (compare_digest already ran for full max_len).
-    return match and len(presented or "") == len(expected or "")
+    presented_len = len(presented or "")
+    expected_len = len(expected or "")
+    return (
+        match
+        and presented_len == expected_len
+        and presented_len <= max_len
+        and expected_len <= max_len
+    )
 
 
 def require_admin(authorization: Optional[str] = Header(None)) -> None:

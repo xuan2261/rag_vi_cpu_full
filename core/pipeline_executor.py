@@ -29,10 +29,17 @@ from core.rag_debugger import rag_debugger
 from core.rag_logger import rag_logger
 
 
-def format_context_with_token_limit(items, max_tokens=6000, max_passages=None, query=None):
+def format_context_with_token_limit(
+    items, max_tokens=6000, max_passages=None, query=None, return_items=False
+):
     """Wrapper for core format_context_with_token_limit with rag_logger."""
     return core_format_context_with_token_limit(
-        items, max_tokens, logger=rag_logger, max_passages=max_passages, query=query
+        items,
+        max_tokens,
+        logger=rag_logger,
+        max_passages=max_passages,
+        query=query,
+        return_items=return_items,
     )
 
 
@@ -134,6 +141,9 @@ def hybrid_search(
         bm25_boost = _cfg.BM25_BOOST
     if use_parallel is None:
         use_parallel = _cfg.USE_PARALLEL_SEARCH
+    semantic_only = alpha >= 1.0 or bm25_boost <= 0.0
+    if semantic_only:
+        use_parallel = False
 
     effective_pool = min(pool, len(chunks))
     q_aug = expand_query(query)
@@ -203,7 +213,7 @@ def hybrid_search(
 
         rag_logger.start_timer("bm25_search")
         bm_map = {}
-        if bm25 is not None:
+        if bm25 is not None and not semantic_only:
             token_q = tokenize_vi(q_aug)
             if token_q:
                 scores = bm25.get_scores(token_q)

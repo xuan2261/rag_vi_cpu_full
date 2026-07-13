@@ -24,7 +24,10 @@ def _make_state(items_by_call):
     state.get_index = lambda kb: ("index", ["chunk"], "bm25")
     state.hybrid_search = hybrid_search
     state.filter_context_by_query_intent = lambda q, items: (items, [])
-    state.format_context = lambda items, **kwargs: "|".join(i.get("text", "") for i in items)
+    state.format_context = lambda items, **kwargs: (
+        "|".join(i.get("text", "") for i in items),
+        list(items),
+    )
     state.current_llm_path = ""
     state.reorder_context = lambda items: items
     state.rerank_passages = lambda q, items, **kwargs: items

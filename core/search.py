@@ -323,8 +323,8 @@ def _subsection_rules_enabled() -> bool:
 
 def format_context_with_token_limit(
     items: List[Dict], max_tokens: int = None, logger=None,
-    max_passages: int = None, query: str = None,
-) -> str:
+    max_passages: int = None, query: str = None, return_items: bool = False,
+):
     """
     Format context with token limit to prevent context window overflow.
     Compresses individual passages to MAX_PASSAGE_CHARS before formatting
@@ -374,9 +374,10 @@ def format_context_with_token_limit(
         max_passage_chars = dynamic_budget
 
     lines = []
+    included_items = []
     total_tokens = 0
 
-    for i, it in enumerate(items, 1):
+    for candidate_index, it in enumerate(items, 1):
         art = it["meta"].get("article", "") or it["meta"].get("article_full", "")
         src = it["meta"]["source"]
         title = nice_title(src)
@@ -386,7 +387,7 @@ def format_context_with_token_limit(
         if _should_skip_for_query(raw_text, query):
             if logger:
                 logger.step_debugging(
-                    f"Skipped unrelated exemption passage at item {i}"
+                    f"Skipped unrelated exemption passage at item {candidate_index}"
                 )
             continue
         if query_asks_conditions:
@@ -407,7 +408,8 @@ def format_context_with_token_limit(
             label_line = ""
 
         # Format this item
-        item_text = f"[{i}] {art} {title}\n{label_line}{passage_text}\n"
+        citation_number = len(included_items) + 1
+        item_text = f"[{citation_number}] {art} {title}\n{label_line}{passage_text}\n"
         item_tokens = estimate_tokens(item_text)
 
         # Check if adding this item would exceed token limit
@@ -415,19 +417,22 @@ def format_context_with_token_limit(
             # Always keep >=1 passage: if nothing has been added yet, truncate
             # this first passage to fit so the LLM never receives empty context.
             if not lines:
-                header = f"[{i}] {art} {title}\n{label_line}"
+                header = f"[{citation_number}] {art} {title}\n{label_line}"
                 budget_chars = max(1, max_tokens * 3 - len(header) - 1)
                 truncated = passage_text[:budget_chars].rstrip()
                 item_text = f"{header}{truncated}\n"
                 lines.append(item_text)
+                included_items.append(it)
                 total_tokens += estimate_tokens(item_text)
             if logger:
                 logger.step_debugging(
-                    f"Context truncated at item {i - 1} to stay within {max_tokens} token limit"
+                    f"Context stopped before candidate {candidate_index} "
+                    f"to stay within {max_tokens} token limit"
                 )
             break
 
         lines.append(item_text)
+        included_items.append(it)
         total_tokens += item_tokens
 
     context = "\n".join(lines)
@@ -435,6 +440,8 @@ def format_context_with_token_limit(
         logger.step_debugging(
             f"Context formatted: {len(lines)} items, ~{total_tokens} tokens, {len(context)} chars"
         )
+    if return_items:
+        return context, included_items
     return context
 
 
@@ -604,6 +611,8 @@ def multi_hop_context(
     hybrid_pool: int = 100,
     top_k: int = 5,
     session_id: Optional[str] = None,
+    use_hybrid: bool = True,
+    use_reranker: bool = True,
     logger=None,
 ) -> List[Dict]:
     """Multi-hop reasoning: decompose complex query into sub-queries and aggregate results"""
@@ -619,17 +628,25 @@ def multi_hop_context(
 
     bag, seen = [], set()
     for s in subs:
+        search_kwargs = {
+            "top_k": top_k,
+            "pool": hybrid_pool,
+            "session_id": session_id,
+        }
+        if not use_hybrid:
+            search_kwargs.update(alpha=1.0, bm25_boost=0.0)
         cands = hybrid_search_fn(
             s,
             index,
             bm25,
             chunks,
             emb_model,
-            top_k=top_k,
-            pool=hybrid_pool,
-            session_id=session_id,
+            **search_kwargs,
         )
-        cands = rerank_passages_fn(s, cands, top_k=min(3, top_k), session_id=session_id)
+        if use_reranker:
+            cands = rerank_passages_fn(
+                s, cands, top_k=min(3, top_k), session_id=session_id
+            )
         for c in cands:
             uid = (
                 c["meta"].get("source"),

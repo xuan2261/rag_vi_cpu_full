@@ -97,8 +97,10 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     from core.query import get_intent_aware_config
     pipe_cfg = get_intent_aware_config(req.question, classification)
 
-    if "top_k" in pipe_cfg:
+    explicit_fields = getattr(req, "model_fields_set", set())
+    if "top_k" in pipe_cfg and "top_k" not in explicit_fields:
         req.top_k = pipe_cfg["top_k"]
+    pipe_cfg["effective_hybrid"] = bool(getattr(req, "use_hybrid", True))
 
     q_norm = normalize_text(req.question)
     index, chunks, bm25 = state.get_index(req.kb)
@@ -106,7 +108,14 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     rag_logger.start_timer("retrieval_phase")
     if req.multi_hop:
         ctx_items = state.multi_hop_context(
-            q_norm, req.kb, emb_model, llm, top_k=req.top_k, session_id=debug_session_id
+            q_norm,
+            req.kb,
+            emb_model,
+            llm,
+            top_k=req.top_k,
+            session_id=debug_session_id,
+            use_hybrid=getattr(req, "use_hybrid", True),
+            use_reranker=getattr(req, "use_reranker", True),
         )
         rag_logger.retrieval_performance(
             f"Multi-hop retrieval completed - items={len(ctx_items)}"
@@ -240,11 +249,12 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     rag_logger.start_timer("context_formatting")
     llm_path = req.llm_model or state.current_llm_path or ""
     budget = config.get_context_budget_for_model(llm_path)
-    context = format_context(
+    context, ctx_items = format_context(
         ctx_items,
         max_tokens=budget["max_context_tokens"],
         max_passages=budget["max_passages"],
         query=req.question,
+        return_items=True,
     )
     format_time = rag_logger.end_timer("context_formatting", log_result=False)
 

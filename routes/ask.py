@@ -155,7 +155,26 @@ def _public_cached_response(response: dict, include_debug: bool = False) -> dict
 def _cacheable_response(response: dict) -> dict:
     cached = response.copy()
     cached.pop("debug", None)
+    cached.pop("session_id", None)
     return _public_cached_response(cached, include_debug=False)
+
+
+def _should_use_response_cache(req: AskReq, *, auto_routed: bool = False) -> bool:
+    """Use shared responses only for the stateless default retrieval profile."""
+    explicitly_tuned = "top_k" in getattr(req, "model_fields_set", set())
+    return bool(
+        not req.session_id
+        and not auto_routed
+        and not explicitly_tuned
+        and req.use_hybrid
+        and req.use_reranker
+        and not req.multi_hop
+        and not req.force_vietnamese
+        and not req.include_debug
+        and req.llm_model is None
+        and req.emb_model is None
+    )
+
 
 from fastapi import HTTPException
 from core.rate_limit import try_acquire_rate_limit
@@ -306,6 +325,7 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
         q_norm = normalize_text(req.question)
         canon = await to_thread_safe(state.try_canonical_answer, q_norm, emb_model)
         if canon:
+            canon = sanitize_answer(canon)
             model_tracker.end_session(emb_session_id)
             total_time = rag_logger.end_timer("total_request", log_result=False)
             rag_logger.info("ASK_STREAM", f"Served from canonical QA - total_time={total_time:.3f}s")
@@ -323,7 +343,7 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
 
             rag_debugger.end_session(debug_session_id)
             return StreamingResponse(
-                canonical_generator(), media_type="text/plain",
+                canonical_generator(), media_type="text/event-stream",
                 headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
                 background=_release_task,
             )
@@ -454,6 +474,7 @@ def api_ask(req: AskReq, request: Request):
     _acquire_rate_limit_sync(request, state)
 
     # Phase 9 — auto-routing dispatch. Only fires when req.kb == "auto".
+    auto_routed = req.kb == "auto"
     auto = maybe_resolve_auto_kb(req, state)
     if auto.early_response is not None:
         return auto.early_response
@@ -474,24 +495,25 @@ def api_ask(req: AskReq, request: Request):
     request_start_time = time.perf_counter()
 
     # Cache lookup
-    try:
-        cache = get_cache(embedding_model=state.get_emb())
-        kb_version = state.get_kb_version(req.kb)
-        cached_response, cache_type = cache.get(query=req.question, kb=req.kb, kb_version=kb_version)
-        if cached_response:
-            total_time = time.perf_counter() - request_start_time
-            rag_logger.info("CACHE", f"Cache HIT ({cache_type}) - query: {req.question[:50]}...")
-            rag_debugger.end_session(debug_session_id)
-            cached_response = _public_cached_response(
-                cached_response,
-                include_debug=bool(getattr(req, "include_debug", False)),
-            )
-            cached_response["cache_hit"] = cache_type
-            cached_response["metrics"] = {"total_time": total_time, "cache_type": cache_type}
-            return cached_response
-        rag_logger.info("CACHE", f"Cache MISS - query: {req.question[:50]}...")
-    except Exception as e:
-        rag_logger.warning("CACHE", f"Cache lookup failed: {e}")
+    if _should_use_response_cache(req, auto_routed=auto_routed):
+        try:
+            cache = get_cache(embedding_model=state.get_emb())
+            kb_version = state.get_kb_version(req.kb)
+            cached_response, cache_type = cache.get(query=req.question, kb=req.kb, kb_version=kb_version)
+            if cached_response:
+                total_time = time.perf_counter() - request_start_time
+                rag_logger.info("CACHE", f"Cache HIT ({cache_type}) - query: {req.question[:50]}...")
+                rag_debugger.end_session(debug_session_id)
+                cached_response = _public_cached_response(
+                    cached_response,
+                    include_debug=bool(getattr(req, "include_debug", False)),
+                )
+                cached_response["cache_hit"] = cache_type
+                cached_response["metrics"] = {"total_time": total_time, "cache_type": cache_type}
+                return cached_response
+            rag_logger.info("CACHE", f"Cache MISS - query: {req.question[:50]}...")
+        except Exception as e:
+            rag_logger.warning("CACHE", f"Cache lookup failed: {e}")
 
     rag_logger.info("ASK", f"Request - kb={req.kb} top_k={req.top_k}")
 
@@ -790,17 +812,18 @@ def api_ask(req: AskReq, request: Request):
         }
 
     # Cache the response
-    try:
-        cache = get_cache()
-        kb_version = state.get_kb_version(req.kb)
-        cache.put(
-            query=req.question,
-            response=_cacheable_response(response),
-            kb=req.kb,
-            kb_version=kb_version,
-        )
-    except Exception as e:
-        rag_logger.warning("CACHE", f"Failed to cache response: {e}")
+    if _should_use_response_cache(req, auto_routed=auto_routed):
+        try:
+            cache = get_cache()
+            kb_version = state.get_kb_version(req.kb)
+            cache.put(
+                query=req.question,
+                response=_cacheable_response(response),
+                kb=req.kb,
+                kb_version=kb_version,
+            )
+        except Exception as e:
+            rag_logger.warning("CACHE", f"Failed to cache response: {e}")
 
     return response
 

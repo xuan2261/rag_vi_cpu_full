@@ -141,6 +141,10 @@ def run_standard_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
         alpha = profile["alpha"]
         bm25_boost = profile["bm25_boost"]
 
+    if not getattr(req, "use_hybrid", True):
+        alpha = 1.0
+        bm25_boost = 0.0
+
     ctx_items = state.hybrid_search(
         q_norm, index, bm25, chunks, emb_model,
         top_k=fetch_top_k, pool=pool, session_id=debug_session_id,
@@ -174,10 +178,12 @@ def run_expanded_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
     if pool is not None:
         pool = max(pool, int(round(pool * profile["pool_multiplier"])))
     for variant in variants:
+        semantic_only = not getattr(req, "use_hybrid", True)
         results = state.hybrid_search(
             variant, index, bm25, chunks, emb_model,
             top_k=fetch_top_k, pool=pool, session_id=debug_session_id,
-            alpha=profile["alpha"], bm25_boost=profile["bm25_boost"],
+            alpha=1.0 if semantic_only else profile["alpha"],
+            bm25_boost=0.0 if semantic_only else profile["bm25_boost"],
         )
         all_results.append(results)
 

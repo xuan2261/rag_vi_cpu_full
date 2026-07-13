@@ -17,7 +17,7 @@ async def test_health_probe_responsive_during_concurrent_writes(monkeypatch, tmp
     monkeypatch.setattr(core.rate_limit, "try_acquire_rate_limit", slow_try_acquire_rate_limit)
     
     # Configure test environment
-    monkeypatch.setenv("HVHQ_ADMIN_TOKEN", "test-token")
+    monkeypatch.setenv("HVHQ_ADMIN_TOKEN", "test-token-with-at-least-32-characters")
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("INDEX_DIR", str(tmp_path / "index"))
     
