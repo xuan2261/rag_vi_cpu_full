@@ -120,7 +120,7 @@ def adaptive_passage_selection(
 def hybrid_search(
     query, index, bm25, chunks, emb_model,
     top_k=5, pool=None, alpha=None, bm25_boost=None,
-    session_id=None, use_parallel=None,
+    session_id=None, use_parallel=None, query_embedding=None,
 ):
     """Hybrid search combining FAISS vector search and BM25 keyword search."""
     t0 = time.perf_counter()
@@ -161,11 +161,22 @@ def hybrid_search(
         cached_emb = emb_cache.get(q_norm, model_id=_emb_model_id)
     else:
         cached_emb = emb_cache.get(q_norm)
-    if cached_emb is not None:
-        q_emb = cached_emb.reshape(1, -1)
+    if query_embedding is not None:
+        q_emb = np.asarray(query_embedding, dtype=np.float32).reshape(1, -1)
+        if cached_emb is None:
+            if _emb_model_id is not None:
+                emb_cache.put(q_norm, q_emb[0], model_id=_emb_model_id)
+            else:
+                emb_cache.put(q_norm, q_emb[0])
+        rag_logger.step_debugging("Using precomputed query embedding")
+    elif cached_emb is not None:
+        q_emb = np.asarray(cached_emb, dtype=np.float32).reshape(1, -1)
         rag_logger.step_debugging("Embedding cache HIT")
     else:
-        q_emb = emb_model.encode([q_norm], normalize_embeddings=True).astype("float32")
+        q_emb = np.asarray(
+            emb_model.encode([q_norm], normalize_embeddings=True),
+            dtype=np.float32,
+        )
         if _emb_model_id is not None:
             emb_cache.put(q_norm, q_emb[0], model_id=_emb_model_id)
         else:
@@ -215,16 +226,25 @@ def hybrid_search(
         rag_logger.start_timer("bm25_search")
         bm_map = {}
         if bm25 is not None:
-            token_q = tokenize_vi(q_aug)
-            if token_q:
-                scores = bm25.get_scores(token_q)
-                top_indices = np.argpartition(scores, -effective_pool)[-effective_pool:]
-                bm_map = {int(i): float(scores[i]) for i in top_indices if scores[i] > 0}
-                top_b = sorted(
-                    [(int(i), float(scores[i])) for i in top_indices],
-                    key=lambda x: x[1], reverse=True,
-                )[:min(5, len(top_indices))]
+            try:
+                from core.bm25_index import search_bm25
+                bm_map = search_bm25(bm25, q_aug, effective_pool)
+                top_b = sorted(bm_map.items(), key=lambda x: x[1], reverse=True)[:min(5, len(bm_map))]
                 rag_logger.step_debugging(f"BM25 top results: {top_b}")
+            except ImportError:
+                token_q = tokenize_vi(q_aug)
+                if token_q:
+                    scores = bm25.get_scores(token_q)
+                    if len(scores) <= effective_pool:
+                        top_indices = np.arange(len(scores))
+                    else:
+                        top_indices = np.argpartition(scores, -effective_pool)[-effective_pool:]
+                    bm_map = {int(i): float(scores[i]) for i in top_indices if scores[i] > 0}
+                    top_b = sorted(
+                        [(int(i), float(scores[i])) for i in top_indices],
+                        key=lambda x: x[1], reverse=True,
+                    )[:min(5, len(top_indices))]
+                    rag_logger.step_debugging(f"BM25 top results: {top_b}")
         bm25_time = rag_logger.end_timer("bm25_search", log_result=False)
 
         rag_debugger.breakpoint(
@@ -337,6 +357,7 @@ def hybrid_search(
 def retrieval_with_fusion(
     query, index, bm25, chunks, emb_model,
     top_k=5, pool=None, alpha=None, bm25_boost=None, session_id=None,
+    query_embedding=None,
 ):
     """Wrapper for hybrid search with optional RAG Fusion."""
     _cfg = get_config()
@@ -345,7 +366,8 @@ def retrieval_with_fusion(
         return hybrid_search(
             query, index, bm25, chunks, emb_model,
             top_k=top_k, pool=pool, alpha=alpha,
-            bm25_boost=bm25_boost, session_id=session_id
+            bm25_boost=bm25_boost, session_id=session_id,
+            query_embedding=query_embedding,
         )
 
     def _hybrid_search_with_overrides(
@@ -539,10 +561,12 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
     return out
 
 
-def try_canonical_answer(q_text: str, emb_model, threshold=0.85):
+def try_canonical_answer(q_text: str, emb_model, threshold=0.85, query_embedding=None):
     """Wrapper for core try_canonical_answer."""
     cfg = get_config()
-    return core_try_canonical_answer(q_text, emb_model, cfg.CANON_QA, threshold)
+    return core_try_canonical_answer(
+        q_text, emb_model, cfg.CANON_QA, threshold, query_embedding=query_embedding
+    )
 
 
 def decompose_query(llm, q):

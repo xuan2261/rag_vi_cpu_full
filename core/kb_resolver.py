@@ -36,7 +36,11 @@ def _encode_query(embedding, query: str) -> Optional[np.ndarray]:
     if embedding is None:
         return None
     try:
-        return np.asarray(embedding.encode(query), dtype=np.float32)
+        try:
+            vec = embedding.encode(query, normalize_embeddings=True)
+        except TypeError:
+            vec = embedding.encode(query)
+        return np.asarray(vec, dtype=np.float32).reshape(-1)
     except Exception:
         return None
 
@@ -149,6 +153,7 @@ def resolve_kb(
     search_fn: Optional[Callable] = None,
     rerank_fn: Optional[Callable] = None,
     top_k: int = 5,
+    query_embedding: Optional[np.ndarray] = None,
 ) -> ResolverDecision:
     """Drive the auto-routing fan-out and return what ``/ask`` should do next."""
     if not _is_auto_request(requested_kb):
@@ -156,7 +161,10 @@ def resolve_kb(
     if kb_router is None:
         return ResolverDecision(mode="explicit", kb_name="default")
 
-    query_emb = _encode_query(embedding, query)
+    if query_embedding is not None:
+        query_emb = np.asarray(query_embedding, dtype=np.float32).reshape(-1)
+    else:
+        query_emb = _encode_query(embedding, query)
 
     chitchat_decision = _try_chitchat(chitchat_gate, query, query_emb)
     if chitchat_decision is not None:

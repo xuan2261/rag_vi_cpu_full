@@ -7,6 +7,7 @@ routes.ask_streaming_handler.
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import re
@@ -15,11 +16,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+import numpy as np
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
-from core.cache import get_cache
+from core.cache import get_cache, get_embedding_cache
 from core.config_values import get_config
 from core.intent_classifier import get_intent_classifier
 from core.model_initializer import get_llm_inference_lock
@@ -231,6 +233,91 @@ def _classify_safe(question: str):
         return None
 
 
+def _accepts_kwarg(fn, name: str) -> bool:
+    """Return True if ``fn`` accepts keyword argument ``name`` or ``**kwargs``."""
+    try:
+        params = inspect.signature(fn).parameters
+        return name in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+    except (TypeError, ValueError):
+        return False
+
+
+def _make_query_encoder(
+    q_norm: str,
+    emb_model_getter,
+    emb_path: Optional[str],
+    initial_embedding=None,
+):
+    """Return a lazy single-encode closure memoizing the 1D float32 query embedding."""
+    box = [
+        np.asarray(initial_embedding, dtype=np.float32).reshape(-1)
+        if initial_embedding is not None
+        else None
+    ]
+
+    def get_q_emb() -> Optional[np.ndarray]:
+        if box[0] is not None:
+            return box[0]
+        emb_cache = None
+        use_model_id = False
+        model_id = emb_path or ""
+        try:
+            emb_cache = get_embedding_cache()
+            use_model_id = bool(getattr(emb_cache, "supports_model_id", False))
+            cached = (
+                emb_cache.get(q_norm, model_id=model_id)
+                if use_model_id
+                else emb_cache.get(q_norm)
+            )
+            if cached is not None:
+                box[0] = np.asarray(cached, dtype=np.float32).reshape(-1)
+                return box[0]
+        except Exception:
+            emb_cache = None
+        emb_model = emb_model_getter()
+        encode_fn = getattr(emb_model, "encode", None)
+        if emb_model is None or not callable(encode_fn):
+            return None
+        try:
+            raw = encode_fn([q_norm], normalize_embeddings=True)
+        except TypeError:
+            raw = encode_fn([q_norm])
+        vec = np.asarray(raw, dtype=np.float32).reshape(-1)
+        box[0] = vec
+        if emb_cache is not None:
+            try:
+                if use_model_id:
+                    emb_cache.put(q_norm, vec, model_id=model_id)
+                else:
+                    emb_cache.put(q_norm, vec)
+            except Exception:
+                pass
+        return vec
+
+    return get_q_emb
+
+
+def _call_canonical_safe(fn, q_norm: str, emb_model, query_embedding):
+    """Call try_canonical_answer, passing query_embedding only if supported."""
+    if query_embedding is not None and _accepts_kwarg(fn, "query_embedding"):
+        return fn(q_norm, emb_model, query_embedding=query_embedding)
+    return fn(q_norm, emb_model)
+
+
+def _call_do_retrieval_safe(
+    req, state, emb_model, llm, debug_session_id, classification, query_embedding
+):
+    """Call _do_retrieval, passing query_embedding only if supported."""
+    if query_embedding is not None and _accepts_kwarg(_do_retrieval, "query_embedding"):
+        return _do_retrieval(
+            req, state, emb_model, llm, debug_session_id, classification,
+            query_embedding=query_embedding,
+        )
+    return _do_retrieval(req, state, emb_model, llm, debug_session_id, classification)
+
+
 @router.post("/ask/stream")
 async def api_ask_stream(req: AskReq, request: Request):
     """Streaming RAG query endpoint with real-time LLM generation."""
@@ -308,6 +395,64 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
 
         rag_logger.info("ASK_STREAM", f"Streaming request - kb={req.kb} top_k={req.top_k}")
 
+        q_norm = normalize_text(req.question)
+        q_emb_initial = getattr(auto, "query_embedding", None)
+        emb_box = [None]
+
+        def _get_emb_model():
+            if emb_box[0] is None:
+                emb_box[0] = state.get_emb(req.emb_model) if req.emb_model else state.get_emb()
+            return emb_box[0]
+
+        get_q_emb = _make_query_encoder(
+            q_norm, _get_emb_model, req.emb_model or current_emb_path,
+            initial_embedding=q_emb_initial,
+        )
+
+        cache_scope = _build_cache_scope(req, state)
+        bypass_cache = _has_prior_history(req, state)
+        cache = None
+        kb_version = None
+
+        if bypass_cache:
+            rag_logger.info("CACHE", "Cache BYPASS - session has prior conversation history")
+        else:
+            try:
+                cache = get_cache()
+                kb_version = state.get_kb_version(req.kb)
+                cached_response, cache_type = await to_thread_safe(
+                    cache.get,
+                    query=req.question,
+                    kb=req.kb,
+                    kb_version=kb_version,
+                    cache_scope=cache_scope,
+                    query_embedding=q_emb_initial,
+                    embedding_fn=get_q_emb,
+                )
+                if cached_response:
+                    total_time = time.perf_counter() - request_start_time
+                    rag_logger.info("CACHE", f"Stream cache HIT ({cache_type}) - query: {req.question[:50]}...")
+                    rag_debugger.end_session(debug_session_id)
+                    public_cached = _public_cached_response(
+                        cached_response,
+                        include_debug=bool(getattr(req, "include_debug", False)),
+                    )
+                    public_cached["cache_hit"] = cache_type
+                    public_cached["metrics"] = {"total_time": total_time, "cache_type": cache_type}
+
+                    def cached_generator():
+                        yield f"data: {json.dumps({'type': 'complete', 'data': public_cached}, ensure_ascii=False)}\n\n"
+
+                    return StreamingResponse(
+                        cached_generator(),
+                        media_type="text/event-stream",
+                        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+                        background=_release_task,
+                    )
+                rag_logger.info("CACHE", f"Stream cache MISS - query: {req.question[:50]}...")
+            except Exception as e:
+                rag_logger.warning("CACHE", f"Stream cache lookup failed: {e}")
+
         rag_debugger.breakpoint(
             "request_start", session_id=debug_session_id,
             question=req.question, kb=req.kb, top_k=req.top_k,
@@ -321,7 +466,7 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
 
         # Load embedding model
         rag_logger.start_timer("model_loading")
-        emb_model = await to_thread_safe(state.get_emb, req.emb_model) if req.emb_model else await to_thread_safe(state.get_emb)
+        emb_model = await to_thread_safe(_get_emb_model)
         rag_logger.end_timer("model_loading", log_result=False)
 
         emb_model_info = ModelInfo(
@@ -335,9 +480,12 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
         )
         sessions_to_clean.append(emb_session_id)
 
-        q_norm = normalize_text(req.question)
-        canon = await to_thread_safe(state.try_canonical_answer, q_norm, emb_model)
+        q_emb = await to_thread_safe(get_q_emb)
+        canon = await to_thread_safe(
+            _call_canonical_safe, state.try_canonical_answer, q_norm, emb_model, q_emb
+        )
         if canon:
+            canon = sanitize_answer(canon)
             model_tracker.end_session(emb_session_id)
             total_time = rag_logger.end_timer("total_request", log_result=False)
             rag_logger.info("ASK_STREAM", f"Served from canonical QA - total_time={total_time:.3f}s")
@@ -355,7 +503,7 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
 
             rag_debugger.end_session(debug_session_id)
             return StreamingResponse(
-                canonical_generator(), media_type="text/plain",
+                canonical_generator(), media_type="text/event-stream",
                 headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
                 background=_release_task,
             )
@@ -364,7 +512,7 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
         llm = await to_thread_safe(state.get_llm, req.llm_model) if req.llm_model else await to_thread_safe(state.get_llm)
         classification = await to_thread_safe(_classify_safe, req.question)
         q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = await to_thread_safe(
-            _do_retrieval, req, state, emb_model, llm, debug_session_id, classification
+            _call_do_retrieval_safe, req, state, emb_model, llm, debug_session_id, classification, q_emb
         )
 
         if _retrieval_retry_exhausted(pipe_cfg) or _is_very_low_confidence_context(ctx_items):
@@ -455,6 +603,18 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
 
         rag_logger.info("ASK_STREAM", f"Context prepared - length={len(context)} chars")
 
+        def _put_stream_cache(payload: dict) -> None:
+            _cache = cache or get_cache()
+            _kb_ver = kb_version if kb_version is not None else state.get_kb_version(req.kb)
+            _cache.put(
+                query=req.question,
+                response=_cacheable_response(payload),
+                kb=req.kb,
+                kb_version=_kb_ver,
+                cache_scope=cache_scope,
+                query_embedding=q_emb,
+            )
+
         return StreamingResponse(
             create_streaming_response_generator_async(
                 request,
@@ -464,6 +624,7 @@ async def _build_stream_response(req: AskReq, request: Request, state, _release_
                 q=q, retrieval_time=retrieval_time, emb_session_id=emb_session_id,
                 llm_session_id=llm_session_id, request_start_time=request_start_time,
                 conversation_session=session,
+                cache_put_callback=(None if bypass_cache else _put_stream_cache),
             ),
             media_type="text/event-stream",
             headers={
@@ -505,21 +666,39 @@ def api_ask(req: AskReq, request: Request):
     rag_logger.start_timer("total_request")
     request_start_time = time.perf_counter()
 
+    q_norm = normalize_text(req.question)
+    q_emb_initial = getattr(auto, "query_embedding", None)
+    emb_box = [None]
+
+    def _get_emb_model():
+        if emb_box[0] is None:
+            emb_box[0] = state.get_emb(req.emb_model) if req.emb_model else state.get_emb()
+        return emb_box[0]
+
+    get_q_emb = _make_query_encoder(
+        q_norm, _get_emb_model, req.emb_model or current_emb_path,
+        initial_embedding=q_emb_initial,
+    )
+
     cache_scope = _build_cache_scope(req, state)
     bypass_cache = _has_prior_history(req, state)
+    cache = None
+    kb_version = None
 
     # Cache lookup (bypass for multi-turn follow-ups so LAN users never collide)
     if bypass_cache:
         rag_logger.info("CACHE", "Cache BYPASS - session has prior conversation history")
     else:
         try:
-            cache = get_cache(embedding_model=state.get_emb())
+            cache = get_cache()
             kb_version = state.get_kb_version(req.kb)
             cached_response, cache_type = cache.get(
                 query=req.question,
                 kb=req.kb,
                 kb_version=kb_version,
                 cache_scope=cache_scope,
+                query_embedding=q_emb_initial,
+                embedding_fn=get_q_emb,
             )
             if cached_response:
                 total_time = time.perf_counter() - request_start_time
@@ -550,7 +729,7 @@ def api_ask(req: AskReq, request: Request):
 
     # Load models
     rag_logger.start_timer("model_loading")
-    emb_model = state.get_emb(req.emb_model) if req.emb_model else state.get_emb()
+    emb_model = _get_emb_model()
     rag_logger.end_timer("model_loading", log_result=False)
 
     emb_model_info = ModelInfo(
@@ -563,8 +742,8 @@ def api_ask(req: AskReq, request: Request):
         {"question_length": len(req.question), "kb": req.kb, "top_k": req.top_k},
     )
 
-    q_norm = normalize_text(req.question)
-    canon = state.try_canonical_answer(q_norm, emb_model)
+    q_emb = get_q_emb()
+    canon = _call_canonical_safe(state.try_canonical_answer, q_norm, emb_model, q_emb)
     if canon:
         # H9-sec — canonical answers come from a curated source but pass
         # through the same sanitisation gate as RAG output for consistency.
@@ -583,8 +762,8 @@ def api_ask(req: AskReq, request: Request):
     classification = _classify_safe(req.question)
 
     # Retrieval
-    q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = _do_retrieval(
-        req, state, emb_model, llm, debug_session_id, classification
+    q, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg = _call_do_retrieval_safe(
+        req, state, emb_model, llm, debug_session_id, classification, q_emb
     )
 
     if _retrieval_retry_exhausted(pipe_cfg) or _is_very_low_confidence_context(ctx_items):
@@ -836,14 +1015,15 @@ def api_ask(req: AskReq, request: Request):
     # Cache the response (skip for multi-turn follow-ups)
     if not bypass_cache:
         try:
-            cache = get_cache()
-            kb_version = state.get_kb_version(req.kb)
-            cache.put(
+            _cache = cache or get_cache()
+            _kb_ver = kb_version if kb_version is not None else state.get_kb_version(req.kb)
+            _cache.put(
                 query=req.question,
                 response=_cacheable_response(response),
                 kb=req.kb,
-                kb_version=kb_version,
+                kb_version=_kb_ver,
                 cache_scope=cache_scope,
+                query_embedding=q_emb,
             )
         except Exception as e:
             rag_logger.warning("CACHE", f"Failed to cache response: {e}")

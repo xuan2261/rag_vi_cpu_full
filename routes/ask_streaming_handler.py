@@ -86,6 +86,7 @@ def create_streaming_response_generator(
     llm_session_id: str,
     request_start_time: float,
     conversation_session=None,
+    cache_put_callback=None,
 ) -> Iterator[str]:
     """Generator for streaming LLM response, yields JSON-encoded SSE chunks.
 
@@ -419,6 +420,12 @@ def create_streaming_response_generator(
             }
         else:
             rag_debugger.end_session(debug_session_id)
+
+        if cache_put_callback is not None and ans:
+            try:
+                cache_put_callback(final_data["data"])
+            except Exception as _cache_err:
+                rag_logger.warning("STREAMING", f"Cache put callback failed: {_cache_err}")
 
         yield f"data: {json.dumps(final_data, ensure_ascii=False)}\n\n"
 

@@ -120,6 +120,8 @@ class RAGCache:
         kb: str,
         kb_version: Optional[str] = None,
         cache_scope: str = "",
+        query_embedding: Optional[np.ndarray] = None,
+        embedding_fn=None,
     ) -> Tuple[Optional[Dict[str, Any]], str]:
         """
         Look up query in cache.
@@ -138,7 +140,7 @@ class RAGCache:
                 if self._kb_versions[kb] != kb_version:
                     self._invalidate_kb(kb)
 
-            # Tier 1: Exact match
+            # Tier 1: Exact match (zero encoding)
             hash_key = self._hash_query(query, kb, cache_scope=cache_scope)
             if hash_key in self._exact_cache:
                 entry = self._exact_cache[hash_key]
@@ -152,7 +154,25 @@ class RAGCache:
 
             # Tier 2: Semantic match
             if self._semantic_embeddings is not None and len(self._semantic_entries) > 0:
-                query_emb = self._get_embedding(query)
+                if query_embedding is not None:
+                    query_emb = np.asarray(query_embedding, dtype=np.float32).reshape(-1)
+                elif embedding_fn is not None:
+                    try:
+                        raw_emb = embedding_fn()
+                        query_emb = (
+                            np.asarray(raw_emb, dtype=np.float32).reshape(-1)
+                            if raw_emb is not None
+                            else None
+                        )
+                    except Exception:
+                        import logging
+                        logging.getLogger(__name__).debug(
+                            "Non-critical: failed to get embedding from embedding_fn",
+                            exc_info=True,
+                        )
+                        query_emb = None
+                else:
+                    query_emb = self._get_embedding(query)
                 if query_emb is not None:
                     # Cosine similarity (embeddings are normalized)
                     similarities = np.dot(self._semantic_embeddings, query_emb)
@@ -180,6 +200,7 @@ class RAGCache:
         kb: str,
         kb_version: str,
         cache_scope: str = "",
+        query_embedding: Optional[np.ndarray] = None,
     ) -> None:
         """Store response in cache."""
         if not self.enabled:
@@ -194,7 +215,10 @@ class RAGCache:
             self._kb_versions[kb] = kb_version
 
             # Create entry
-            embedding = self._get_embedding(query)
+            if query_embedding is not None:
+                embedding = np.asarray(query_embedding, dtype=np.float32).reshape(-1)
+            else:
+                embedding = self._get_embedding(query)
             entry = CacheEntry(
                 query=query,
                 response=safe_response,

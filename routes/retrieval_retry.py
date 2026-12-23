@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+
 
 _SCORE_FIELD_PRIORITY = ("rerank_score", "score", "rrf_score")
 
@@ -122,8 +124,23 @@ def public_query_expansion_metadata(metadata: dict | None) -> dict:
     return {key: metadata[key] for key in public_keys if key in metadata}
 
 
+def _call_hybrid_search(fn, *args, query_embedding=None, **kwargs):
+    """Call hybrid_search, passing query_embedding only when fn accepts it."""
+    if query_embedding is not None:
+        try:
+            params = inspect.signature(fn).parameters
+            if "query_embedding" in params or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+            ):
+                kwargs["query_embedding"] = query_embedding
+        except (TypeError, ValueError):
+            pass
+    return fn(*args, **kwargs)
+
+
 def run_standard_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
-                           debug_session_id, config, pipe_cfg, profile=None):
+                           debug_session_id, config, pipe_cfg, profile=None,
+                           query_embedding=None):
     """Run one standard retrieval attempt with optional retry profile overrides."""
     base_fetch_top_k = min(req.top_k * 3, config.RERANKER_MAX_CANDIDATES)
     fetch_top_k = base_fetch_top_k
@@ -141,10 +158,11 @@ def run_standard_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
         alpha = profile["alpha"]
         bm25_boost = profile["bm25_boost"]
 
-    ctx_items = state.hybrid_search(
+    ctx_items = _call_hybrid_search(
+        state.hybrid_search,
         q_norm, index, bm25, chunks, emb_model,
         top_k=fetch_top_k, pool=pool, session_id=debug_session_id,
-        alpha=alpha, bm25_boost=bm25_boost,
+        alpha=alpha, bm25_boost=bm25_boost, query_embedding=query_embedding,
     )
     if req.use_reranker:
         ctx_items = state.rerank_passages(

@@ -112,6 +112,13 @@ class RAGConfig:
         self.TOP_P = safe_float("TOP_P", 0.9)                   # Top-p sampling (nucleus sampling)
         self.REPEAT_PENALTY = safe_float("REPEAT_PENALTY", 1.15) # Phat lap tu (tang tu 1.05 de chong lap noi dung khi LLM liet ke roi tom tat lai)
 
+        # --- Backend selection (auto / llama_server / onnx) ---
+        self.LLM_BACKEND = safe_str("LLM_BACKEND", "auto").lower()
+        self.LLAMA_SERVER_URL = safe_str("LLAMA_SERVER_URL", "")
+        self.EMBEDDING_BACKEND = safe_str("EMBEDDING_BACKEND", "auto").lower()
+        self.RERANKER_BACKEND = safe_str("RERANKER_BACKEND", "auto").lower()
+        self.ONNX_QUANT_PREFERENCE = safe_str("ONNX_QUANT_PREFERENCE", "int8").lower()
+
         # --- Model-specific generation profiles ---
         # Override defaults theo model dang dung (detect tu llm_path)
         # Format: substring_in_path -> {param overrides}

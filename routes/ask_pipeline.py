@@ -80,7 +80,7 @@ def _low_confidence_not_found_answer() -> str:
     )
 
 
-def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=None):
+def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=None, query_embedding=None):
     """Shared retrieval logic for sync and stream endpoints.
 
     When ``classification`` is provided, a confident corpus-backed intent may
@@ -118,7 +118,7 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     else:
         ctx_items, fetch_top_k = _run_standard_retrieval(
             req, state, q_norm, index, bm25, chunks, emb_model,
-            debug_session_id, config, pipe_cfg,
+            debug_session_id, config, pipe_cfg, query_embedding=query_embedding,
         )
         retry_reason = _retry_reason(ctx_items, config.RETRIEVAL_RETRY_MIN_SCORE)
         pipe_cfg["retrieval_retry"] = {
@@ -130,7 +130,7 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
             retry_profile = _select_retry_profile(req.question, pipe_cfg, config)
             retry_ctx_items, retry_fetch_top_k = _run_standard_retrieval(
                 req, state, q_norm, index, bm25, chunks, emb_model,
-                debug_session_id, config, pipe_cfg, retry_profile,
+                debug_session_id, config, pipe_cfg, retry_profile, query_embedding=query_embedding,
             )
             expansion_used = False
             expansion_variants = []
