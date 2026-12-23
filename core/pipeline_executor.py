@@ -327,7 +327,19 @@ def hybrid_search(
     else:
         top = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:top_k]
 
-    items = [chunks[i] for i, _ in top if i < len(chunks)]
+    items = []
+    for i, final_sc in top:
+        if i < len(chunks):
+            item = dict(chunks[i])
+            item["rrf_score"] = float(final_sc)
+            item["_hybrid_signals"] = {
+                "rrf_score": float(final_sc),
+                "faiss_score": float(fa_map.get(i, 0.0)),
+                "bm25_score": float(bm_map.get(i, 0.0)),
+                "faiss_rank": fa_ranks.get(i),
+                "bm25_rank": bm_ranks.get(i),
+            }
+            items.append(item)
     t3 = time.perf_counter()
 
     rag_debugger.breakpoint(

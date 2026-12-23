@@ -165,9 +165,20 @@ def run_standard_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
         alpha=alpha, bm25_boost=bm25_boost, query_embedding=query_embedding,
     )
     if req.use_reranker:
-        ctx_items = state.rerank_passages(
-            q_norm, ctx_items, top_k=fetch_top_k, session_id=debug_session_id
+        from core.adaptive_fast_path import apply_fast_path_scores, evaluate_fast_path
+        skip_rerank, fp_reason = evaluate_fast_path(
+            q_norm,
+            ctx_items,
+            intent_name=pipe_cfg.get("intent"),
+            enabled=(profile is None and bool(getattr(config, "ADAPTIVE_FAST_PATH_ENABLED", True))),
         )
+        pipe_cfg["fast_path"] = {"reranker_skipped": skip_rerank, "reason": fp_reason}
+        if skip_rerank:
+            ctx_items = apply_fast_path_scores(ctx_items, top_k=fetch_top_k, reason=fp_reason)
+        else:
+            ctx_items = state.rerank_passages(
+                q_norm, ctx_items, top_k=fetch_top_k, session_id=debug_session_id
+            )
         ctx_items = state.reorder_context(ctx_items)
     return ctx_items, fetch_top_k
 

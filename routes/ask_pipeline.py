@@ -240,6 +240,13 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     rag_logger.start_timer("context_formatting")
     llm_path = req.llm_model or state.current_llm_path or ""
     budget = config.get_context_budget_for_model(llm_path)
+    if getattr(config, "PARENT_CHILD_EXPANSION_ENABLED", True) and chunks:
+        from core.parent_child_expander import expand_to_parent_articles
+        ctx_items = expand_to_parent_articles(
+            ctx_items, chunks,
+            max_passage_chars=min(config.MAX_PASSAGE_CHARS, 2400),
+            max_total_chars=budget["max_context_tokens"] * 3,
+        )
     context = format_context(
         ctx_items,
         max_tokens=budget["max_context_tokens"],

@@ -210,6 +210,8 @@ class RAGConfig:
         self.SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS = safe_int(
             "SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS", 2
         )
+        self.PARENT_CHILD_EXPANSION_ENABLED = safe_bool("PARENT_CHILD_EXPANSION_ENABLED", True)
+        self.ADAPTIVE_FAST_PATH_ENABLED = safe_bool("ADAPTIVE_FAST_PATH_ENABLED", True)
 
         # --- Processing ---
         self.STRICT_MODE = safe_bool("STRICT_MODE", False)   # Che do nghiem ngat (chi tra loi khi du can cu)
