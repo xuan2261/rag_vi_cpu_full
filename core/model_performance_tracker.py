@@ -93,10 +93,19 @@ class ModelPerformanceTracker:
     def register_model(self, model_info: ModelInfo) -> str:
         """Register a new model for tracking"""
         model_id = model_info.get_id()
-        
+
         with self.lock:
+            existing = self.models.get(model_id)
+            if (
+                existing is not None
+                and model_id in self.benchmarks
+                and (existing.name, existing.path, existing.type, existing.size_bytes)
+                == (model_info.name, model_info.path, model_info.type, model_info.size_bytes)
+            ):
+                return model_id
+
             self.models[model_id] = model_info
-            
+
             if model_id not in self.benchmarks:
                 self.benchmarks[model_id] = ModelBenchmark(
                     model_id=model_id,
@@ -105,10 +114,10 @@ class ModelPerformanceTracker:
                     benchmark_date=datetime.now().isoformat(),
                     total_requests=0
                 )
-        
+
         self.save_data(force=True)
         return model_id
-    
+
     def start_session(self, model_id: str, session_type: str, context: Dict[str, Any] = None) -> str:
         """Start a performance tracking session"""
         with self.lock:
@@ -121,43 +130,44 @@ class ModelPerformanceTracker:
                 "start_cpu": psutil.cpu_percent(),
                 "context": context or {}
             }
-        
+
         return session_id
-    
+
     def end_session(self, session_id: str, additional_metrics: Dict[str, float] = None) -> Dict[str, float]:
         """End a performance tracking session and record metrics"""
-        if session_id not in self.active_sessions:
-            return {}
-        
-        session = self.active_sessions[session_id]
+        with self.lock:
+            session = self.active_sessions.pop(session_id, None)
+            if session is None:
+                return {}
+
         end_time = time.perf_counter()
         end_memory = psutil.virtual_memory().percent
         end_cpu = psutil.cpu_percent()
-        
+
         # Calculate basic metrics
         metrics = {
             "response_time": end_time - session["start_time"],
             "memory_usage": max(end_memory, session["start_memory"]),
             "cpu_usage": max(end_cpu, session["start_cpu"]),
         }
-        
+
         # Add additional metrics
         if additional_metrics:
             metrics.update(additional_metrics)
-        
+
         # Record metrics
         model_id = session["model_id"]
         timestamp = datetime.now().isoformat()
-        
+
         with self.lock:
             if model_id in self.benchmarks:
                 benchmark = self.benchmarks[model_id]
                 benchmark.total_requests += 1
-                
+
                 for metric_type, value in metrics.items():
                     if metric_type not in benchmark.metrics:
                         benchmark.metrics[metric_type] = []
-                    
+
                     metric = PerformanceMetric(
                         timestamp=timestamp,
                         model_id=model_id,
@@ -165,16 +175,13 @@ class ModelPerformanceTracker:
                         value=value,
                         context=session["context"]
                     )
-                    
+
                     benchmark.metrics[metric_type].append(metric)
-                    
+
                     # Keep only last 1000 metrics per type
                     if len(benchmark.metrics[metric_type]) > 1000:
                         benchmark.metrics[metric_type] = benchmark.metrics[metric_type][-1000:]
-            
-            # Remove session
-            del self.active_sessions[session_id]
-        
+
         self.save_data()
         return metrics
     

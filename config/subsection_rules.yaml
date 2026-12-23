@@ -45,9 +45,25 @@ rules:
     text_all: ["giao vien"]
     text_none: ["giang vien"]
 
-  - id: skip-non-cntt-exemption
+  - id: skip-non-cntt-exemption-full
     action: skip
-    query_all: ["dieu kien"]
+    query_all: ["dieu kien", "cong nghe thong tin"]
+    query_any: ["mien", "khong can"]
+    query_none: ["ngoai ngu"]
+    text_any: ["cong nghe thong tin", "cntt", "tin hoc", "dieu kien"]
+    text_none: ["mien dieu kien ve cong nghe thong tin"]
+
+  - id: skip-non-cntt-exemption-abbr
+    action: skip
+    query_all: ["dieu kien", "cntt"]
+    query_any: ["mien", "khong can"]
+    query_none: ["ngoai ngu"]
+    text_any: ["cong nghe thong tin", "cntt", "tin hoc", "dieu kien"]
+    text_none: ["mien dieu kien ve cong nghe thong tin"]
+
+  - id: skip-non-cntt-exemption-tinhoc
+    action: skip
+    query_all: ["dieu kien", "tin hoc"]
     query_any: ["mien", "khong can"]
     query_none: ["ngoai ngu"]
     text_any: ["cong nghe thong tin", "cntt", "tin hoc", "dieu kien"]

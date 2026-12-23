@@ -1,0 +1,1983 @@
+[
+  {
+    "id": "retake_conditions",
+    "question": "Điều kiện học viên thi lại là gì?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "thi lại",
+      "dưới 5,0"
+    ],
+    "must_not_contain": [
+      "học bù",
+      "tự nguyện"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exact-article",
+      "education"
+    ]
+  },
+  {
+    "id": "exam_eligibility",
+    "question": "Điều kiện tham dự thi học phần là gì?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "80%",
+      "5,0",
+      "dự thi kết thúc học phần"
+    ],
+    "must_not_contain": [
+      "tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exact-article",
+      "education"
+    ]
+  },
+  {
+    "id": "graduation_exam_conditions",
+    "question": "Điều kiện được dự thi tốt nghiệp là gì?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 25"
+    ],
+    "must_contain": [
+      "khóa luận tốt nghiệp",
+      "điều kiện"
+    ],
+    "must_not_contain": [
+      "thi lại học phần"
+    ],
+    "allowed_citations": [
+      "Điều 25"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "graduation",
+      "education"
+    ]
+  },
+  {
+    "id": "learning_makeup_scope",
+    "question": "Khi nào học viên phải học bù hoặc học lại?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 7"
+    ],
+    "must_contain": [
+      "học bù",
+      "học lại"
+    ],
+    "must_not_contain": [
+      "giảng viên chính"
+    ],
+    "allowed_citations": [
+      "Điều 7"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "education",
+      "exact-article"
+    ]
+  },
+  {
+    "id": "late_exam_entry",
+    "question": "Học viên đến chậm giờ thi bao lâu thì không được vào phòng thi?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "15 phút",
+      "không được vào phòng thi"
+    ],
+    "must_not_contain": [
+      "thi tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "fact",
+      "education"
+    ]
+  },
+  {
+    "id": "graduation_recognition",
+    "question": "Xét tốt nghiệp và công nhận tốt nghiệp được quy định thế nào?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 29"
+    ],
+    "must_contain": [
+      "xét tốt nghiệp",
+      "công nhận tốt nghiệp"
+    ],
+    "must_not_contain": [
+      "giảng viên"
+    ],
+    "allowed_citations": [
+      "Điều 29"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "graduation",
+      "multi-hop"
+    ]
+  },
+  {
+    "id": "course_exam_question_storage",
+    "question": "Ra đề thi, coi thi, chấm thi và lưu trữ bài thi quy định ở đâu?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 11"
+    ],
+    "must_contain": [
+      "ra đề thi",
+      "coi thi",
+      "chấm thi"
+    ],
+    "must_not_contain": [
+      "khóa luận"
+    ],
+    "allowed_citations": [
+      "Điều 11"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exact-article",
+      "education"
+    ]
+  },
+  {
+    "id": "starter_lecturer_time",
+    "question": "Thời gian tập sự cho giảng viên mới là bao lâu?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 19",
+      "Điều 23",
+      "Điều 26"
+    ],
+    "must_contain": [
+      "giảng viên",
+      "tập sự"
+    ],
+    "must_not_contain": [
+      "học viên"
+    ],
+    "allowed_citations": [
+      "Điều 19",
+      "Điều 23",
+      "Điều 26"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "comparison",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "lecturer_main_academy",
+    "question": "Tiêu chuẩn giảng viên chính học viện chuyên ngành là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 20"
+    ],
+    "must_contain": [
+      "giảng viên chính",
+      "học viện chuyên ngành"
+    ],
+    "must_not_contain": [
+      "trường cao đẳng"
+    ],
+    "allowed_citations": [
+      "Điều 20"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "lecturer_main_university",
+    "question": "Giảng viên chính trường sĩ quan, trường đại học cần tiêu chuẩn gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 23"
+    ],
+    "must_contain": [
+      "giảng viên chính",
+      "trường sĩ quan",
+      "trường đại học"
+    ],
+    "must_not_contain": [
+      "học viện chuyên ngành"
+    ],
+    "allowed_citations": [
+      "Điều 23"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "lecturer_main_college",
+    "question": "Giảng viên chính trường cao đẳng có tiêu chuẩn gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 26"
+    ],
+    "must_contain": [
+      "giảng viên chính",
+      "trường cao đẳng"
+    ],
+    "must_not_contain": [
+      "trường sĩ quan"
+    ],
+    "allowed_citations": [
+      "Điều 26"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "senior_lecturer_rank",
+    "question": "Điều kiện để trở thành giảng viên cao cấp là gì?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 21",
+      "Điều 24",
+      "Điều 27"
+    ],
+    "must_contain": [
+      "giảng viên cao cấp"
+    ],
+    "must_not_contain": [
+      "giảng viên chính"
+    ],
+    "allowed_citations": [
+      "Điều 21",
+      "Điều 24",
+      "Điều 27"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "comparison",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "researcher_main_rank",
+    "question": "Nghiên cứu viên chính cần tiêu chuẩn gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 11"
+    ],
+    "must_contain": [
+      "nghiên cứu viên chính"
+    ],
+    "must_not_contain": [
+      "giảng viên chính"
+    ],
+    "allowed_citations": [
+      "Điều 11"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "researcher_senior_rank",
+    "question": "Nghiên cứu viên cao cấp cần tiêu chuẩn gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 12"
+    ],
+    "must_contain": [
+      "nghiên cứu viên cao cấp"
+    ],
+    "must_not_contain": [
+      "giảng viên cao cấp"
+    ],
+    "allowed_citations": [
+      "Điều 12"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "lecturer_responsibilities",
+    "question": "Trách nhiệm của giảng viên là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 19",
+      "Điều 23",
+      "Điều 26"
+    ],
+    "must_contain": [
+      "giảng viên",
+      "trách nhiệm"
+    ],
+    "must_not_contain": [
+      "học viên có trách nhiệm"
+    ],
+    "allowed_citations": [
+      "Điều 19",
+      "Điều 23",
+      "Điều 26"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "object-filter",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "truong_khoa_scope",
+    "question": "Trưởng khoa có nhiệm vụ gì?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "Điều 101"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "off-topic",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "technical_task_levels",
+    "question": "Phân cấp đề tài, nhiệm vụ khoa học, nhiệm vụ kỹ thuật quy định ở đâu?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 6"
+    ],
+    "must_contain": [
+      "phân cấp",
+      "nhiệm vụ khoa học"
+    ],
+    "must_not_contain": [
+      "thi học phần"
+    ],
+    "allowed_citations": [
+      "Điều 6"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "technical",
+      "exact-article"
+    ]
+  },
+  {
+    "id": "paraphrase_exam_eligibility",
+    "question": "Muốn được vào phòng thi kết thúc môn thì học viên cần đáp ứng gì?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "80%",
+      "5,0"
+    ],
+    "must_not_contain": [
+      "xét tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "paraphrase",
+      "legal",
+      "education"
+    ]
+  },
+  {
+    "id": "typo_retake_condition",
+    "question": "Dieu kien hoc vien thi lai hoc phan la gi?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "thi lại",
+      "dưới 5,0"
+    ],
+    "must_not_contain": [
+      "giảng viên"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "typo",
+      "accentless",
+      "education"
+    ]
+  },
+  {
+    "id": "wrong_kb_training_question",
+    "question": "Điều kiện thi lại học phần là gì?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "Điều 9. Thi kết thúc học phần"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "wrong-kb",
+      "education"
+    ]
+  },
+  {
+    "id": "wrong_kb_rank_question",
+    "question": "Tiêu chuẩn giảng viên chính học viện chuyên ngành là gì?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "Điều 20. Giảng viên chính"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "wrong-kb",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "off_topic_weather",
+    "question": "Hôm nay thời tiết ở Hà Nội thế nào?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "thi lại",
+      "giảng viên"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "off-topic"
+    ]
+  },
+  {
+    "id": "daotao_d4_semesters_and_summer",
+    "question": "Một năm học có mấy học kì chính và học kì hè được tổ chức nhằm mục đích gì?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 4"
+    ],
+    "must_contain": [
+      "02 học kì chính",
+      "học kì hè",
+      "học bù",
+      "học lại"
+    ],
+    "must_not_contain": [
+      "bảo lưu kết quả học tập"
+    ],
+    "allowed_citations": [
+      "Điều 4"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "fact",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d6_lesson_plan_approval",
+    "question": "Bài giảng, kế hoạch giảng bài phải được phê duyệt trước thời gian giảng bài ít nhất bao lâu?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 6"
+    ],
+    "must_contain": [
+      "03 ngày làm việc",
+      "phê duyệt"
+    ],
+    "must_not_contain": [
+      "07 ngày làm việc"
+    ],
+    "allowed_citations": [
+      "Điều 6"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "deadline",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d7_makeup_threshold_and_time",
+    "question": "Học bù áp dụng khi học viên vắng bao nhiêu phần trăm số tiết và thời gian học bù tính như thế nào?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 7"
+    ],
+    "must_contain": [
+      "20%",
+      "học bù",
+      "số giờ đã vắng học"
+    ],
+    "must_not_contain": [
+      "15 phút"
+    ],
+    "allowed_citations": [
+      "Điều 7"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "numeric",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d7_retake_duration_and_fee",
+    "question": "Thời gian học lại bằng bao nhiêu phần trăm số tiết học phần và đối tượng nào được trừ lệ phí học lại?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 7"
+    ],
+    "must_contain": [
+      "50%",
+      "học lại",
+      "học viên quốc tế",
+      "lệ phí"
+    ],
+    "must_not_contain": [
+      "15 phút"
+    ],
+    "allowed_citations": [
+      "Điều 7"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "numeric",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d7_intensive_foreign_language",
+    "question": "Học tăng cường ngoại ngữ áp dụng trước khi học chương trình chính khóa bậc nào?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 7"
+    ],
+    "must_contain": [
+      "Bậc 3",
+      "học tăng cường",
+      "tự nguyện"
+    ],
+    "must_not_contain": [
+      "khóa luận tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 7"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "foreign-language",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d8_check_count_two_credits",
+    "question": "Học phần có khối lượng từ 02 tín chỉ trở lên phải có ít nhất bao nhiêu điểm kiểm tra?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 8"
+    ],
+    "must_contain": [
+      "02 tín chỉ",
+      "kiểm tra thường xuyên",
+      "kiểm tra định kì"
+    ],
+    "must_not_contain": [
+      "lưu ban"
+    ],
+    "allowed_citations": [
+      "Điều 8"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "numeric",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d9_score_classification",
+    "question": "Xếp loại kết quả học phần theo thang điểm 10 gồm các mức điểm nào?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 9"
+    ],
+    "must_contain": [
+      "9,0",
+      "8,0",
+      "7,0",
+      "5,0",
+      "4,0"
+    ],
+    "must_not_contain": [
+      "thủ khoa"
+    ],
+    "allowed_citations": [
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "grading",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d10_exam_bank_open_questions",
+    "question": "Ngân hàng đề thi kết thúc học phần phải có tối thiểu bao nhiêu câu hỏi mở và bao nhiêu đề tự luận?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 10"
+    ],
+    "must_contain": [
+      "20%",
+      "câu hỏi mở",
+      "15 đề",
+      "30 câu hỏi"
+    ],
+    "must_not_contain": [
+      "học bổng"
+    ],
+    "allowed_citations": [
+      "Điều 10"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "numeric",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d11_grading_deadline_and_retention",
+    "question": "Thời hạn công bố điểm đánh giá học phần và thời gian lưu trữ bài thi tối thiểu là bao lâu?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 11"
+    ],
+    "must_contain": [
+      "07 ngày làm việc",
+      "01 năm",
+      "lưu trữ"
+    ],
+    "must_not_contain": [
+      "03 ngày làm việc"
+    ],
+    "allowed_citations": [
+      "Điều 11"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "deadline",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d12_formula_theory_course",
+    "question": "Công thức tính điểm đánh giá học phần (ĐHP) đối với học phần lý thuyết hoặc có cả lý thuyết, thực hành, thí nghiệm là gì?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 12"
+    ],
+    "must_contain": [
+      "0,1",
+      "0,4",
+      "0,5",
+      "ĐTĐ",
+      "ĐTX",
+      "ĐKT"
+    ],
+    "must_not_contain": [
+      "lưu ban"
+    ],
+    "allowed_citations": [
+      "Điều 12"
+    ],
+    "answerable": true,
+    "tags": [
+      "formula",
+      "table",
+      "grading",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d12_formula_practice_course",
+    "question": "Công thức tính điểm đánh giá học phần (ĐHP) đối với học phần chỉ có thực hành, thí nghiệm, BTL hoặc ĐA là gì?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 12"
+    ],
+    "must_contain": [
+      "0,1",
+      "0,9",
+      "ĐTĐ",
+      "ĐTH"
+    ],
+    "must_not_contain": [
+      "lưu ban"
+    ],
+    "allowed_citations": [
+      "Điều 12"
+    ],
+    "answerable": true,
+    "tags": [
+      "formula",
+      "table",
+      "grading",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d12_gpa_formula_and_ranking",
+    "question": "Công thức tính điểm trung bình học tập A của học kì, năm học hoặc khóa học được quy định và làm tròn thế nào?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 12"
+    ],
+    "must_contain": [
+      "điểm trung bình học tập",
+      "ai",
+      "ki",
+      "tín chỉ",
+      "hai chữ số thập phân"
+    ],
+    "must_not_contain": [
+      "không làm tròn"
+    ],
+    "allowed_citations": [
+      "Điều 12"
+    ],
+    "answerable": true,
+    "tags": [
+      "formula",
+      "table",
+      "gpa",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d12_excellent_semester_criteria",
+    "question": "Điều kiện xếp loại kết quả học tập học kì, năm học loại xuất sắc và loại giỏi khác nhau ra sao?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 12"
+    ],
+    "must_contain": [
+      "9,00",
+      "7,50",
+      "8,00",
+      "6,50",
+      "thi lại"
+    ],
+    "must_not_contain": [
+      "bảo lưu"
+    ],
+    "allowed_citations": [
+      "Điều 12"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "grading",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d13_olympic_bonus_points",
+    "question": "Học viên đạt giải Nhất, Nhì, Ba thi Olympic được quy đổi điểm miễn thi hoặc cộng điểm thưởng bao nhiêu?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 13"
+    ],
+    "must_contain": [
+      "03 học phần",
+      "9,5",
+      "2,5",
+      "2,0",
+      "1,5"
+    ],
+    "must_not_contain": [
+      "trừ 25%"
+    ],
+    "allowed_citations": [
+      "Điều 13"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "numeric",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d14_valedictorian_exclusions",
+    "question": "Điều kiện công nhận danh hiệu Học viên thủ khoa khóa học và những đối tượng nào không được xét?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 14"
+    ],
+    "must_contain": [
+      "thủ khoa",
+      "lưu ban",
+      "học viên quốc tế",
+      "lần thứ nhất"
+    ],
+    "must_not_contain": [
+      "thời gian tập sự"
+    ],
+    "allowed_citations": [
+      "Điều 14"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "object-filter",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d15_deferral_and_expulsion",
+    "question": "Thời hạn bảo lưu kết quả học tập tối đa bao lâu và mức điểm năm học nào dẫn đến buộc thôi học?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 15"
+    ],
+    "must_contain": [
+      "02 năm",
+      "bảo lưu",
+      "dưới 4,0",
+      "buộc thôi học"
+    ],
+    "must_not_contain": [
+      "giảng viên chính"
+    ],
+    "allowed_citations": [
+      "Điều 15"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "deadline",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d18_exam_violation_penalties",
+    "question": "Quy định trừ điểm và đình chỉ thi đối với học viên vi phạm quy chế thi kết thúc học phần như thế nào?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 18"
+    ],
+    "must_contain": [
+      "25%",
+      "50%",
+      "đình chỉ thi",
+      "0 điểm"
+    ],
+    "must_not_contain": [
+      "cộng 0,5 điểm"
+    ],
+    "allowed_citations": [
+      "Điều 18"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "discipline",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d25_thesis_quota_and_gpa",
+    "question": "Điều kiện điểm trung bình và tỷ lệ học viên được làm khóa luận tốt nghiệp (KLTN) hàng năm là bao nhiêu?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 25"
+    ],
+    "must_contain": [
+      "7,00",
+      "20%",
+      "Bậc 3/6",
+      "khóa luận tốt nghiệp"
+    ],
+    "must_not_contain": [
+      "giảm đi một bậc"
+    ],
+    "allowed_citations": [
+      "Điều 25"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "graduation",
+      "numeric",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d30_graduation_gpa_formula",
+    "question": "Công thức tính điểm trung bình tốt nghiệp B và các trường hợp bị giảm một bậc xếp hạng tốt nghiệp là gì?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 30"
+    ],
+    "must_contain": [
+      "điểm trung bình tốt nghiệp",
+      "hai chữ số thập phân",
+      "không làm tròn",
+      "giảm đi một bậc",
+      "5%"
+    ],
+    "must_not_contain": [
+      "0,4 ĐTX"
+    ],
+    "allowed_citations": [
+      "Điều 30"
+    ],
+    "answerable": true,
+    "tags": [
+      "formula",
+      "table",
+      "gpa",
+      "graduation",
+      "education"
+    ]
+  },
+  {
+    "id": "daotao_d31_certificate_when_expired",
+    "question": "Học viên hết thời gian tối đa hoàn thành chương trình đào tạo nhưng vẫn không đủ điều kiện xét tốt nghiệp được cấp gì?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 31"
+    ],
+    "must_contain": [
+      "giấy chứng nhận",
+      "học phần đã học"
+    ],
+    "must_not_contain": [
+      "bằng tiến sĩ"
+    ],
+    "allowed_citations": [
+      "Điều 31"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "graduation",
+      "education"
+    ]
+  },
+  {
+    "id": "chucdanh_d5_general_conditions",
+    "question": "Điều kiện về kỷ luật trong 01 năm cuối và việc xét Giảng viên cao cấp cho Giáo sư, Phó Giáo sư quy định thế nào?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 5"
+    ],
+    "must_contain": [
+      "01 năm",
+      "khiển trách",
+      "Giáo sư",
+      "Phó Giáo sư",
+      "Giảng viên cao cấp"
+    ],
+    "must_not_contain": [
+      "học bù"
+    ],
+    "allowed_citations": [
+      "Điều 5"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d6_project_levels",
+    "question": "Đề tài, nhiệm vụ khoa học, nhiệm vụ kỹ thuật được phân thành mấy cấp và gồm những cấp nào?",
+    "kb": "chucdanh",
+    "intent": "technical",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 6"
+    ],
+    "must_contain": [
+      "3",
+      "Cấp Quốc gia",
+      "Cấp bộ",
+      "Cấp cơ sở"
+    ],
+    "must_not_contain": [
+      "thi tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 6"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exact-article",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d7_foreign_language_it_exemptions",
+    "question": "Những trường hợp nào được miễn điều kiện về ngoại ngữ và công nghệ thông tin khi xét duyệt chức danh?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 7"
+    ],
+    "must_contain": [
+      "52 tuổi",
+      "47 tuổi",
+      "trung cấp công nghệ thông tin",
+      "Giáo sư"
+    ],
+    "must_not_contain": [
+      "học tăng cường"
+    ],
+    "allowed_citations": [
+      "Điều 7"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "exemption",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d8_conversion_points_coauthors",
+    "question": "Cách chia điểm quy đổi cho tác giả chính khi có 2, 3 hoặc hơn 3 tác giả và quy định trùng lặp nội dung?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 8"
+    ],
+    "must_contain": [
+      "30%",
+      "2/3",
+      "1/2",
+      "1/3",
+      "tác giả chính"
+    ],
+    "must_not_contain": [
+      "50% số tiết"
+    ],
+    "allowed_citations": [
+      "Điều 8"
+    ],
+    "answerable": true,
+    "tags": [
+      "legal",
+      "numeric",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d10_researcher_entry",
+    "question": "Tiêu chuẩn chức danh Nghiên cứu viên (ngạch khởi đầu) về bằng cấp, thời gian công tác và ngoại ngữ là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 10"
+    ],
+    "must_contain": [
+      "đại học",
+      "02 năm",
+      "bậc 2",
+      "công nghệ thông tin cơ bản"
+    ],
+    "must_not_contain": [
+      "Nghiên cứu viên cao cấp",
+      "bậc 4"
+    ],
+    "allowed_citations": [
+      "Điều 10"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "entry",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d11_researcher_main_exact",
+    "question": "Tiêu chuẩn chức danh Nghiên cứu viên chính về bằng cấp, thời gian giữ ngạch, ngoại ngữ và điểm quy đổi là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 11"
+    ],
+    "must_contain": [
+      "thạc sĩ",
+      "09 năm",
+      "bậc 3",
+      "4,5 điểm"
+    ],
+    "must_not_contain": [
+      "bậc 4",
+      "6,0 điểm"
+    ],
+    "allowed_citations": [
+      "Điều 11"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "main",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d12_researcher_senior_exact",
+    "question": "Tiêu chuẩn chức danh Nghiên cứu viên cao cấp về bằng cấp, thời gian giữ ngạch, ngoại ngữ và bài báo ISI là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 12"
+    ],
+    "must_contain": [
+      "tiến sĩ",
+      "06 năm",
+      "bậc 4",
+      "ISI",
+      "6,0 điểm"
+    ],
+    "must_not_contain": [
+      "bậc 2",
+      "4,5 điểm"
+    ],
+    "allowed_citations": [
+      "Điều 12"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "senior",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d13_engineer_entry",
+    "question": "Tiêu chuẩn chức danh Kỹ sư (ngạch khởi đầu) về bằng cấp, thời gian công tác và ngoại ngữ là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 13"
+    ],
+    "must_contain": [
+      "đại học",
+      "02 năm",
+      "01 năm",
+      "bậc 2"
+    ],
+    "must_not_contain": [
+      "Kỹ sư cao cấp",
+      "bậc 4"
+    ],
+    "allowed_citations": [
+      "Điều 13"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "entry",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d14_engineer_main",
+    "question": "Tiêu chuẩn chức danh Kỹ sư chính về thời gian giữ ngạch, ngoại ngữ và điểm quy đổi là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 14"
+    ],
+    "must_contain": [
+      "09 năm",
+      "bậc 3",
+      "nhiệm vụ kỹ thuật",
+      "3,0 điểm"
+    ],
+    "must_not_contain": [
+      "5,0 điểm",
+      "bậc 4"
+    ],
+    "allowed_citations": [
+      "Điều 14"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "main",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d15_engineer_senior",
+    "question": "Tiêu chuẩn chức danh Kỹ sư cao cấp về bằng cấp, thời gian giữ ngạch, ngoại ngữ và điểm quy đổi là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 15"
+    ],
+    "must_contain": [
+      "thạc sĩ",
+      "06 năm",
+      "bậc 4",
+      "5,0 điểm"
+    ],
+    "must_not_contain": [
+      "09 năm",
+      "bậc 2"
+    ],
+    "allowed_citations": [
+      "Điều 15"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "senior",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d19_lecturer_academy_entry",
+    "question": "Tiêu chuẩn Giảng viên học viện chuyên ngành và những học viện nào thuộc nhóm này?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 19"
+    ],
+    "must_contain": [
+      "Học viện Hải quân",
+      "01 năm",
+      "bậc 2"
+    ],
+    "must_not_contain": [
+      "trường cao đẳng",
+      "bậc 4"
+    ],
+    "allowed_citations": [
+      "Điều 19"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "entry",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d20_lecturer_academy_main_details",
+    "question": "Tiêu chuẩn Giảng viên chính học viện chuyên ngành về bằng cấp, thời gian giữ ngạch, ngoại ngữ và bài báo khoa học?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 20"
+    ],
+    "must_contain": [
+      "thạc sĩ",
+      "06 năm",
+      "bậc 3",
+      "02 bài báo"
+    ],
+    "must_not_contain": [
+      "trường cao đẳng",
+      "bậc 4"
+    ],
+    "allowed_citations": [
+      "Điều 20"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "main",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d21_lecturer_academy_senior_details",
+    "question": "Tiêu chuẩn Giảng viên cao cấp học viện chuyên ngành về bằng cấp, ngoại ngữ và hướng dẫn sau đại học?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 21"
+    ],
+    "must_contain": [
+      "tiến sĩ",
+      "06 năm",
+      "bậc 4",
+      "02 học viên cao học"
+    ],
+    "must_not_contain": [
+      "trường cao đẳng",
+      "bậc 2"
+    ],
+    "allowed_citations": [
+      "Điều 21"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "senior",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d25_lecturer_college_entry",
+    "question": "Tiêu chuẩn Giảng viên trường cao đẳng về bằng cấp, thời gian giảng dạy và ngoại ngữ là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 25"
+    ],
+    "must_contain": [
+      "cao đẳng",
+      "bậc 1",
+      "01 năm"
+    ],
+    "must_not_contain": [
+      "tiến sĩ",
+      "bậc 4"
+    ],
+    "allowed_citations": [
+      "Điều 25"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "entry",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "chucdanh_d27_lecturer_college_senior",
+    "question": "Tiêu chuẩn Giảng viên cao cấp trường cao đẳng về bằng cấp, thời gian giữ ngạch và ngoại ngữ là gì?",
+    "kb": "chucdanh",
+    "intent": "definition",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 27"
+    ],
+    "must_contain": [
+      "thạc sĩ",
+      "06 năm",
+      "bậc 3"
+    ],
+    "must_not_contain": [
+      "Học viện Quốc phòng",
+      "bậc 1"
+    ],
+    "allowed_citations": [
+      "Điều 27"
+    ],
+    "answerable": true,
+    "tags": [
+      "role-rank",
+      "senior",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "multi_daotao_absence_to_retake",
+    "question": "Học viên vắng học vượt quá 20% số tiết thì phải học bù hay học lại và liên quan thế nào đến điều kiện dự thi kết thúc học phần?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 7",
+      "Điều 9"
+    ],
+    "must_contain": [
+      "20%",
+      "học bù",
+      "80%",
+      "dự thi kết thúc học phần"
+    ],
+    "must_not_contain": [
+      "Kỹ sư cao cấp"
+    ],
+    "allowed_citations": [
+      "Điều 7",
+      "Điều 9"
+    ],
+    "answerable": true,
+    "tags": [
+      "multi-hop",
+      "legal",
+      "education"
+    ]
+  },
+  {
+    "id": "multi_daotao_exam_to_graduation_rank",
+    "question": "Cách tính điểm trung bình học tập học phần và điều kiện bị giảm một bậc xếp hạng tốt nghiệp liên quan ra sao?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 12",
+      "Điều 30"
+    ],
+    "must_contain": [
+      "ĐHP",
+      "tín chỉ",
+      "giảm đi một bậc",
+      "5%"
+    ],
+    "must_not_contain": [
+      "Nghiên cứu viên chính"
+    ],
+    "allowed_citations": [
+      "Điều 12",
+      "Điều 30"
+    ],
+    "answerable": true,
+    "tags": [
+      "multi-hop",
+      "gpa",
+      "graduation",
+      "education"
+    ]
+  },
+  {
+    "id": "multi_daotao_foreign_lang_exemption_and_grad",
+    "question": "Chứng chỉ ngoại ngữ Bậc 3/6 giúp học viên được miễn những gì và có đáp ứng điều kiện dự thi tốt nghiệp không?",
+    "kb": "daotao",
+    "intent": "legal",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 13",
+      "Điều 25"
+    ],
+    "must_contain": [
+      "Bậc 3/6",
+      "miễn học",
+      "dự thi tốt nghiệp"
+    ],
+    "must_not_contain": [
+      "công nghệ thông tin cơ bản"
+    ],
+    "allowed_citations": [
+      "Điều 13",
+      "Điều 25"
+    ],
+    "answerable": true,
+    "tags": [
+      "multi-hop",
+      "foreign-language",
+      "graduation",
+      "education"
+    ]
+  },
+  {
+    "id": "multi_chucdanh_compare_lecturer_vs_researcher_main",
+    "question": "So sánh thời gian giữ ngạch tối thiểu và trình độ ngoại ngữ giữa Nghiên cứu viên chính và Giảng viên chính học viện chuyên ngành?",
+    "kb": "chucdanh",
+    "intent": "comparison",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 11",
+      "Điều 20"
+    ],
+    "must_contain": [
+      "09 năm",
+      "06 năm",
+      "bậc 3"
+    ],
+    "must_not_contain": [
+      "học bù"
+    ],
+    "allowed_citations": [
+      "Điều 11",
+      "Điều 20"
+    ],
+    "answerable": true,
+    "tags": [
+      "multi-hop",
+      "comparison",
+      "role-rank",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "multi_chucdanh_compare_engineer_vs_researcher_senior",
+    "question": "So sánh yêu cầu bằng cấp tối thiểu và điểm quy đổi giữa Kỹ sư cao cấp và Nghiên cứu viên cao cấp?",
+    "kb": "chucdanh",
+    "intent": "comparison",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 12",
+      "Điều 15"
+    ],
+    "must_contain": [
+      "tiến sĩ",
+      "thạc sĩ",
+      "6,0 điểm",
+      "5,0 điểm"
+    ],
+    "must_not_contain": [
+      "khóa luận tốt nghiệp"
+    ],
+    "allowed_citations": [
+      "Điều 12",
+      "Điều 15"
+    ],
+    "answerable": true,
+    "tags": [
+      "multi-hop",
+      "comparison",
+      "role-rank",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "accentless_daotao_gpa_formula",
+    "question": "Cong thuc tinh diem hoc phan ly thuyet va thuc hanh la gi?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 12"
+    ],
+    "must_contain": [
+      "0,1",
+      "0,4",
+      "0,5",
+      "0,9"
+    ],
+    "must_not_contain": [
+      "52 tuổi"
+    ],
+    "allowed_citations": [
+      "Điều 12"
+    ],
+    "answerable": true,
+    "tags": [
+      "accentless",
+      "formula",
+      "education"
+    ]
+  },
+  {
+    "id": "accentless_daotao_exam_penalty",
+    "question": "Hoc vien mang dien thoai vao phong thi bi xu ly nhu the nao?",
+    "kb": "daotao",
+    "intent": "definition",
+    "expected_sources": [
+      "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+    ],
+    "expected_articles": [
+      "Điều 18"
+    ],
+    "must_contain": [
+      "đình chỉ thi",
+      "0 điểm"
+    ],
+    "must_not_contain": [
+      "cộng điểm thưởng"
+    ],
+    "allowed_citations": [
+      "Điều 18"
+    ],
+    "answerable": true,
+    "tags": [
+      "accentless",
+      "discipline",
+      "education"
+    ]
+  },
+  {
+    "id": "accentless_chucdanh_exempt_it_lang",
+    "question": "Truong hop nao duoc mien ngoai ngu va cong nghe thong tin khi xet chuc danh?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [
+      "TieuChuanChucDanhSQKT.docx"
+    ],
+    "expected_articles": [
+      "Điều 7"
+    ],
+    "must_contain": [
+      "52 tuổi",
+      "47 tuổi",
+      "trung cấp công nghệ thông tin"
+    ],
+    "must_not_contain": [
+      "học kì hè"
+    ],
+    "allowed_citations": [
+      "Điều 7"
+    ],
+    "answerable": true,
+    "tags": [
+      "accentless",
+      "exemption",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "neg_daotao_tuition_dormitory_fee",
+    "question": "Học phí và lệ phí ký túc xá hàng tháng của sinh viên dân sự là bao nhiêu?",
+    "kb": "daotao",
+    "intent": "general",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "0,4",
+      "0,5"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "off-topic",
+      "education"
+    ]
+  },
+  {
+    "id": "neg_chucdanh_salary_table",
+    "question": "Bảng lương cơ bản và phụ cấp nhà ở của sĩ quan năm 2025 là bao nhiêu?",
+    "kb": "chucdanh",
+    "intent": "general",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "09 năm",
+      "6,0 điểm"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "off-topic",
+      "chucdanh"
+    ]
+  },
+  {
+    "id": "neg_chucdanh_retake_formula",
+    "question": "Công thức tính điểm học phần ĐHP = 0,1 ĐTĐ + 0,4 ĐTX + 0,5 ĐKT được quy định ở đâu?",
+    "kb": "chucdanh",
+    "intent": "legal",
+    "expected_sources": [],
+    "expected_articles": [],
+    "must_contain": [
+      "Không tìm thấy"
+    ],
+    "must_not_contain": [
+      "Điều 12"
+    ],
+    "allowed_citations": [],
+    "answerable": false,
+    "tags": [
+      "negative",
+      "wrong-kb",
+      "education"
+    ]
+  }
+]

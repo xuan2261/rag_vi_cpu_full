@@ -8,9 +8,22 @@ from core.config_values import get_config
 from core.conversation_memory import get_conversation_manager
 from core.intent_classifier import get_intent_classifier
 from core.prompt_manager import get_prompt_manager
+from core.prompt_safety import _CONTROL_CHARS, _PROMPT_DELIMITERS, escape_user_query
 
 
 logger = logging.getLogger(__name__)
+
+
+def _sanitize_context(context: str | None) -> str:
+    """Strip control chars and chat-template special tokens from context."""
+    if not context or not isinstance(context, str):
+        return ""
+    out = _CONTROL_CHARS.sub("", context)
+    for marker in _PROMPT_DELIMITERS:
+        if marker in out:
+            out = out.replace(marker, " ")
+            logger.warning("Stripped chat-template token from retrieved context")
+    return out
 
 
 INSTITUTION_LABEL_ALLOWLIST = frozenset({
@@ -93,7 +106,9 @@ def build_prompts(req, state, context, q, ctx_items=None, classification=None):
         template_name = select_template_by_intent(q, prompt_manager, classification=classification)
 
     template = prompt_manager.get_template(template_name)
-    render_kwargs = {"context": context, "question": q}
+    safe_context = _sanitize_context(context)
+    safe_q = escape_user_query(q)
+    render_kwargs = {"context": safe_context, "question": safe_q}
     if history:
         render_kwargs["history"] = history
     rendered = template.render(**render_kwargs)

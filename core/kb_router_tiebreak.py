@@ -76,7 +76,12 @@ def rrf_merge_by_kb(
         for rank, raw_doc in enumerate(docs or [], 1):
             tagged = _tag_kb(raw_doc, kb_name)
             meta = tagged.get("meta") or {}
-            doc_id = (kb_name, meta.get("source", ""), meta.get("order", 0))
+            doc_id = (
+                kb_name,
+                meta.get("source", ""),
+                meta.get("order", 0),
+                meta.get("chunk_index", 0),
+            )
             rrf_score = 1.0 / (k + rank)
             if doc_id in scored:
                 scored[doc_id][0] += rrf_score

@@ -10,8 +10,8 @@ import pytest
 WINDOWS_RESERVED = ["CON", "PRN", "AUX", "NUL", "COM1", "COM9", "LPT1", "LPT9"]
 WINDOWS_FS_PAYLOADS = [
     ("default:secret", "NTFS ADS"),
-    ("\?\C:\evil", "UNC long-path"),
-    ("\server\shareile", "UNC remote"),
+    (r"\\?\C:\evil", "UNC long-path"),
+    (r"\\server\share\file", "UNC remote"),
     ("default.", "trailing dot"),
     ("default ", "trailing space"),
     ("file‮evil.txt", "RTL override"),
@@ -75,4 +75,4 @@ class TestPathSafetyWindowsFS:
     def test_safe_join_rejects_unc_root(self, tmp_path):
         from core.path_safety import safe_join
         with pytest.raises(ValueError):
-            safe_join(tmp_path, "\server\share")
+            safe_join(tmp_path, r"\\server\share")

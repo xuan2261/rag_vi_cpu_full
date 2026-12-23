@@ -180,12 +180,12 @@ def validate_response_with_feedback(
             "Bạn là trợ lý tra cứu tài liệu. "
             "Đọc thông tin bên dưới và trả lời câu hỏi. "
             "KHÔNG được lặp lại câu hỏi. "
-            "Chỉ trả lời nội dung, liệt kê các điểm chính."
+            "Chỉ trả lời nội dung, liệt kê các điểm chính và trích dẫn nguồn dạng [1], [2]."
         )
         retry_prompt = (
             f"Thông tin:\n{context}\n\n"
             f"Hỏi: {question}\n\n"
-            f"Hãy liệt kê các điểm chính từ thông tin trên để trả lời câu hỏi."
+            f"Hãy liệt kê các điểm chính từ thông tin trên để trả lời câu hỏi, kèm trích dẫn [1], [2] tương ứng."
         )
         retry_result = llm.create_chat_completion(
             messages=[

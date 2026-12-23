@@ -55,6 +55,11 @@ _VI_STOPWORDS = frozenset({
     "mot", "hai", "ba", "nhu", "ma", "thi", "neu", "vi", "boi",
     "hay", "hoac", "qua", "ra", "vao", "ngay", "nam", "thang",
     "le", "tai",
+    "là", "và", "có", "của", "với", "từ", "đến", "về",
+    "trên", "dưới", "sẽ", "đã", "đang", "này", "đó", "được",
+    "phải", "cần", "thể", "mỗi", "mọi", "các", "những", "một",
+    "như", "mà", "thì", "nếu", "vì", "bởi", "hoặc", "vào",
+    "ngày", "năm", "tháng", "lễ", "tại", "lệ",
 })
 _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 
@@ -64,14 +69,20 @@ _TOKEN_RE = re.compile(r"\w+", re.UNICODE)
 MIN_GROUNDEDNESS_TOKENS = 6
 
 
+def _is_content_token(token: str) -> bool:
+    """Keep words of length >= 3 (excluding stopwords) and any numeric token."""
+    return (len(token) >= 3 or any(c.isdigit() for c in token)) and token not in _VI_STOPWORDS
+
+
 def count_content_tokens(text: str) -> int:
-    """Number of scoreable content tokens (len >= 3, not a stopword), citation
-    markers stripped — the same basis assess_hallucination_score uses."""
+    """Number of scoreable content tokens (len >= 3 or contains digit, not a
+    stopword), citation markers stripped — the same basis
+    assess_hallucination_score uses."""
     if not text:
         return 0
     cleaned = re.sub(r"\[\d+\]", " ", text)
     tokens = {t.lower() for t in _TOKEN_RE.findall(cleaned)}
-    return sum(1 for t in tokens if len(t) >= 3 and t not in _VI_STOPWORDS)
+    return sum(1 for t in tokens if _is_content_token(t))
 
 
 def assess_hallucination_risk(response: str, context: str = "") -> str:
@@ -89,18 +100,15 @@ def assess_hallucination_score(answer: str, context: str) -> float:
     """[0.0, 1.0] — 0 = fully grounded, 1 = nothing in answer is in context.
 
     Strips `[N]` citation markers before scoring (numeric markers add
-    noise without informing groundedness). Keeps only content tokens
-    (length >= 3, not in the Vietnamese stopword list).
+    noise without informing groundedness). Keeps content tokens
+    (length >= 3 or containing a digit, not in the Vietnamese stopword list).
     """
     if not answer or not context:
         return 0.0
     cleaned = re.sub(r"\[\d+\]", " ", answer)
     answer_tokens = {t.lower() for t in _TOKEN_RE.findall(cleaned)}
     context_tokens = {t.lower() for t in _TOKEN_RE.findall(context)}
-    content = {
-        t for t in answer_tokens
-        if len(t) >= 3 and t not in _VI_STOPWORDS
-    }
+    content = {t for t in answer_tokens if _is_content_token(t)}
     if not content:
         return 0.0
     grounded = content & context_tokens

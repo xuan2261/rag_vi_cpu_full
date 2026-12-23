@@ -6,6 +6,8 @@ import asyncio
 import json
 import re
 import time
+from contextlib import nullcontext
+from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
 from fastapi import Request
@@ -20,6 +22,20 @@ from .ask_pipeline import (
     _public_retrieval_retry_metadata,
 )
 from .state import get_app_state
+
+
+def _model_basename(path: Optional[str]) -> Optional[str]:
+    return Path(path).name if path else path
+
+
+def _inference_lock_ctx():
+    try:
+        from core.model_initializer import get_llm_inference_lock
+
+        lock = get_llm_inference_lock()
+        return lock if lock is not None else nullcontext()
+    except Exception:
+        return nullcontext()
 
 
 def _public_validation_feedback(feedback: dict | None) -> dict:
@@ -103,8 +119,8 @@ def create_streaming_response_generator(
                 "retrieval_time": retrieval_time,
                 "time_to_metadata": time.perf_counter() - request_start_time,
                 "models": {
-                    "llm": req.llm_model or current_llm_path,
-                    "embedding": req.emb_model or current_emb_path,
+                    "llm": _model_basename(req.llm_model or current_llm_path),
+                    "embedding": _model_basename(req.emb_model or current_emb_path),
                 },
             },
         }
@@ -139,8 +155,6 @@ def create_streaming_response_generator(
         if "top_k" in gen_params:
             chat_kwargs["top_k"] = gen_params["top_k"]
 
-        stream = llm.create_chat_completion(**chat_kwargs)
-
         full_answer = ""
         tokens_count = 0
         is_thinking = False
@@ -163,61 +177,64 @@ def create_streaming_response_generator(
                 chunk_data["data"]["time_to_first_token"] = time_to_first_token
             return f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
 
-        for chunk in stream:
-            if chunk and "choices" in chunk and len(chunk["choices"]) > 0:
-                delta = chunk["choices"][0].get("delta", {})
-                content = delta.get("content", "")
+        with _inference_lock_ctx():
+            stream = llm.create_chat_completion(**chat_kwargs)
 
-                if content:
-                    if time_to_first_token is None:
-                        time_to_first_token = time.perf_counter() - llm_start_time
-                        rag_logger.info("STREAMING", f"Time to first token: {time_to_first_token*1000:.1f}ms")
+            for chunk in stream:
+                if chunk and "choices" in chunk and len(chunk["choices"]) > 0:
+                    delta = chunk["choices"][0].get("delta", {})
+                    content = delta.get("content", "")
 
-                    full_answer += content
-                    buffer += content
+                    if content:
+                        if time_to_first_token is None:
+                            time_to_first_token = time.perf_counter() - llm_start_time
+                            rag_logger.info("STREAMING", f"Time to first token: {time_to_first_token*1000:.1f}ms")
 
-                    while buffer:
-                        if not is_thinking:
-                            think_idx = buffer.find("<think>")
-                            if think_idx != -1:
-                                if think_idx > 0:
-                                    chunk_data = stream_content(buffer[:think_idx])
-                                    if chunk_data:
-                                        yield chunk_data
+                        full_answer += content
+                        buffer += content
 
-                                is_thinking = True
-                                buffer = buffer[think_idx + len("<think>"):]
-                            else:
-                                partial = False
-                                for i in range(1, len("<think>")):
-                                    if buffer.endswith("<think>"[:i]):
-                                        safe_part = buffer[:-i]
-                                        if safe_part:
-                                            chunk_data = stream_content(safe_part)
-                                            if chunk_data:
-                                                yield chunk_data
-                                        buffer = buffer[-i:]
-                                        partial = True
+                        while buffer:
+                            if not is_thinking:
+                                think_idx = buffer.find("<think>")
+                                if think_idx != -1:
+                                    if think_idx > 0:
+                                        chunk_data = stream_content(buffer[:think_idx])
+                                        if chunk_data:
+                                            yield chunk_data
+
+                                    is_thinking = True
+                                    buffer = buffer[think_idx + len("<think>"):]
+                                else:
+                                    partial = False
+                                    for i in range(1, len("<think>")):
+                                        if buffer.endswith("<think>"[:i]):
+                                            safe_part = buffer[:-i]
+                                            if safe_part:
+                                                chunk_data = stream_content(safe_part)
+                                                if chunk_data:
+                                                    yield chunk_data
+                                            buffer = buffer[-i:]
+                                            partial = True
+                                            break
+
+                                    if not partial:
+                                        chunk_data = stream_content(buffer)
+                                        if chunk_data:
+                                            yield chunk_data
+                                        buffer = ""
+                                    else:
                                         break
-
-                                if not partial:
-                                    chunk_data = stream_content(buffer)
-                                    if chunk_data:
-                                        yield chunk_data
-                                    buffer = ""
+                            else:
+                                end_idx = buffer.find("</think>")
+                                if end_idx != -1:
+                                    is_thinking = False
+                                    buffer = buffer[end_idx + len("</think>"):]
+                                    if buffer.startswith("\n"):
+                                        buffer = buffer[1:]
+                                    if buffer.startswith("\n"):
+                                        buffer = buffer[1:]
                                 else:
                                     break
-                        else:
-                            end_idx = buffer.find("</think>")
-                            if end_idx != -1:
-                                is_thinking = False
-                                buffer = buffer[end_idx + len("</think>"):]
-                                if buffer.startswith("\n"):
-                                    buffer = buffer[1:]
-                                if buffer.startswith("\n"):
-                                    buffer = buffer[1:]
-                            else:
-                                break
 
         try:
             generation_time = rag_logger.end_timer("llm_generation", log_result=False)

@@ -229,7 +229,12 @@ def api_change_model(req: ModelChangeReq):
             if not resolved.exists():
                 return error_response(ErrorCode.NOT_FOUND, "Reranker model not found", status_code=404)
             load_reranker = state._reranker_loader or _model_initializer.load_reranker
-            load_reranker(str(resolved))
+            try:
+                loaded = load_reranker(str(resolved), raise_on_error=True)
+            except TypeError:
+                loaded = load_reranker(str(resolved))
+            if loaded is None:
+                raise RuntimeError(f"Failed to load reranker model: {resolved}")
             if app_config is not None:
                 app_config.set_setting("reranker_model_path", str(resolved))
             return {"ok": True, "message": "Reranker model changed", "path": str(resolved)}

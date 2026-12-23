@@ -117,7 +117,7 @@
     "id": "late_exam_entry",
     "question": "Học viên đến chậm giờ thi bao lâu thì không được vào phòng thi?",
     "kb": "daotao",
-    "intent": "comparison",
+    "intent": "general",
     "expected_sources": [
       "QuyCheDaoTaoDaiHoc_HVHQ.docx"
     ],
@@ -492,7 +492,7 @@
     "id": "paraphrase_exam_eligibility",
     "question": "Muốn được vào phòng thi kết thúc môn thì học viên cần đáp ứng gì?",
     "kb": "daotao",
-    "intent": "comparison",
+    "intent": "general",
     "expected_sources": [
       "QuyCheDaoTaoDaiHoc_HVHQ.docx"
     ],

@@ -66,8 +66,8 @@ def api_system_status():
             "components": {
                 "app_config": app_config is not None,
                 "kb_manager": kb_manager is not None,
-                "llm_loaded": _llm_cache is not None,
-                "embedding_loaded": _emb_cache is not None,
+                "llm_loaded": bool(_llm_cache()) if callable(_llm_cache) else (_llm_cache is not None),
+                "embedding_loaded": bool(_emb_cache()) if callable(_emb_cache) else (_emb_cache is not None),
             },
             "models": {
                 "llm_path": current_llm,

@@ -71,7 +71,7 @@ class ResponseValidator:
         if not has_citations and not self._is_not_found_response(response):
             issues.append("Missing citations")
         has_structured_format = self._check_structured_format(response)
-        if not has_structured_format:
+        if not has_structured_format and not has_citations:
             issues.append("Response lacks structured format")
         hallucination_risk = self._assess_hallucination_risk(response, context)
         if hallucination_risk == "high":

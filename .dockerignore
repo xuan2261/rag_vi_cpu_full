@@ -1,0 +1,13 @@
+.git/
+baocaothuyetminh/
+plans/
+tests/
+docs/
+.venv/
+venv/
+*.db
+.env
+__pycache__/
+logs/
+*.pptx
+*.mhtml

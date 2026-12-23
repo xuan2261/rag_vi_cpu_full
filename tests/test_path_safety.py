@@ -37,7 +37,7 @@ class TestSafeJoin:
     def test_rejects_unc_path(self, tmp_path):
         from core.path_safety import safe_join
         with pytest.raises(ValueError):
-            safe_join(tmp_path, "\\server\share\file")
+            safe_join(tmp_path, r"\\server\share\file")
 
     def test_rejects_unc_forward_slash(self, tmp_path):
         from core.path_safety import safe_join
@@ -49,7 +49,7 @@ class TestSafeFilename:
     def test_strips_path_components(self):
         from core.path_safety import safe_filename
         assert safe_filename("../etc/passwd") == "passwd"
-        assert safe_filename("dir\sub\evil.exe") == "evil.exe"
+        assert safe_filename(r"dir\sub\evil.exe") == "evil.exe"
 
     def test_rejects_null_byte(self):
         from core.path_safety import safe_filename

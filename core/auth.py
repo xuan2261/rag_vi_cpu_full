@@ -8,7 +8,7 @@ Public read endpoints (`/`, `/static/*`, `/api/v1/health/*`, `/ask*`)
 explicitly opt out by NOT including this dependency.
 
 Token storage: HVHQ_ADMIN_TOKEN env var. Generate via
-`python scripts/generate_admin_token.py`. Empty -> admin endpoints
+`python scripts/generate-admin-token.py`. Empty -> admin endpoints
 disabled (return 503).
 """
 from __future__ import annotations
@@ -49,7 +49,7 @@ def validate_token_strength() -> None:
         raise RuntimeError(
             f"HVHQ_ADMIN_TOKEN must be >= {MIN_TOKEN_LEN} chars "
             f"(got {len(expected)}). Generate via "
-            "`python scripts/generate_admin_token.py`."
+            "`python scripts/generate-admin-token.py`."
         )
     _log.info("[STARTUP] Admin auth: ENABLED (token len=%d)", len(expected))
 

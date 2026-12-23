@@ -25,6 +25,8 @@ _cache_lock = threading.Lock()
 # (pipeline_executor) and on runtime swap (models.py); without it a concurrent
 # load double-constructs a multi-GB model (OOM) or a reader sees None.
 _reranker_cache_lock = threading.Lock()
+# Shared lock serializing llama-cpp-python inference calls across threads.
+_llm_inference_lock = threading.Lock()
 
 # Current model paths
 _current_llm_path = ""
@@ -63,6 +65,21 @@ def init_model_paths(llm_path: str, emb_path: str, reranker_path: str = ""):
     _current_llm_path = llm_path
     _current_emb_path = emb_path
     _current_reranker_path = reranker_path
+
+
+def get_llm_inference_lock() -> threading.Lock:
+    """Return the process-wide lock serializing LLM inference calls."""
+    return _llm_inference_lock
+
+
+def is_llm_loaded() -> bool:
+    """Return True if an LLM instance is currently cached in memory."""
+    return _llm_cache is not None
+
+
+def is_emb_loaded() -> bool:
+    """Return True if an embedding model instance is currently cached in memory."""
+    return _emb_cache is not None
 
 
 def get_current_llm_path() -> str:
@@ -263,7 +280,7 @@ def load_llm(model_path=None):
                 # Warmup
                 try:
                     rag_logger.model_loading("Running LLM warmup...")
-                    warmup_context = ("Điều 1. Tiêu chuẩn chức danh nghề nghiệp giảng viên. " * 80).strip()
+                    warmup_context = ("Điều 1. Tiêu chuẩn chức danh nghề nghiệp giảng viên. " * 8).strip()
                     warmup_sys = (
                         "Bạn là chuyên gia tra cứu tài liệu. "
                         "Chỉ trả lời dựa trên thông tin được cung cấp. "
@@ -279,7 +296,7 @@ def load_llm(model_path=None):
                             {"role": "system", "content": warmup_sys},
                             {"role": "user", "content": warmup_user},
                         ],
-                        max_tokens=16, temperature=0.0,
+                        max_tokens=4, temperature=0.0,
                     )
                     rag_logger.model_loading("LLM warmup completed")
                 except Exception as e:
@@ -346,13 +363,14 @@ def load_emb(model_path=None):
     return _emb_cache
 
 
-def load_reranker(model_path=None):
+def load_reranker(model_path=None, raise_on_error: bool = False):
     """Load reranker with singleton caching, GPU support, and FP16 optimization.
 
     Thread-safe via a dedicated double-checked lock so concurrent per-request
     calls + a runtime swap don't double-load a multi-GB model. On a failed swap
     the PREVIOUS working reranker is restored — a bad path must not silently
-    disable reranking until process restart.
+    disable reranking until process restart. When raise_on_error=True (used by
+    admin swap routes), re-raises after restoring the previous cache.
     """
     global _reranker_cache, _current_reranker_path
 
@@ -366,6 +384,8 @@ def load_reranker(model_path=None):
 
     if FlagReranker is None:
         rag_logger.warning("RERANK", "FlagEmbedding not installed; reranker OFF")
+        if raise_on_error:
+            raise RuntimeError("FlagEmbedding is not installed; reranker cannot be loaded")
         return None
 
     with _reranker_cache_lock:
@@ -425,9 +445,13 @@ def load_reranker(model_path=None):
                     _reranker_cache = previous_cache
                     _current_reranker_path = previous_path
                     rag_logger.error("RERANK", f"CPU fallback also failed: {e2}; kept previous reranker")
+                    if raise_on_error:
+                        raise
                     return _reranker_cache
             # Non-GPU path total failure — restore previous (do NOT leave None).
             _reranker_cache = previous_cache
             _current_reranker_path = previous_path
             rag_logger.error("RERANK", f"Failed to load: {e}; kept previous reranker")
+            if raise_on_error:
+                raise
             return _reranker_cache

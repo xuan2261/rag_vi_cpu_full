@@ -136,29 +136,40 @@ def hybrid_search(
         use_parallel = _cfg.USE_PARALLEL_SEARCH
 
     effective_pool = min(pool, len(chunks))
+    q_norm = normalize_text(query)
     q_aug = expand_query(query)
 
     rag_debugger.breakpoint(
         "query_preprocessing", session_id=session_id,
-        query=query, normalized_query=normalize_text(query),
+        query=query, normalized_query=q_norm,
         augmented_query=q_aug, effective_pool=effective_pool,
         total_chunks=len(chunks), use_parallel=use_parallel,
     )
     rag_logger.retrieval_performance(
-        f"query_norm='{normalize_text(query)}' | query_expanded='{q_aug}' | chunks={len(chunks)} | pool={effective_pool} | parallel={use_parallel}"
+        f"query_norm='{q_norm}' | query_expanded='{q_aug}' | chunks={len(chunks)} | pool={effective_pool} | parallel={use_parallel}"
     )
 
-    # Embedding encode with cache
+    # Embedding encode with cache (use raw normalized query for dense retrieval)
     rag_logger.start_timer("embedding_encode")
     from core.cache import get_embedding_cache
     emb_cache = get_embedding_cache()
-    cached_emb = emb_cache.get(q_aug)
+    _emb_model_id = None
+    if getattr(emb_cache, "supports_model_id", False):
+        import core.model_initializer as _mi
+        _emb_model_id = getattr(_mi, "get_current_emb_path", lambda: "")()
+    if _emb_model_id is not None:
+        cached_emb = emb_cache.get(q_norm, model_id=_emb_model_id)
+    else:
+        cached_emb = emb_cache.get(q_norm)
     if cached_emb is not None:
         q_emb = cached_emb.reshape(1, -1)
         rag_logger.step_debugging("Embedding cache HIT")
     else:
-        q_emb = emb_model.encode([q_aug], normalize_embeddings=True).astype("float32")
-        emb_cache.put(q_aug, q_emb[0])
+        q_emb = emb_model.encode([q_norm], normalize_embeddings=True).astype("float32")
+        if _emb_model_id is not None:
+            emb_cache.put(q_norm, q_emb[0], model_id=_emb_model_id)
+        else:
+            emb_cache.put(q_norm, q_emb[0])
         rag_logger.step_debugging("Embedding cache MISS - computed and stored")
     embed_time = rag_logger.end_timer("embedding_encode", log_result=False)
 
@@ -223,16 +234,30 @@ def hybrid_search(
             bm25_time=bm25_time, bm25_enabled=bm25 is not None,
         )
 
-    from core.search import normalize_scores
-    fa = normalize_scores(fa_map)
-    bm = normalize_scores(bm_map)
-    ids = set(list(fa.keys()) + list(bm.keys()))
+    # Weighted RRF fusion across FAISS and BM25 rank lists
+    rrf_k = getattr(_cfg, "RRF_K", 60)
+    fa_ranks = {
+        cid: rank
+        for rank, (cid, _sc) in enumerate(
+            sorted(fa_map.items(), key=lambda x: x[1], reverse=True), start=1
+        )
+    }
+    bm_ranks = {
+        cid: rank
+        for rank, (cid, _sc) in enumerate(
+            sorted(bm_map.items(), key=lambda x: x[1], reverse=True), start=1
+        )
+    }
+    ids = set(fa_ranks.keys()) | set(bm_ranks.keys())
     scores = {
-        cid: alpha * fa.get(cid, 0.0) + (1 - alpha) * bm25_boost * bm.get(cid, 0.0)
+        cid: (
+            (alpha / (rrf_k + fa_ranks[cid]) if cid in fa_ranks else 0.0)
+            + ((1.0 - alpha) * bm25_boost / (rrf_k + bm_ranks[cid]) if cid in bm_ranks else 0.0)
+        )
         for cid in ids
     }
 
-    # Post-filter by role
+    # Post-filter by role (soft multipliers so reranker retains final authority)
     from utils.legal_utils import detect_role_and_rank_from_query
     expected_role, expected_rank = detect_role_and_rank_from_query(query)
 
@@ -247,20 +272,20 @@ def hybrid_search(
                 score_multiplier = 1.0
 
                 if chunk_role == expected_role and expected_rank and chunk_rank == expected_rank:
-                    score_multiplier = 3.0
+                    score_multiplier = 1.35
                     rag_logger.step_debugging(
-                        f"  Perfect match chunk {cid}: role={chunk_role}, rank={chunk_rank}, boost=3.0x"
+                        f"  Perfect match chunk {cid}: role={chunk_role}, rank={chunk_rank}, boost=1.35x"
                     )
                 elif chunk_role == expected_role and not expected_rank:
-                    score_multiplier = 1.8
+                    score_multiplier = 1.15
                 elif (chunk_role == expected_role and expected_rank
                       and chunk_rank != expected_rank and chunk_rank):
-                    score_multiplier = 0.2
+                    score_multiplier = 0.75
                     rag_logger.step_debugging(
-                        f"  Wrong rank penalty chunk {cid}: expected={expected_rank}, got={chunk_rank}, penalty=0.2x"
+                        f"  Wrong rank penalty chunk {cid}: expected={expected_rank}, got={chunk_rank}, penalty=0.75x"
                     )
                 elif chunk_role != expected_role:
-                    score_multiplier = 0.5
+                    score_multiplier = 0.85
 
                 adjusted_scores[cid] = score * score_multiplier
             else:
@@ -295,7 +320,7 @@ def hybrid_search(
 
     titles = [(i, nice_title(chunks[i]["meta"]["source"])) for i, _ in top if i < len(chunks)]
     rag_logger.retrieval_performance(
-        f"hybrid_selected={[(i, round(scores[i], 3)) for i, _ in top]} | titles={titles}"
+        f"hybrid_selected={[(i, round(scores[i], 4)) for i, _ in top]} | titles={titles}"
     )
     rag_logger.timing_benchmark(
         f"Retrieval timing - embed={embed_time:.3f}s bm25={bm25_time:.3f}s total={t3 - t0:.3f}s"
@@ -398,7 +423,14 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
 
     use_contextual_rerank = _cfg.CONTEXTUAL_RERANKING_ENABLED
     doc_texts = [get_chunk_rerank_text(p, use_contextual_rerank) for p in passages]
-    cached_scores = rerank_cache.batch_get(query, doc_texts)
+    _rr_model_id = None
+    if getattr(rerank_cache, "supports_model_id", False):
+        import core.model_initializer as _mi
+        _rr_model_id = getattr(_mi, "get_current_reranker_path", lambda: "")()
+    if _rr_model_id is not None:
+        cached_scores = rerank_cache.batch_get(query, doc_texts, model_id=_rr_model_id)
+    else:
+        cached_scores = rerank_cache.batch_get(query, doc_texts)
 
     uncached_indices = [i for i in range(len(passages)) if i not in cached_scores]
     cache_hits = len(cached_scores)
@@ -424,7 +456,12 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
             get_chunk_rerank_text(passages[i], use_contextual_rerank)
             for i in uncached_indices
         ]
-        rerank_cache.batch_put(query, uncached_texts, all_uncached_scores)
+        if _rr_model_id is not None:
+            rerank_cache.batch_put(
+                query, uncached_texts, all_uncached_scores, model_id=_rr_model_id
+            )
+        else:
+            rerank_cache.batch_put(query, uncached_texts, all_uncached_scores)
 
         for idx, score in zip(uncached_indices, all_uncached_scores):
             cached_scores[idx] = score

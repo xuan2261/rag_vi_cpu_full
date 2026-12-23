@@ -14,9 +14,9 @@ import re
 # =============================================================================
 
 # Regex patterns for section detection
-RE_ARTICLE = re.compile(r"(?m)^Điều\s+(\d+)\.")
+RE_ARTICLE = re.compile(r"(?m)^Điều\s+(\d+[a-zA-Z]?)\s*[.:]")
 RE_ANNEX = re.compile(r"(?m)^Phụ lục\s+([IVXLC]+)", re.IGNORECASE)
-RE_SECTION = re.compile(r"(?m)^(Chương|Mục)\s+(\d+)")
+RE_SECTION = re.compile(r"(?m)^(Chương|Mục)\s+([IVXLC]+|\d+)\b", re.IGNORECASE)
 
 # Legal structure nodes for query expansion
 NEONODES = ["Điều", "Khoản", "Điểm", "Phụ lục", "Chương"]
@@ -247,19 +247,6 @@ def detect_role_from_chunk(text: str) -> str:
     for k, v in ROLE_HINTS.items():
         if k in t:
             return v
-
-    # Role detection by section structure
-    article_match = RE_ARTICLE.search(text)
-    if article_match:
-        art = article_match.group(1)
-        if art in {"10", "11", "12"}:
-            return "nghien_cuu"
-
-    annex_match = RE_ANNEX.search(text)
-    if annex_match:
-        roman = annex_match.group(1).upper()
-        if roman == "III":
-            return "giang_vien"
 
     return "khac"
 

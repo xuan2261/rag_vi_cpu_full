@@ -31,6 +31,7 @@ class CacheEntry:
     created_at: float
     embedding: Optional[np.ndarray] = None
     hit_count: int = 0
+    cache_scope: str = ""
 
 
 @dataclass
@@ -72,10 +73,11 @@ class RAGCache:
         self.enabled = enabled
 
         # Tier 1: Exact match cache
-        if TTLCache is not None:
+        self._uses_ttlcache = TTLCache is not None
+        if self._uses_ttlcache:
             self._exact_cache: Dict = TTLCache(maxsize=max_entries, ttl=ttl_seconds)
         else:
-            self._exact_cache: Dict = {}
+            self._exact_cache = OrderedDict()
 
         # Tier 2: Semantic cache
         self._semantic_entries: List[CacheEntry] = []
@@ -90,10 +92,10 @@ class RAGCache:
         # Statistics
         self.stats = CacheStats()
 
-    def _hash_query(self, query: str, kb: str) -> str:
+    def _hash_query(self, query: str, kb: str, cache_scope: str = "") -> str:
         """Generate hash key for exact match."""
         normalized = query.strip().lower()
-        key = f"{kb}:{normalized}"
+        key = f"{kb}:{cache_scope}:{normalized}"
         return hashlib.sha256(key.encode()).hexdigest()[:16]
 
     def _get_embedding(self, query: str) -> Optional[np.ndarray]:
@@ -116,7 +118,8 @@ class RAGCache:
         self,
         query: str,
         kb: str,
-        kb_version: Optional[str] = None
+        kb_version: Optional[str] = None,
+        cache_scope: str = "",
     ) -> Tuple[Optional[Dict[str, Any]], str]:
         """
         Look up query in cache.
@@ -136,10 +139,13 @@ class RAGCache:
                     self._invalidate_kb(kb)
 
             # Tier 1: Exact match
-            hash_key = self._hash_query(query, kb)
+            hash_key = self._hash_query(query, kb, cache_scope=cache_scope)
             if hash_key in self._exact_cache:
                 entry = self._exact_cache[hash_key]
-                if entry.kb_version == kb_version or kb_version is None:
+                if (
+                    entry.cache_scope == cache_scope
+                    and (entry.kb_version == kb_version or kb_version is None)
+                ):
                     entry.hit_count += 1
                     self.stats.exact_hits += 1
                     return entry.response, "exact"
@@ -155,7 +161,11 @@ class RAGCache:
 
                     if max_sim >= self.semantic_threshold:
                         entry = self._semantic_entries[max_idx]
-                        if entry.kb == kb and (entry.kb_version == kb_version or kb_version is None):
+                        if (
+                            entry.kb == kb
+                            and entry.cache_scope == cache_scope
+                            and (entry.kb_version == kb_version or kb_version is None)
+                        ):
                             entry.hit_count += 1
                             self.stats.semantic_hits += 1
                             return entry.response, "semantic"
@@ -169,10 +179,15 @@ class RAGCache:
         response: Dict[str, Any],
         kb: str,
         kb_version: str,
+        cache_scope: str = "",
     ) -> None:
         """Store response in cache."""
         if not self.enabled:
             return
+
+        safe_response = dict(response)
+        safe_response.pop("session_id", None)
+        safe_response.pop("debug", None)
 
         with self._lock:
             # Update KB version
@@ -182,15 +197,27 @@ class RAGCache:
             embedding = self._get_embedding(query)
             entry = CacheEntry(
                 query=query,
-                response=response,
+                response=safe_response,
                 kb=kb,
                 kb_version=kb_version,
                 created_at=time.time(),
                 embedding=embedding,
+                cache_scope=cache_scope,
             )
 
-            # Store in exact cache
-            hash_key = self._hash_query(query, kb)
+            # Store in exact cache (enforce max_entries when TTLCache is unavailable)
+            hash_key = self._hash_query(query, kb, cache_scope=cache_scope)
+            if not self._uses_ttlcache:
+                if self.max_entries <= 0:
+                    return
+                if hash_key in self._exact_cache and isinstance(self._exact_cache, OrderedDict):
+                    self._exact_cache.move_to_end(hash_key)
+                else:
+                    while len(self._exact_cache) >= self.max_entries:
+                        if isinstance(self._exact_cache, OrderedDict):
+                            self._exact_cache.popitem(last=False)
+                        else:
+                            del self._exact_cache[next(iter(self._exact_cache))]
             self._exact_cache[hash_key] = entry
 
             # Store in semantic cache (if embedding available)

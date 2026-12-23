@@ -201,8 +201,8 @@ class IntentClassifier:
         matched = []
         for kw in keywords:
             kw_lower = kw.lower()
-            # Check for word boundary match or substring
-            if re.search(rf"\b{re.escape(kw_lower)}\b", query) or kw_lower in query:
+            # Check for Unicode-safe word boundary match (no substring false positives)
+            if re.search(rf"(?<!\w){re.escape(kw_lower)}(?!\w)", query):
                 matched.append(kw)
 
         if not matched:

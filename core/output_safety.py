@@ -5,14 +5,22 @@ URI schemes from LLM-generated answers and document chunk text before
 they leave the server. Defense-in-depth -- the frontend should also
 sanitize, but the server is the authoritative boundary.
 
-bleach is preferred when available; otherwise we fall back to a regex-
-based stripper that handles the H9-sec attack surface.
+nh3 is preferred when available; bleach is used as secondary fallback;
+otherwise we fall back to a regex-based stripper that handles the H9-sec
+attack surface.
 """
 from __future__ import annotations
 
 import html
 import re
 from typing import Optional
+
+try:
+    import nh3 as _nh3  # type: ignore
+    _NH3_AVAILABLE = True
+except ImportError:  # pragma: no cover - dep optional
+    _nh3 = None
+    _NH3_AVAILABLE = False
 
 try:
     import bleach as _bleach  # type: ignore
@@ -82,7 +90,9 @@ def sanitize_answer(text: Optional[str]) -> str:
     out = _BLOCK_TAG_RE.sub("", out)
     out = _SELF_CLOSING_BLOCK_RE.sub("", out)
 
-    if _BLEACH_AVAILABLE:
+    if _NH3_AVAILABLE:
+        out = _nh3.clean(out, tags=set(_ALLOWED_TAGS), attributes={})
+    elif _BLEACH_AVAILABLE:
         out = _bleach.clean(
             out,
             tags=_ALLOWED_TAGS,

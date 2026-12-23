@@ -39,7 +39,6 @@ import pickle
 import threading
 import time
 from pathlib import Path
-from typing import Iterator
 
 import faiss
 import numpy as np
@@ -61,6 +60,8 @@ from core.model_initializer import (
     get_current_emb_path,
     get_current_llm_path,
     init_model_paths,
+    is_emb_loaded,
+    is_llm_loaded,
     load_emb,
     load_llm,
     load_reranker,
@@ -301,16 +302,43 @@ def load_docs_for_kb(kb: str):
         elif ext == "docx":
             try:
                 from docx import Document
+                from docx.oxml.table import CT_Tbl
+                from docx.oxml.text.paragraph import CT_P
+                from docx.table import Table
+                from docx.text.paragraph import Paragraph
+
                 d = Document(p)
-                text = "\n".join([para.text for para in d.paragraphs])
-            except Exception:
+                parts = []
+                for child in d.element.body.iterchildren():
+                    if isinstance(child, CT_P):
+                        para_text = Paragraph(child, d).text
+                        if para_text and para_text.strip():
+                            parts.append(para_text)
+                    elif isinstance(child, CT_Tbl):
+                        table = Table(child, d)
+                        for row in table.rows:
+                            seen_tc = set()
+                            cell_texts = []
+                            for cell in row.cells:
+                                if id(cell._tc) in seen_tc:
+                                    continue
+                                seen_tc.add(id(cell._tc))
+                                cleaned = " ".join(cell.text.split())
+                                if cleaned:
+                                    cell_texts.append(cleaned)
+                            if cell_texts:
+                                parts.append(" | ".join(cell_texts))
+                text = "\n".join(parts)
+            except Exception as e:
+                rag_logger.warning("LOAD_DOCS", f"Failed to read DOCX {p}: {e}")
                 continue
         elif ext == "pdf":
             try:
                 import pypdf
                 pdf = pypdf.PdfReader(p)
                 text = "\n".join([page.extract_text() or "" for page in pdf.pages])
-            except Exception:
+            except Exception as e:
+                rag_logger.warning("LOAD_DOCS", f"Failed to read PDF {p}: {e}")
                 continue
         else:
             continue
@@ -492,7 +520,7 @@ init_app_state(
 
 init_model_dirs(ROOT, MODELS_DIR, LLM_MODELS_DIR, EMBEDDING_MODELS_DIR, RERANKER_MODELS_DIR)
 init_kb_dependencies(DATA_DIR, list_kbs, load_docs_for_kb, build_index_for_kb)
-init_system_dependencies(DATA_DIR, INDEX_DIR, build_index_for_kb, load_emb, None, None)
+init_system_dependencies(DATA_DIR, INDEX_DIR, build_index_for_kb, load_emb, is_llm_loaded, is_emb_loaded)
 
 rag_logger.info("STARTUP", "App state initialized successfully")
 
@@ -520,12 +548,12 @@ def preload_models():
         emb_model = load_emb()
         rag_logger.info("PRELOAD", f"Embedding model pre-loaded - time={time.perf_counter() - start:.3f}s")
 
-        test_embedding = emb_model.encode(["Test embedding"], normalize_embeddings=True)
+        emb_model.encode(["Test embedding"], normalize_embeddings=True)
         rag_logger.info("PRELOAD", "Embedding model test successful")
     except Exception as e:
         rag_logger.warning("PRELOAD", f"Failed to pre-load embedding model: {e}")
 
-    # Pre-load LLM model
+    # Pre-load LLM model (load_llm() already runs a short warmup completion)
     try:
         if not Path(_current_llm_path).exists():
             rag_logger.warning("PRELOAD", f"LLM model file not found: {_current_llm_path}")
@@ -533,35 +561,60 @@ def preload_models():
 
         rag_logger.info("PRELOAD", f"Pre-loading LLM model: {_current_llm_path}")
         start = time.perf_counter()
-        llm = load_llm()
+        load_llm()
         rag_logger.info("PRELOAD", f"LLM model pre-loaded - time={time.perf_counter() - start:.3f}s")
-
-        test_response = llm.create_chat_completion(
-            messages=[{"role": "user", "content": "Hello"}],
-            max_tokens=5, temperature=0.1, stream=False,
-        )
-        if isinstance(test_response, dict) and "choices" in test_response and test_response["choices"]:
-            rag_logger.info("PRELOAD", "LLM model test successful")
-        elif isinstance(test_response, Iterator):
-            first_chunk = next(test_response, None)
-            if first_chunk and isinstance(first_chunk, dict) and "choices" in first_chunk:
-                rag_logger.info("PRELOAD", "LLM model test successful")
     except Exception as e:
         rag_logger.warning("PRELOAD", f"Failed to pre-load LLM model: {e}")
 
-    # Pre-load reranker
-    try:
-        rag_logger.info("PRELOAD", "Pre-loading reranker model...")
-        start = time.perf_counter()
-        reranker = load_reranker()
-        if reranker is not None:
-            rag_logger.info("PRELOAD", f"Reranker pre-loaded - time={time.perf_counter() - start:.3f}s")
-        else:
-            rag_logger.warning("PRELOAD", "Reranker model not available")
-    except Exception as e:
-        rag_logger.warning("PRELOAD", f"Failed to pre-load reranker model: {e}")
+    # Pre-load reranker only when enabled via PRELOAD_RERANKER env or UI settings
+    preload_reranker_env = os.environ.get("PRELOAD_RERANKER")
+    if preload_reranker_env is not None:
+        should_preload_reranker = preload_reranker_env.strip().lower() in ("1", "true", "yes", "on")
+    else:
+        should_preload_reranker = True
+        if app_config is not None:
+            try:
+                should_preload_reranker = bool(
+                    getattr(app_config.get_ui_settings(), "use_reranker", True)
+                )
+            except Exception as e:
+                rag_logger.warning("PRELOAD", f"Failed to read ui_settings.use_reranker: {e}")
+
+    if not should_preload_reranker:
+        rag_logger.info("PRELOAD", "Skipping reranker preload (disabled)")
+    else:
+        try:
+            rag_logger.info("PRELOAD", "Pre-loading reranker model...")
+            start = time.perf_counter()
+            reranker = load_reranker()
+            if reranker is not None:
+                rag_logger.info("PRELOAD", f"Reranker pre-loaded - time={time.perf_counter() - start:.3f}s")
+            else:
+                rag_logger.warning("PRELOAD", "Reranker model not available")
+        except Exception as e:
+            rag_logger.warning("PRELOAD", f"Failed to pre-load reranker model: {e}")
 
     rag_logger.info("PRELOAD", "Model pre-loading completed")
+
+
+def _ensure_port_available(host: str, port: int) -> None:
+    """Fail fast with a clear Vietnamese message if host:port is already bound."""
+    import socket
+
+    bind_host = host or "127.0.0.1"
+    family = socket.AF_INET6 if ":" in bind_host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as sock:
+        if os.name != "nt":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((bind_host, port))
+        except OSError as exc:
+            msg = (
+                f"Cổng {port} trên {bind_host} đang được sử dụng ({exc}). "
+                f"Vui lòng dừng tiến trình đang chiếm cổng hoặc khởi động lại với --port <cổng_khác>."
+            )
+            rag_logger.error("STARTUP", msg)
+            raise SystemExit(msg) from exc
 
 
 if __name__ == "__main__":
@@ -592,36 +645,7 @@ if __name__ == "__main__":
             rag_logger.error("PRELOAD", f"Model pre-loading failed: {e}")
             rag_logger.warning("PRELOAD", "Continuing with server startup...")
 
-    # Kill any existing process on the target port
-    def _kill_port_occupier(port: int):
-        """Kill process occupying the given port (Windows only)."""
-        import subprocess
-        try:
-            result = subprocess.run(
-                ["netstat", "-ano"],
-                capture_output=True, text=True, timeout=5,
-            )
-            for line in result.stdout.splitlines():
-                if f":{port}" in line and "LISTENING" in line:
-                    parts = line.split()
-                    pid = int(parts[-1])
-                    if pid > 0:
-                        rag_logger.warning(
-                            "STARTUP",
-                            f"Port {port} is occupied by PID {pid}, killing...",
-                        )
-                        subprocess.run(
-                            ["taskkill", "/PID", str(pid), "/F"],
-                            capture_output=True, timeout=5,
-                        )
-                        time.sleep(0.5)
-                        rag_logger.info("STARTUP", f"Killed PID {pid}")
-                        return True
-        except Exception as e:
-            rag_logger.warning("STARTUP", f"Failed to check/kill port occupier: {e}")
-        return False
-
-    _kill_port_occupier(args.port)
+    _ensure_port_available(args.host, args.port)
 
     rag_logger.info("STARTUP", f"Starting Uvicorn server on {args.host}:{args.port}")
     try:

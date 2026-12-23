@@ -23,7 +23,7 @@ from core.config_helpers import (
 # Single source of truth for the default LLM context window (tokens). Both
 # RAGConfig.CTX_LEN and model_initializer's env-wins resolver reference this so
 # the "unset == default" sentinel stays consistent across the two modules.
-DEFAULT_CTX_LEN = 16384
+DEFAULT_CTX_LEN = 4096
 
 
 class RAGConfig:
@@ -94,10 +94,10 @@ class RAGConfig:
             _default_threads = max(1, (os.cpu_count() or 4) // 2)  # Fallback: chia 2
         self.N_THREADS = safe_int("N_THREADS", _default_threads)
 
-        # --- LLM optimization (toi uu cho 80GB RAM) ---
-        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 4096)   # 4096 = sweet spot cho CPU don, tranh cache thrashing
-        self.LLM_USE_MMAP = safe_bool("LLM_USE_MMAP", True)   # Memory-map model, load nhanh hon
-        self.LLM_USE_MLOCK = safe_bool("LLM_USE_MLOCK", True) # Khoa model trong RAM, tranh swap
+        # --- LLM optimization (tuned for 8 GB RAM Windows LAN) ---
+        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 512)
+        self.LLM_USE_MMAP = safe_bool("LLM_USE_MMAP", True)
+        self.LLM_USE_MLOCK = safe_bool("LLM_USE_MLOCK", False)
         self.LLM_OFFLOAD_KVCACHE = safe_bool("LLM_OFFLOAD_KVCACHE", True)  # Offload KV cache len GPU
 
         # KV cache quantization — giam memory bandwidth, tang throughput
@@ -117,26 +117,17 @@ class RAGConfig:
         # Format: substring_in_path -> {param overrides}
         self.MODEL_PROFILES = {
             "arcee-vylinh": {
-                "temperature": 0.25,    # Khuyen nghi tu Arcee (cao hon default 0.1)
-                "max_tokens": 1024,     # Khuyen nghi tu Arcee (thap hon default 1500)
-                "repeat_penalty": 1.1,  # Model 3B DPO da chong lap tot, khong can phat manh
+                "temperature": 0.25, "max_tokens": 1024, "repeat_penalty": 1.1,
+                "max_context_tokens": 1500, "max_passages": 4,
             },
             "vi-qwen2": {
-                "temperature": 0.1,     # Khuyen nghi tu AITeamVN
-                "max_tokens": 1024,     # Tang tu 800 → tranh cat output truoc muc d) Thanh tich
-                "repeat_penalty": 1.15, # Giu nguyen
+                "temperature": 0.1, "max_tokens": 1024, "repeat_penalty": 1.15,
+                "max_context_tokens": 1500, "max_passages": 4,
             },
             "qwen3": {
-                "temperature": 0.7,       # Khuyen nghi chinh thuc non-thinking mode
-                "top_p": 0.8,             # Khuyen nghi chinh thuc non-thinking mode
-                "top_k": 20,              # Khuyen nghi chinh thuc
-                "repeat_penalty": 1.1,    # Nhe, tranh language mixing
-                "max_tokens": 1500,
-                "system_prompt_file": "system_prompt_qwen3.txt",
-                "strip_thinking": True,   # Strip <think>...</think> block
-                # Context budget — balance TTFT vs accuracy
-                "max_context_tokens": 1200,   # keep Qwen3 prompt/context compact; subsection filter preserves key clauses
-                "max_passages": 3,            # Hard cap: 3 passages
+                "temperature": 0.2, "top_p": 0.8, "top_k": 20, "repeat_penalty": 1.1,
+                "max_tokens": 1024, "system_prompt_file": "system_prompt_qwen3.txt",
+                "strip_thinking": True, "max_context_tokens": 1200, "max_passages": 3,
             },
         }
 
@@ -146,8 +137,8 @@ class RAGConfig:
         self.RATE_LIMIT_ASK_WINDOW_SEC = safe_float("RATE_LIMIT_ASK_WINDOW_SEC", 5.0)
 
         # --- Tim kiem hybrid (FAISS semantic + BM25 keyword) ---
-        self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.85, 0.0, 1.0)  # Ty trong FAISS (0=BM25, 1=FAISS)
-        self.BM25_BOOST = safe_float("BM25_BOOST", 0.5)    # He so tang BM25 score
+        self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.65, 0.0, 1.0)
+        self.BM25_BOOST = safe_float("BM25_BOOST", 1.0)
         self.HYBRID_POOL = safe_int("HYBRID_POOL", 50)      # So ung vien lay tu moi nguon truoc rerank
 
         # --- RAG Fusion (Phase 1) ---
@@ -168,27 +159,27 @@ class RAGConfig:
         self.GRAPH_TOP_K = safe_int("GRAPH_TOP_K", 5)                # Top-K node lay tu graph
         self.GRAPH_MERGE_WEIGHT = safe_float("GRAPH_MERGE_WEIGHT", 0.3)  # Trong so merge graph vao ket qua
 
-        # --- Cache (toi uu cho 80GB RAM) ---
-        self.CACHE_ENABLED = safe_bool("CACHE_ENABLED", True)       # Bat/tat cache
-        self.CACHE_MAX_ENTRIES = safe_int("CACHE_MAX_ENTRIES", 5000) # So entry toi da trong cache
+        # --- Cache (tuned for 8 GB RAM Windows LAN) ---
+        self.CACHE_ENABLED = safe_bool("CACHE_ENABLED", True)
+        self.CACHE_MAX_ENTRIES = safe_int("CACHE_MAX_ENTRIES", 500)
         self.CACHE_TTL_SECONDS = safe_int("CACHE_TTL_SECONDS", 86400)  # Thoi gian song cache (24h)
         self.CACHE_SEMANTIC_THRESHOLD = safe_float("CACHE_SEMANTIC_THRESHOLD", 0.88)  # Nguong tuong dong de cache hit
 
         # --- Enhanced caching (Phase 2) ---
-        self.CACHE_EMBEDDING_SIZE = safe_int("CACHE_EMBEDDING_SIZE", 20000)  # Kich thuoc cache embedding
-        self.CACHE_RERANK_SIZE = safe_int("CACHE_RERANK_SIZE", 50000)        # Kich thuoc cache rerank
+        self.CACHE_EMBEDDING_SIZE = safe_int("CACHE_EMBEDDING_SIZE", 2000)
+        self.CACHE_RERANK_SIZE = safe_int("CACHE_RERANK_SIZE", 5000)
         self.CACHE_RETRIEVAL_TTL = safe_int("CACHE_RETRIEVAL_TTL", 1800)     # TTL cache retrieval (30 phut)
 
         # --- Reranker optimization (Phase 3) ---
         self.RERANKER_USE_GPU = safe_bool("RERANKER_USE_GPU", False)     # Chay reranker tren GPU
         self.RERANKER_USE_FP16 = safe_bool("RERANKER_USE_FP16", True)    # Dung FP16 cho reranker (nhanh hon)
         self.RERANKER_BATCH_SIZE = safe_int("RERANKER_BATCH_SIZE", 16)   # Batch size reranker
-        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 15)  # So ung vien toi da qua reranker (tang tu 8 de tang recall cho KB co nhieu chunk tuong tu)
+        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 10)
         self.RERANKER_MIN_SCORE = safe_float("RERANKER_MIN_SCORE", 0.2)       # Diem toi thieu de giu lai (tang tu 0.15 de loc som hon)
         self.RERANKER_MIN_PASSAGES = safe_int("RERANKER_MIN_PASSAGES", 3)      # So passage toi thieu phai giu lai (tang tu 2 de dam bao du context cho LLM)
 
         # --- Context ---
-        self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 4096)  # So token toi da trong context gui LLM (tang tu 2560 de chua du passage lon hon)
+        self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 2048)
         self.MAX_PASSAGE_CHARS = safe_int("MAX_PASSAGE_CHARS", 3000)    # So ky tu toi da moi passage (tang tu 2000 de giu du structured content nhu dieu kien a/b/c/d)
         self.SUBSECTION_RULES_ENABLED = safe_bool("SUBSECTION_RULES_ENABLED", True)
         self.SUBSECTION_RULES_PATH = Path(os.environ.get("SUBSECTION_RULES_PATH", str(self.ROOT / "config" / "subsection_rules.yaml")))
@@ -305,7 +296,7 @@ class RAGConfig:
             dict: {max_context_tokens: int, max_passages: int}
         """
         defaults = {
-            "max_context_tokens": getattr(self, "MAX_CONTEXT_TOKENS", 4096),
+            "max_context_tokens": getattr(self, "MAX_CONTEXT_TOKENS", 2048),
             "max_passages": 10,  # Khong gioi han mac dinh
         }
 

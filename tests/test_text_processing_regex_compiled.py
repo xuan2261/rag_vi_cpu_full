@@ -46,7 +46,7 @@ class TestCompiledPatternsExposed:
 
 class TestHotFunctionsUseCompiledPatterns:
     def test_normalize_text_uses_compiled_whitespace(self):
-        """normalize_text must reuse the compiled whitespace-run pattern,
+        r"""normalize_text must reuse the compiled whitespace-run pattern,
         not call re.sub(r"\s+", ...) inline each invocation."""
         from core import text_processing as tp
 

@@ -242,7 +242,7 @@ class TestTermCorrections:
 
 
 class TestNewlinePreservation:
-    """
+    r"""
     CRITICAL: Test that newlines are preserved for bullet points
     This was a major bug where \s+ regex removed newlines
     """

@@ -152,11 +152,16 @@ async def readiness_probe():
     if ready:
         return {"status": "ready", "timestamp": datetime.now().isoformat()}
     else:
-        return {
-            "status": "not_ready",
-            "reasons": reasons,
-            "timestamp": datetime.now().isoformat(),
-        }
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "reasons": reasons,
+                "timestamp": datetime.now().isoformat(),
+            },
+        )
 
 
 @router.get("/status", dependencies=ADMIN_DEP)
@@ -389,7 +394,11 @@ async def dashboard_summary():
             "status": "healthy",
             "cpu_percent": system_info.get("cpu", {}).get("percent", 0),
             "memory_percent": system_info.get("memory", {}).get("used_percent", 0),
-            "memory_available_mb": system_info.get("memory", {}).get("available_mb", 0),
+            "memory_available_mb": (
+                system_info.get("memory", {}).get("available_mb")
+                if system_info.get("memory", {}).get("available_mb") is not None
+                else round(system_info.get("memory", {}).get("available_gb", 0) * 1024, 1)
+            ),
         },
         "models": {
             "llm_loaded": bool(state and state.current_llm_path),

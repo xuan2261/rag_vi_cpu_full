@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field, field_validator
 from core.cache import get_cache
 from core.config_values import get_config
 from core.intent_classifier import get_intent_classifier
+from core.model_initializer import get_llm_inference_lock
 from core.model_performance_tracker import ModelInfo
 from core.output_safety import sanitize_answer
 from core.response_validator import validate_response_with_feedback
@@ -133,6 +134,7 @@ def _public_cached_response(response: dict, include_debug: bool = False) -> dict
     _ = include_debug
     public = response.copy()
     public.pop("debug", None)
+    public.pop("session_id", None)
     if "validation" not in public:
         public["validation"] = _public_validation_feedback(None)
     else:
@@ -155,7 +157,37 @@ def _public_cached_response(response: dict, include_debug: bool = False) -> dict
 def _cacheable_response(response: dict) -> dict:
     cached = response.copy()
     cached.pop("debug", None)
+    cached.pop("session_id", None)
     return _public_cached_response(cached, include_debug=False)
+
+
+def _build_cache_scope(req: AskReq, state) -> str:
+    """Build cache scope key isolating responses by effective model and request flags."""
+    parts = (
+        req.llm_model or getattr(state, "current_llm_path", "") or "",
+        req.emb_model or getattr(state, "current_emb_path", "") or "",
+        bool(req.use_hybrid),
+        bool(req.use_reranker),
+        bool(req.multi_hop),
+        int(req.top_k),
+        bool(req.force_vietnamese),
+        bool(getattr(state, "strict_mode", False)),
+    )
+    return "|".join(str(p) for p in parts)
+
+
+def _has_prior_history(req: AskReq, state) -> bool:
+    """Return True when req.session_id already contains prior conversation turns."""
+    if not req.session_id:
+        return False
+    conv_manager = getattr(state, "conversation_manager", None)
+    if conv_manager is None:
+        return False
+    try:
+        existing = conv_manager.get_session(req.session_id)
+        return bool(existing and getattr(existing, "messages", None))
+    except Exception:
+        return False
 
 from fastapi import HTTPException
 from core.rate_limit import try_acquire_rate_limit
@@ -473,25 +505,36 @@ def api_ask(req: AskReq, request: Request):
     rag_logger.start_timer("total_request")
     request_start_time = time.perf_counter()
 
-    # Cache lookup
-    try:
-        cache = get_cache(embedding_model=state.get_emb())
-        kb_version = state.get_kb_version(req.kb)
-        cached_response, cache_type = cache.get(query=req.question, kb=req.kb, kb_version=kb_version)
-        if cached_response:
-            total_time = time.perf_counter() - request_start_time
-            rag_logger.info("CACHE", f"Cache HIT ({cache_type}) - query: {req.question[:50]}...")
-            rag_debugger.end_session(debug_session_id)
-            cached_response = _public_cached_response(
-                cached_response,
-                include_debug=bool(getattr(req, "include_debug", False)),
+    cache_scope = _build_cache_scope(req, state)
+    bypass_cache = _has_prior_history(req, state)
+
+    # Cache lookup (bypass for multi-turn follow-ups so LAN users never collide)
+    if bypass_cache:
+        rag_logger.info("CACHE", "Cache BYPASS - session has prior conversation history")
+    else:
+        try:
+            cache = get_cache(embedding_model=state.get_emb())
+            kb_version = state.get_kb_version(req.kb)
+            cached_response, cache_type = cache.get(
+                query=req.question,
+                kb=req.kb,
+                kb_version=kb_version,
+                cache_scope=cache_scope,
             )
-            cached_response["cache_hit"] = cache_type
-            cached_response["metrics"] = {"total_time": total_time, "cache_type": cache_type}
-            return cached_response
-        rag_logger.info("CACHE", f"Cache MISS - query: {req.question[:50]}...")
-    except Exception as e:
-        rag_logger.warning("CACHE", f"Cache lookup failed: {e}")
+            if cached_response:
+                total_time = time.perf_counter() - request_start_time
+                rag_logger.info("CACHE", f"Cache HIT ({cache_type}) - query: {req.question[:50]}...")
+                rag_debugger.end_session(debug_session_id)
+                cached_response = _public_cached_response(
+                    cached_response,
+                    include_debug=bool(getattr(req, "include_debug", False)),
+                )
+                cached_response["cache_hit"] = cache_type
+                cached_response["metrics"] = {"total_time": total_time, "cache_type": cache_type}
+                return cached_response
+            rag_logger.info("CACHE", f"Cache MISS - query: {req.question[:50]}...")
+        except Exception as e:
+            rag_logger.warning("CACHE", f"Cache lookup failed: {e}")
 
     rag_logger.info("ASK", f"Request - kb={req.kb} top_k={req.top_k}")
 
@@ -650,7 +693,8 @@ def api_ask(req: AskReq, request: Request):
     if "top_k" in gen_params:
         chat_kwargs["top_k"] = gen_params["top_k"]
 
-    out = llm.create_chat_completion(**chat_kwargs)
+    with get_llm_inference_lock():
+        out = llm.create_chat_completion(**chat_kwargs)
     generation_time = rag_logger.end_timer("llm_generation", log_result=False)
 
     raw_ans = out["choices"][0]["message"]["content"] or ""
@@ -789,18 +833,20 @@ def api_ask(req: AskReq, request: Request):
             "validation": _public_validation_feedback(validation_feedback),
         }
 
-    # Cache the response
-    try:
-        cache = get_cache()
-        kb_version = state.get_kb_version(req.kb)
-        cache.put(
-            query=req.question,
-            response=_cacheable_response(response),
-            kb=req.kb,
-            kb_version=kb_version,
-        )
-    except Exception as e:
-        rag_logger.warning("CACHE", f"Failed to cache response: {e}")
+    # Cache the response (skip for multi-turn follow-ups)
+    if not bypass_cache:
+        try:
+            cache = get_cache()
+            kb_version = state.get_kb_version(req.kb)
+            cache.put(
+                query=req.question,
+                response=_cacheable_response(response),
+                kb=req.kb,
+                kb_version=kb_version,
+                cache_scope=cache_scope,
+            )
+        except Exception as e:
+            rag_logger.warning("CACHE", f"Failed to cache response: {e}")
 
     return response
 

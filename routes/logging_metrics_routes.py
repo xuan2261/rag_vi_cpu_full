@@ -90,7 +90,15 @@ async def api_update_logging_config(req: LoggingConfigUpdateReq, request: Reques
             pass
  
     try:
+        from core.config_values import get_config
+        from core.path_safety import safe_join
+
         config_updates = req.model_dump(exclude_none=True)
+        logs_dir = get_config().ROOT / "logs"
+        for path_key in ("file_path", "config_file"):
+            if path_key in config_updates:
+                resolved = safe_join(logs_dir, config_updates[path_key])
+                config_updates[path_key] = str(resolved)
         for key, value in config_updates.items():
             if hasattr(rag_logger.config, key):
                 setattr(rag_logger.config, key, value)
