@@ -1,6 +1,6 @@
 # Checklist Triển Khai Offline V7.1 Trên Máy Windows LAN 8 GB RAM (CPU-only)
 
-Hướng dẫn triển khai trọn gói nhánh `feat/v7-foundation-fixes` (V7.1 — Zero-PyTorch ONNX INT8, `BM25S` mmap không pickle, `llama-server` sidecar, Contextual Indexing, Parent-Child & Adaptive Fast-Path) trên máy văn phòng **Windows 10/11, 8 GB RAM, chỉ dùng CPU, không có Internet**.
+Hướng dẫn triển khai trọn gói bản **V7.1** (đã merge vào `master` qua PR #2 — Zero-PyTorch ONNX INT8, `BM25S` mmap không pickle, `llama-server` sidecar, Contextual Indexing, Parent-Child & Adaptive Fast-Path) trên máy văn phòng **Windows 10/11, 8 GB RAM, chỉ dùng CPU, không có Internet**.
 
 ---
 

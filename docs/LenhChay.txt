@@ -1,5 +1,19 @@
-# Activate venv và chạy server
-.venv\Scripts\activate
-python index_and_run.py
+# Khởi chạy nhanh V7.1 Zero-PyTorch trên Windows LAN (8 GB RAM, CPU-only)
+# 1) Kiểm tra môi trường, rebuild .bm25s và chạy benchmark 68 câu:
+.\scripts\verify_v7_deploy.ps1 `
+  -LlamaServerExe ".\bin\llama-server.exe" `
+  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
+  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
 
-# Mở browser tại http://localhost:8008
+# 2) Khởi chạy llama-server sidecar + FastAPI (mặc định http://localhost:8000):
+.\scripts\start_v7_zero_torch.ps1 `
+  -LlamaServerExe ".\bin\llama-server.exe" `
+  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
+  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+
+# 3) Chạy thủ công (dev):
+# .venv\Scripts\activate
+# python index_and_run.py
+# Mở browser tại http://localhost:8000

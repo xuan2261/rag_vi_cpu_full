@@ -1,6 +1,6 @@
 # Project Roadmap - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.x | **Cập nhật:** 2026-05-18
+**Phiên bản:** V7.1 | **Cập nhật:** 2026-12-24
 
 ---
 
@@ -13,18 +13,28 @@
 | 2.1.0 | 2024-12-21 | Completed | API versioning, Docker |
 | 2.2.0 | 2024-12-21 | Completed | Analytics, XSS protection |
 | 2.3.0 | 2025-01-12 | Completed | Pipeline optimization |
-| 2.5.0 | 2025-02-14 | Completed | Prompt Templates, Conversation Memory, LangChain, Semantic Router |
-| 2.5.1 | 2025-02-13 | Completed | Gemma-4-E2B model integration |
-| 2.5.2 | 2026-04-29 | Completed | Streaming render stability, Qwen3 answer quality hardening |
-| 2.5.3 | 2026-05-22 | Completed | Sprint 1 Security, Concurrency & Quality Hardening |
-| 2.5.4 | 2026-05-23 | Completed | Sprint 3 Security, Validation & Delimiter Hardening |
-| 2.5.7 | 2026-05-31 | Completed | RAG accuracy eval, contextual retrieval flags, CRAG-lite validator feedback, LightRAG gate |
-| 2.6.0 | TBD | Planned | Authentication & Multi-worker deployment support |
-| 3.0.0 | TBD | Planned | Multi-language, GPU support |
+| 2.5.0–2.5.2 | 2025-02–2026-04 | Completed | Prompt Templates, Memory, LangChain, Streaming/Qwen3 quality |
+| 2.5.3–2.5.6 | 2026-05 | Completed | Security hardening, router-level auth, 12-phase review remediation |
+| 2.5.7–2.5.8 | 2026-05–2026-06 | Completed | Golden eval, contextual flags, CRAG-lite validator feedback, subsection YAML |
+| **7.0.0** | 2026-12-23 | Completed | Batches 1–3: 8 GB RAM defaults, DOCX 0%-loss chunking, Zero-PyTorch ONNX INT8, BM25S mmap, `llama-server`, Parent-Child & Adaptive Fast-Path |
+| **7.1.0** | 2026-12-24 | Completed | Batch 4 (PR #2 merged): runtime/lock fixes, **96.72% Article Hit / 0.8811 MRR** (68 câu), ONNX/CPU turbo, security/Dockerfile Zero-PyTorch, Windows 8 GB deploy verifier |
+| Next | TBD | Planned | UI Bearer Auth (`static/*.html`), live Windows LAN 8 GB E2E benchmark run |
 
 ---
 
 ## Completed Features
+
+### v7.1.0 - Runtime Hardening, 96.7% Accuracy & Deploy Tools (Completed — PR #2)
+- [x] Runtime/lock fixes (`resolve_model_profile_target()`, `call_llm_locked()`, `llama_server` preload & URL health checks, `AppState` sync, dim-mismatch guard, Windows mmap eviction).
+- [x] Accuracy upgrade trên bộ 68 câu `catalog_v7_extended.json`: **Article Hit `0.9672`**, **MRR `0.8811`**, **Must Contain `0.8852`**, **Not Found `1.0000`**, `P50/P95 2.50/3.75 ms`, `RSS 66.69 MB`.
+- [x] ONNX/CPU turbo (dynamic padding, length-sorted micro-batching `batch_size=4`, `ORT_SEQUENTIAL`, `allow_spinning="0"`, `ORT_NUM_THREADS`, `ORT_DISABLE_MEM_ARENA=1`, `cache_prompt: True`).
+- [x] Security & Docker Zero-PyTorch (`ALLOW_LEGACY_BM25_PICKLE=0`, `_StreamingSanitizer`, ZIP-bomb real-byte guard, SQLite rate-limit `503`, security headers, SHA-256 constant-time auth, `requirements-zero-torch.txt` Dockerfile).
+- [x] Windows 8 GB offline checklist & verifier (`docs/DEPLOY_WINDOWS_8GB_V7.md`, `scripts/verify_v7_deploy.ps1`).
+
+### v7.0.0 - Zero-PyTorch Foundation & Retrieval Upgrades (Completed)
+- [x] Đợt 1: DOCX tables/OMML/preamble 0%-loss chunking, 8 GB RAM defaults (`CTX_LEN=4096`, `LLM_N_BATCH=512`, `LLM_USE_MLOCK=False`), `RAGCache` isolation, `nh3` + `DOMPurify 3.5.1`.
+- [x] Đợt 2: `core/onnx_embedding.py`, `core/onnx_reranker.py`, `core/bm25_index.py` (mmap no-pickle), `core/llama_server_client.py`, single query encode, streaming `RAGCache`.
+- [x] Đợt 3: `core/parent_child_expander.py`, `core/adaptive_fast_path.py`, `scripts/benchmark_v7.py`, `scripts/start_v7_zero_torch.ps1`.
 
 ### v2.5.7 - RAG Accuracy Evaluation & Contextual Retrieval (Completed)
 - [x] Golden eval catalog/schema and offline runner for retrieval/answer quality.
@@ -196,127 +206,36 @@
 
 ---
 
-## Planned Features
+## Planned Features (Next)
 
-### v2.6.0 - Security & Reliability (TBD)
+### Follow-ups sau V7.1
+- [ ] **UI Bearer Auth** trong `static/*.html` (backend `require_admin` đã hoàn tất).
+- [ ] **Live Windows LAN 8 GB RAM E2E benchmark** (`scripts/benchmark_v7.py --mode full` với `Qwen3.5-2B-Instruct-Q4_K_M.gguf` + ONNX INT8 models + `llama-server.exe`).
+- [ ] Cân nhắc LightRAG pilot nếu eval phát sinh nhiều câu hỏi đồ thị liên văn bản (qua gate `experiments/lightrag_pilot/`).
 
-#### Authentication
-- [ ] API key authentication
-- [ ] OAuth 2.0 support
-- [ ] User session management
-- [ ] Role-based access control (RBAC)
-
-#### Rate Limiting
-- [ ] Request rate limiting per IP
-- [ ] Token bucket algorithm
-- [ ] Rate limit headers
-- [ ] Configurable limits per endpoint
-
-#### Reliability
-- [ ] Circuit breaker pattern
-- [ ] Graceful degradation
-- [ ] Request retry with backoff
-- [ ] Timeout configuration per endpoint
-
-#### Monitoring
-- [ ] Distributed tracing (OpenTelemetry)
-- [ ] Custom Grafana dashboards
-- [ ] Alerting rules
-- [ ] Performance baselines
-
-### v3.0.0 - Multi-language & GPU (TBD)
-
-#### Multi-language Support
-- [ ] English language support
-- [ ] Language detection
-- [ ] Cross-lingual search
-- [ ] Multi-language embeddings
-
-#### GPU Acceleration
-- [ ] CUDA support for embeddings
-- [ ] GPU reranking
-- [ ] Mixed precision inference
-- [ ] Multi-GPU support
-
-#### Advanced Features
-- [x] Conversation memory persistence (Done in v2.5)
-- [ ] Document summarization
-- [ ] Question generation
-- [ ] Feedback learning
-
-### v3.1.0 - Enterprise Features (TBD)
-
-#### Multi-tenancy
-- [ ] Tenant isolation
-- [ ] Per-tenant KB management
-- [ ] Usage quotas
-- [ ] Billing integration
-
-#### Administration
-- [ ] Admin dashboard
-- [ ] User management UI
-- [ ] KB management UI
-- [ ] Analytics reporting
-
-#### Integration
-- [ ] Webhook notifications
-- [ ] External API connectors
-- [ ] SSO integration
-- [ ] Audit logging
+### Đã hoàn tất trước đây (từng nằm trong kế hoạch)
+- [x] Bearer Token Auth (`core/auth.py::require_admin`, SHA-256 constant-time).
+- [x] IP-based sliding window rate limiting (`core/rate_limit.py`, SQLite locked → `503`).
+- [x] Zero-PyTorch ONNX INT8 + `BM25S` mmap không pickle + `llama-server` HTTP sidecar.
+- [x] Security headers (`nosniff`, `DENY`, `no-referrer`) + SSRF allowlist + ZIP-bomb guard.
 
 ---
 
-## Technical Debt
+## Verified Benchmarks & Performance Targets
 
-### High Priority
+### V7.1 Offline Retrieval Benchmark (68 câu — `catalog_v7_extended.json`)
 
-| Item | Status | Notes |
-|------|--------|-------|
-| Update `top_k` range in docs | Done | 1-15 → 1-50 |
-| Consolidate port documentation | Done | 8000 is correct |
-| Update test count in README | Done | 201 → ~260 |
-| Document new v2.3 modules | Done | rrf_fusion, crag_evaluation, legal_graph |
-| Document new v2.5 modules | Done | prompt_manager, conversation_memory, langchain_adapter, semantic_router |
+| Metric | Target (Go/No-Go) | Actual (`hybrid_fast_path`) |
+|--------|-------------------|-----------------------------|
+| `Article Hit` | `>= 0.94` | **`0.9672`** |
+| `MRR` | `>= 0.85` | **`0.8811`** |
+| `Must Contain` | `>= 0.88` | **`0.8852`** |
+| `Not Found Pass` | `1.0000` | **`1.0000`** |
+| Retrieval P50 / P95 | `< 50 ms` | **`2.50 / 3.75 ms`** |
+| Process RSS (offline) | — | **`66.69 MB`** |
 
-### Medium Priority
-
-| Item | Status | Notes |
-|------|--------|-------|
-| Add API rate limiting | Planned v2.6 | |
-| Implement request caching headers | Planned | |
-| Add request ID to all responses | Partial | |
-| Standardize error codes | Done | |
-
-### Low Priority
-
-| Item | Status | Notes |
-|------|--------|-------|
-| Migrate to async handlers | Partial | Some routes still sync |
-| Add OpenAPI examples | Planned | |
-| Improve test coverage | Ongoing | Target: 90% |
-| Performance benchmarks | Planned | |
-
----
-
-## Performance Targets
-
-### Current (v2.5.x)
-
-| Metric | Target | Actual |
-|--------|--------|--------|
-| Query latency (P50) | < 3s | ~2.5s |
-| Query latency (P95) | < 8s | ~6s |
-| Cache hit rate | > 30% | ~35% |
-| Memory usage | < 8GB | ~6GB |
-
-### Planned (v3.0.0)
-
-| Metric | Target |
-|--------|--------|
-| Query latency (P50) | < 1.5s |
-| Query latency (P95) | < 4s |
-| Cache hit rate | > 50% |
-| GPU memory | < 4GB |
+### Windows LAN 8 GB RAM Full-Stack Target
+- Tổng RAM đỉnh cả máy (OS + RAG + `llama-server`): `< 6.2 GB` (dư `>= 1.8 GB`); Lite mode (4–6 GB): `~3.8–4.5 GB`.
 
 ---
 

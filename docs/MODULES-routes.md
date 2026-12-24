@@ -13,6 +13,17 @@ Tài liệu mô tả chi tiết routes modules, adapters, và intent/retrieval h
 
 ---
 
+## Cập Nhật V7.1 (Tóm Tắt Hành Vi Mới)
+
+- `state.py`: theo dõi thêm `current_reranker_path` và `get_kb_version()` quét đệ quy `rglob("*")`.
+- `ask.py` / `ask_pipeline.py`: encode truy vấn 1 lần xuyên suốt `RAGCache` → `resolve_kb` → canonical QA → `hybrid_search`; giữ căn chỉnh citation 1-1 (`kept_items_out`).
+- `ask_streaming_handler.py`: bật `RAGCache` trên `/ask/stream` và lọc HTML/SSE theo thẻ qua `_StreamingSanitizer`.
+- `models.py`: `GET /models` ẩn đường dẫn tuyệt đối, liệt kê thêm `reranker_models` và model ONNX; `POST /models/change` hỗ trợ `llm|embedding|reranker`, chặn `://` trên đường dẫn filesystem và kiểm tra URL `llama-server` theo `LLAMA_SERVER_ALLOWED_HOSTS`.
+- `knowledge_base.py`: validate `kb_name` bằng regex và gỡ shadow cho `GET /kbs/statistics`.
+- `api_v1.py` / `system.py`: health check URL-aware cho `llama-server`; `/api/v1/health/ready` trả `503` khi chưa sẵn sàng.
+
+---
+
 ## 1. Routes Modules
 
 ### 1.1 `state.py` - AppState
