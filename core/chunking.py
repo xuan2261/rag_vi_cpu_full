@@ -230,17 +230,10 @@ def legal_chunk_article_based(
             article_title = article_match.group(2) if article_match else "Unknown"
             article_full_str = f"Điều {article_num}. {article_title.strip()}"
 
-            # Detect role/rank from TITLE first (more precise),
-            # fallback to full text only if title is ambiguous.
+            # Title-scoped role/rank tagging prevents document-level or body mentions
+            # from poisoning general articles and daotao regulations.
             title_role, title_rank = detect_role_rank_from_chunk(article_full_str)
-            if title_role == "khac" or title_rank == "khac":
-                text_role, text_rank = detect_role_rank_from_chunk(article_text)
-                chunk_role = title_role if title_role != "khac" else text_role
-                chunk_rank = title_rank if title_rank != "khac" else text_rank
-            else:
-                chunk_role, chunk_rank = title_role, title_rank
-            if chunk_role == "khac":
-                chunk_role = document_role
+            chunk_role, chunk_rank = title_role, title_rank
 
             # Split oversized articles into sub-chunks
             sub_texts = _split_article_if_needed(article_text, max_chars)
@@ -315,7 +308,7 @@ def legal_chunk_article_based(
                     "chunk_index": 0,
                     "article": "Phần mở đầu",
                     "chunk_type": "preamble",
-                    "role": document_role,
+                    "role": "khac",
                     "span_start": p_start,
                     "span_end": p_end,
                 },

@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 
 from core.config_helpers import (
     load_text_file,
+    resolve_model_profile_target,
     safe_bool,
     safe_float,
     safe_float_range,
@@ -72,15 +73,9 @@ class RAGConfig:
         self.RERANKER_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
         # --- Duong dan model ---
-        self.GGUF_PATH = os.environ.get(                    # File GGUF cua LLM
-            "GGUF_PATH", str(self.LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf")
-        )
-        self.EMB_MODEL_NAME = os.environ.get(               # Ten/duong dan embedding model
-            "EMB_MODEL", str(self.EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder")
-        )
-        self.RERANKER_PATH = os.environ.get(                # Duong dan reranker model
-            "RERANKER_PATH", str(self.RERANKER_MODELS_DIR / "bge-reranker-v2-m3")
-        )
+        self.GGUF_PATH = os.environ.get("GGUF_PATH", str(self.LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf"))
+        self.EMB_MODEL_NAME = os.environ.get("EMB_MODEL", str(self.EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder"))
+        self.RERANKER_PATH = os.environ.get("RERANKER_PATH", str(self.RERANKER_MODELS_DIR / "bge-reranker-v2-m3"))
 
         # --- LLM runtime ---
         self.CTX_LEN = safe_int("CTX_LEN", DEFAULT_CTX_LEN)          # Do dai context window (tokens)
@@ -204,12 +199,8 @@ class RAGConfig:
         self.RETRIEVAL_RETRY_MIN_SCORE = safe_float("RETRIEVAL_RETRY_MIN_SCORE", 0.2)
         self.RETRIEVAL_RETRY_POOL_MULTIPLIER = safe_float("RETRIEVAL_RETRY_POOL_MULTIPLIER", 1.5)
         self.RETRIEVAL_RETRY_TOP_K_MULTIPLIER = safe_float("RETRIEVAL_RETRY_TOP_K_MULTIPLIER", 1.5)
-        self.SELECTIVE_QUERY_EXPANSION_ENABLED = safe_bool(
-            "SELECTIVE_QUERY_EXPANSION_ENABLED", False
-        )
-        self.SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS = safe_int(
-            "SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS", 2
-        )
+        self.SELECTIVE_QUERY_EXPANSION_ENABLED = safe_bool("SELECTIVE_QUERY_EXPANSION_ENABLED", False)
+        self.SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS = safe_int("SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS", 2)
         self.PARENT_CHILD_EXPANSION_ENABLED = safe_bool("PARENT_CHILD_EXPANSION_ENABLED", True)
         self.ADAPTIVE_FAST_PATH_ENABLED = safe_bool("ADAPTIVE_FAST_PATH_ENABLED", True)
 
@@ -217,7 +208,7 @@ class RAGConfig:
         self.STRICT_MODE = safe_bool("STRICT_MODE", False)   # Che do nghiem ngat (chi tra loi khi du can cu)
         self.CHUNK_SIZE = safe_int("CHUNK_SIZE", 1200)       # Kich thuoc chunk (ky tu)
         self.TOP_K_DEFAULT = safe_int("TOP_K_DEFAULT", 5)    # So ket qua tra ve mac dinh
-        self.CONTEXTUAL_INDEXING_ENABLED = safe_bool("CONTEXTUAL_INDEXING_ENABLED", False)
+        self.CONTEXTUAL_INDEXING_ENABLED = safe_bool("CONTEXTUAL_INDEXING_ENABLED", True)
         self.CONTEXTUAL_RERANKING_ENABLED = safe_bool("CONTEXTUAL_RERANKING_ENABLED", False)
 
         # --- Debug settings ---
@@ -263,8 +254,8 @@ class RAGConfig:
             "repeat_penalty": self.REPEAT_PENALTY,
         }
         # Metadata keys — khong phai generation params
-        _META_KEYS = {"system_prompt_file", "strip_thinking"}
-        path_lower = llm_path.lower()
+        _META_KEYS = {"system_prompt_file", "strip_thinking", "max_context_tokens", "max_passages"}
+        path_lower = resolve_model_profile_target(llm_path).lower()
         matched_profile = None
         matched_overrides = None
         for key, overrides in self.MODEL_PROFILES.items():
@@ -287,7 +278,7 @@ class RAGConfig:
         """Tra ve system prompt toi uu theo model dang dung.
         Neu model co system_prompt_file rieng -> load file do.
         Neu khong -> tra ve SYSTEM_PROMPT mac dinh."""
-        path_lower = llm_path.lower()
+        path_lower = resolve_model_profile_target(llm_path).lower()
         for key, overrides in self.MODEL_PROFILES.items():
             if key in path_lower:
                 prompt_file = overrides.get("system_prompt_file")
@@ -308,11 +299,10 @@ class RAGConfig:
             "max_context_tokens": getattr(self, "MAX_CONTEXT_TOKENS", 2048),
             "max_passages": 10,  # Khong gioi han mac dinh
         }
-
-        if not llm_path:
+        resolved = resolve_model_profile_target(llm_path)
+        if not resolved:
             return defaults
-
-        llm_lower = llm_path.lower()
+        llm_lower = resolved.lower()
         for key, profile in self.MODEL_PROFILES.items():
             if key in llm_lower:
                 return {

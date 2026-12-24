@@ -108,9 +108,7 @@ def validate_response_with_feedback(
 
     is_hallucinated_article = False
     if ctx_items:
-        passages_articles = [
-            item.get("meta", {}).get("article", "") for item in ctx_items
-        ]
+        passages_articles = [item.get("meta", {}).get("article", "") for item in ctx_items]
         passages_text = [item.get("text", "") for item in ctx_items]
         article_check = validator.validate_article_references(
             ans, passages_articles, passages_text=passages_text
@@ -187,7 +185,8 @@ def validate_response_with_feedback(
             f"Hỏi: {question}\n\n"
             f"Hãy liệt kê các điểm chính từ thông tin trên để trả lời câu hỏi, kèm trích dẫn [1], [2] tương ứng."
         )
-        retry_result = llm.create_chat_completion(
+        from core.model_initializer import call_llm_locked
+        retry_result = call_llm_locked(llm,
             messages=[
                 {"role": "system", "content": retry_sys},
                 {"role": "user", "content": retry_prompt},

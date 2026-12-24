@@ -54,7 +54,9 @@ def build_institution_headers(ctx_items, allowlist=INSTITUTION_LABEL_ALLOWLIST, 
 
 def is_vi_qwen_rag_model(state, req) -> bool:
     """Check if current LLM is a Vi-Qwen2-RAG model."""
-    llm_path = (req.llm_model or state.current_llm_path or "").lower()
+    from core.config_helpers import resolve_model_profile_target
+
+    llm_path = resolve_model_profile_target(req.llm_model or state.current_llm_path or "").lower()
     return "vi-qwen2" in llm_path and "rag" in llm_path
 
 

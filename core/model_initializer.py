@@ -2,6 +2,7 @@
 Model initialization: LLM, Embedding, Reranker loading with caching and performance tracking.
 """
 
+import os
 import threading
 import time
 from pathlib import Path
@@ -33,6 +34,7 @@ _llm_inference_lock = threading.Lock()
 _current_llm_path = ""
 _current_emb_path = ""
 _current_reranker_path = ""
+_active_llm_model_hint: str = ""
 
 # n_ctx precedence (decision 2026-05-30, option A): env CTX_LEN wins.
 # RAGConfig.CTX_LEN (env) is authoritative; app_config.json 'context_length' is
@@ -71,6 +73,49 @@ def init_model_paths(llm_path: str, emb_path: str, reranker_path: str = ""):
 def get_llm_inference_lock() -> threading.Lock:
     """Return the process-wide lock serializing LLM inference calls."""
     return _llm_inference_lock
+
+
+def call_llm_locked(llm, **kwargs):
+    """Call ``llm.create_chat_completion(**kwargs)`` under ``_llm_inference_lock``."""
+    with _llm_inference_lock:
+        return llm.create_chat_completion(**kwargs)
+
+
+def get_cached_llm():
+    """Return currently cached LLM instance without triggering a load."""
+    return _llm_cache
+
+
+def get_active_llm_model_hint() -> str:
+    """Return active LLM model profile hint (env or llama-server /v1/models)."""
+    return _active_llm_model_hint
+
+
+def _validate_llama_server_url(url: str) -> str:
+    """Validate llama-server URL against allowlist (lazy import with loopback fallback)."""
+    try:
+        from core.llama_server_client import validate_llama_server_url
+
+        return validate_llama_server_url(url)
+    except ImportError:
+        import ipaddress
+        from urllib.parse import urlparse
+
+        clean = (url or "").strip().rstrip("/")
+        parsed = urlparse(clean)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            raise ValueError(f"Invalid llama-server URL: {url}")
+        host = parsed.hostname.lower()
+        allowed_env = os.environ.get("LLAMA_SERVER_ALLOWED_HOSTS", "")
+        allowed = {h.strip().lower() for h in allowed_env.split(",") if h.strip()}
+        if host == "localhost" or host in allowed:
+            return clean
+        try:
+            if ipaddress.ip_address(host).is_loopback:
+                return clean
+        except ValueError:
+            pass
+        raise ValueError(f"Disallowed llama-server host: {host}")
 
 
 def is_llm_loaded() -> bool:
@@ -125,9 +170,9 @@ def normalize_embedding_model_path(model_path: str) -> str:
 
 def _load_llama_server_client(target_url: str):
     """Instantiate and cache a ``LlamaServerClient`` inside ``_cache_lock``."""
-    global _llm_cache, _current_llm_path
+    global _llm_cache, _current_llm_path, _active_llm_model_hint
 
-    target_url = target_url.strip().rstrip("/")
+    target_url = _validate_llama_server_url(target_url).strip().rstrip("/")
     cached_url = (_current_llm_path or "").strip().rstrip("/")
     if _llm_cache is None or target_url != cached_url:
         with _cache_lock:
@@ -158,6 +203,23 @@ def _load_llama_server_client(target_url: str):
                     model_tracker.end_session(session_id)
                     raise err
 
+                hint = (
+                    os.environ.get("LLM_MODEL_PROFILE", "").strip()
+                    or os.environ.get("LLM_MODEL_NAME", "").strip()
+                )
+                if not hint:
+                    try:
+                        http_client = getattr(_llm_cache, "_client", None)
+                        if http_client is not None:
+                            resp = http_client.get("/v1/models", timeout=0.5)
+                            if resp.status_code == 200:
+                                data = resp.json().get("data") or []
+                                if data and isinstance(data[0], dict):
+                                    hint = str(data[0].get("id") or "").strip()
+                    except Exception:
+                        hint = ""
+                _active_llm_model_hint = hint
+
                 if previous_llm is not None and previous_llm is not _llm_cache:
                     close_fn = getattr(previous_llm, "close", None)
                     if callable(close_fn):
@@ -180,7 +242,7 @@ def load_llm(model_path=None):
     Optimizations: configurable n_batch, use_mmap, use_mlock, offload_kqv, warmup.
     Supports external ``llama-server`` mode without importing ``llama_cpp``.
     """
-    global _llm_cache, _current_llm_path
+    global _llm_cache, _current_llm_path, _active_llm_model_hint
 
     cfg = get_config()
     raw_path = _current_llm_path if model_path is None else model_path
@@ -338,6 +400,7 @@ def load_llm(model_path=None):
                     raise
 
                 # Clean up previous model after successful load
+                _active_llm_model_hint = ""
                 if previous_llm is not None:
                     del previous_llm
 

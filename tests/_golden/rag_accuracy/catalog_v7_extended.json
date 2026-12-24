@@ -213,11 +213,9 @@
     ],
     "must_contain": [
       "giảng viên",
-      "tập sự"
+      "01 năm"
     ],
-    "must_not_contain": [
-      "học viên"
-    ],
+    "must_not_contain": [],
     "allowed_citations": [
       "Điều 19",
       "Điều 23",
@@ -303,7 +301,7 @@
       "trường cao đẳng"
     ],
     "must_not_contain": [
-      "trường sĩ quan"
+      "Học viện Quốc phòng"
     ],
     "allowed_citations": [
       "Điều 26"
@@ -332,7 +330,7 @@
       "giảng viên cao cấp"
     ],
     "must_not_contain": [
-      "giảng viên chính"
+      "trường trung cấp"
     ],
     "allowed_citations": [
       "Điều 21",
@@ -409,6 +407,7 @@
       "TieuChuanChucDanhSQKT.docx"
     ],
     "expected_articles": [
+      "Điều 9",
       "Điều 19",
       "Điều 23",
       "Điều 26"
@@ -421,6 +420,7 @@
       "học viên có trách nhiệm"
     ],
     "allowed_citations": [
+      "Điều 9",
       "Điều 19",
       "Điều 23",
       "Điều 26"

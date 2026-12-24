@@ -119,6 +119,8 @@ try {
     # Export v7 zero-PyTorch runtime configuration
     $env:LLM_BACKEND = "llama_server"
     $env:LLAMA_SERVER_URL = "http://127.0.0.1:$LlamaPort"
+    $env:LLM_MODEL_PROFILE = [System.IO.Path]::GetFileNameWithoutExtension($GgufModel)
+    $env:ORT_NUM_THREADS = [Math]::Max(1, [Math]::Min(4, [Math]::Floor($Threads / 2)))
     $env:EMBEDDING_BACKEND = "onnx"
     $env:RERANKER_BACKEND = "onnx"
     $env:ONNX_QUANT_PREFERENCE = "int8"

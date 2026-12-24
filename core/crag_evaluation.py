@@ -59,7 +59,9 @@ def grade_relevance_single(
     prompt = RELEVANCE_PROMPT.format(query=query, doc_text=doc_text)
 
     try:
-        response = llm.create_chat_completion(
+        from core.model_initializer import call_llm_locked
+        response = call_llm_locked(
+            llm,
             messages=[
                 {"role": "system", "content": "Tra loi bang JSON."},
                 {"role": "user", "content": prompt}
@@ -103,7 +105,9 @@ def grade_relevance_batch(
     prompt = BATCH_RELEVANCE_PROMPT.format(query=query, docs_text=docs_text)
 
     try:
-        response = llm.create_chat_completion(
+        from core.model_initializer import call_llm_locked
+        response = call_llm_locked(
+            llm,
             messages=[
                 {"role": "system", "content": "Tra loi bang JSON array."},
                 {"role": "user", "content": prompt}
@@ -137,7 +141,9 @@ def rewrite_query(llm: Any, query: str) -> List[str]:
     prompt = REWRITE_PROMPT.format(query=query)
 
     try:
-        response = llm.create_chat_completion(
+        from core.model_initializer import call_llm_locked
+        response = call_llm_locked(
+            llm,
             messages=[
                 {"role": "system", "content": "Tra loi bang JSON."},
                 {"role": "user", "content": prompt}

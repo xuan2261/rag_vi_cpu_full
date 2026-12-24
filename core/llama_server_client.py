@@ -7,12 +7,20 @@ deployments using ``httpx`` against a standalone ``llama-server`` process.
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, Dict, Iterator, List, Optional
+from urllib.parse import urlsplit
 
 import httpx
 
-__all__ = ["LlamaServerClient", "build_llama_server_command", "is_server_url"]
+__all__ = [
+    "LlamaServerClient",
+    "build_llama_server_command",
+    "is_server_url",
+    "validate_llama_server_url",
+]
 
+_DEFAULT_ALLOWED_HOSTS = "127.0.0.1,localhost,::1"
 _SAFE_EXTRA_KWARGS = frozenset({
     "stop",
     "seed",
@@ -39,6 +47,28 @@ def is_server_url(value: str) -> bool:
         return False
     stripped = value.strip().lower()
     return stripped.startswith(("http://", "https://"))
+
+
+def validate_llama_server_url(url: str) -> str:
+    """Validate llama-server URL scheme and hostname against allowlist (SSRF guard)."""
+    if not isinstance(url, str):
+        raise ValueError("llama-server URL must be a string")
+    cleaned = url.strip().rstrip("/")
+    parsed = urlsplit(cleaned)
+    if parsed.scheme.lower() not in ("http", "https"):
+        raise ValueError(f"Invalid llama-server URL scheme: {url!r}")
+    hostname = (parsed.hostname or "").strip().strip("[]").lower()
+    if not hostname:
+        raise ValueError(f"Missing hostname in llama-server URL: {url!r}")
+    raw_allowed = os.environ.get("LLAMA_SERVER_ALLOWED_HOSTS", _DEFAULT_ALLOWED_HOSTS)
+    allowed = {
+        h.strip().strip("[]").lower()
+        for h in raw_allowed.split(",")
+        if h.strip()
+    }
+    if hostname not in allowed:
+        raise ValueError(f"Disallowed llama-server host: {hostname!r}")
+    return cleaned
 
 
 def build_llama_server_command(
@@ -85,7 +115,7 @@ class LlamaServerClient:
         api_key: Optional[str] = None,
         transport: Optional[httpx.BaseTransport] = None,
     ) -> None:
-        self.base_url = base_url.strip().rstrip("/")
+        self.base_url = validate_llama_server_url(base_url)
         self.model_name = model_name
         self.timeout = timeout
         headers: Dict[str, str] = {"Content-Type": "application/json"}
@@ -93,7 +123,8 @@ class LlamaServerClient:
             headers["Authorization"] = f"Bearer {api_key}"
         self._client = httpx.Client(
             base_url=self.base_url,
-            timeout=timeout,
+            timeout=httpx.Timeout(connect=5.0, read=float(timeout), write=10.0, pool=5.0),
+            limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
             headers=headers,
             transport=transport,
         )
@@ -110,6 +141,7 @@ class LlamaServerClient:
         top_k: Optional[int],
         extra_kwargs: Dict[str, Any],
     ) -> Dict[str, Any]:
+        cache_prompt = extra_kwargs.get("cache_prompt")
         payload: Dict[str, Any] = {
             "model": self.model_name,
             "messages": messages,
@@ -118,11 +150,12 @@ class LlamaServerClient:
             "top_p": top_p,
             "repeat_penalty": repeat_penalty,
             "stream": bool(stream),
+            "cache_prompt": True if cache_prompt is None else bool(cache_prompt),
         }
         if top_k is not None:
             payload["top_k"] = top_k
         for key, value in extra_kwargs.items():
-            if key in _SAFE_EXTRA_KWARGS and value is not None:
+            if key in _SAFE_EXTRA_KWARGS and key != "cache_prompt" and value is not None:
                 payload[key] = value
         return payload
 

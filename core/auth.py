@@ -13,6 +13,7 @@ disabled (return 503).
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import logging
 import os
@@ -58,18 +59,15 @@ MAX_ADMIN_TOKEN_LEN = 256
 
 
 def constant_time_equal(presented: str, expected: str, max_len: int = MAX_ADMIN_TOKEN_LEN) -> bool:
-    """Truncate + pad both inputs to exactly max_len, run ONE compare_digest.
+    """Compare two strings in constant time using SHA-256 digests.
 
-    MAX_ADMIN_TOKEN_LEN bounds the constant-time work; tokens longer than this
-    can't be admin tokens by definition.
+    Hashing both UTF-8 inputs avoids truncation at MAX_ADMIN_TOKEN_LEN while
+    keeping ``hmac.compare_digest`` work strictly fixed-size.
     """
-    pres = (presented or "")[:max_len].ljust(max_len, "\x00")
-    exp = (expected or "")[:max_len].ljust(max_len, "\x00")
-    match = hmac.compare_digest(pres, exp)
-    
-    # Length-equality check AFTER compare_digest does not leak timing
-    # (compare_digest already ran for full max_len).
-    return match and len(presented or "") == len(expected or "")
+    _ = max_len
+    pres_digest = hashlib.sha256((presented or "").encode("utf-8")).digest()
+    exp_digest = hashlib.sha256((expected or "").encode("utf-8")).digest()
+    return hmac.compare_digest(pres_digest, exp_digest)
 
 
 def require_admin(authorization: Optional[str] = Header(None)) -> None:

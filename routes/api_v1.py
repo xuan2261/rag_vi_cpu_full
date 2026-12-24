@@ -64,6 +64,22 @@ def get_state():
 # =============================================================================
 
 
+def _check_llm_server_ready() -> bool:
+    """Return True when cached llama-server client is healthy (or LLM loaded)."""
+    from core.model_initializer import get_cached_llm, is_llm_loaded
+
+    cached = get_cached_llm()
+    if cached is not None:
+        health_fn = getattr(cached, "health_check", None)
+        if callable(health_fn):
+            try:
+                return bool(health_fn())
+            except Exception:
+                return False
+        return True
+    return is_llm_loaded()
+
+
 @router.get("/health", dependencies=ADMIN_DEP)
 async def health_check():
     """
@@ -71,10 +87,19 @@ async def health_check():
 
     Returns detailed status of all system components.
     """
+    from core.llama_server_client import is_server_url
+
     state = get_state()
 
     def check_llm():
         if state and state.current_llm_path:
+            if is_server_url(state.current_llm_path):
+                if _check_llm_server_ready():
+                    return {
+                        "status": "healthy",
+                        "details": {"backend": "llama_server", "url": state.current_llm_path},
+                    }
+                return {"status": "unhealthy", "message": "llama-server not healthy"}
             path = Path(state.current_llm_path)
             if path.exists():
                 return {"status": "healthy", "details": {"path": str(path)}}
@@ -134,6 +159,8 @@ async def readiness_probe():
 
     Checks if the service is ready to accept requests.
     """
+    from core.llama_server_client import is_server_url
+
     state = get_state()
 
     ready = True
@@ -142,12 +169,26 @@ async def readiness_probe():
     if not state:
         ready = False
         reasons.append("App state not initialized")
-    elif not state.current_llm_path:
-        ready = False
-        reasons.append("LLM not loaded")
-    elif not state.current_emb_path:
-        ready = False
-        reasons.append("Embedding model not loaded")
+    else:
+        llm_path = state.current_llm_path
+        if not llm_path:
+            ready = False
+            reasons.append("LLM not loaded")
+        elif is_server_url(llm_path):
+            if not _check_llm_server_ready():
+                ready = False
+                reasons.append("llama-server not healthy")
+        elif not Path(llm_path).exists():
+            ready = False
+            reasons.append("LLM model file not found")
+
+        emb_path = state.current_emb_path
+        if not emb_path:
+            ready = False
+            reasons.append("Embedding model not loaded")
+        elif not Path(emb_path).exists():
+            ready = False
+            reasons.append("Embedding model path not found")
 
     if ready:
         return {"status": "ready", "timestamp": datetime.now().isoformat()}

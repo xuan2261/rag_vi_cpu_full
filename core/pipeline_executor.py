@@ -3,6 +3,7 @@ RAG pipeline execution: hybrid search, reranking, context formatting wrappers.
 """
 
 import time
+from pathlib import PurePath, PureWindowsPath
 from typing import Dict, List
 
 import numpy as np
@@ -29,10 +30,46 @@ from core.rag_debugger import rag_debugger
 from core.rag_logger import rag_logger
 
 
-def format_context_with_token_limit(items, max_tokens=6000, max_passages=None, query=None):
+def _select_with_article_cap(
+    ranked: List[tuple], chunks: List[Dict], top_k: int, max_per_article: int = 2
+) -> List[tuple]:
+    """Select top_k entries while capping sub-chunks per (source_basename, article_number)."""
+    selected: List[tuple] = []
+    overflow: List[tuple] = []
+    counts: Dict[tuple, int] = {}
+    for entry in ranked:
+        cid = entry[0]
+        meta = chunks[cid].get("meta", {}) if 0 <= cid < len(chunks) else {}
+        art_num = str(meta.get("article_number") or "").strip().lower()
+        if art_num:
+            src = str(meta.get("source") or "")
+            basename = (PureWindowsPath(src).name or PurePath(src).name).lower()
+            key = (basename, art_num)
+            if counts.get(key, 0) >= max_per_article:
+                overflow.append(entry)
+                continue
+            counts[key] = counts.get(key, 0) + 1
+        selected.append(entry)
+        if len(selected) >= top_k:
+            return selected
+    for entry in overflow:
+        selected.append(entry)
+        if len(selected) >= top_k:
+            break
+    return selected
+
+
+def format_context_with_token_limit(
+    items, max_tokens=6000, max_passages=None, query=None, kept_items_out=None
+):
     """Wrapper for core format_context_with_token_limit with rag_logger."""
     return core_format_context_with_token_limit(
-        items, max_tokens, logger=rag_logger, max_passages=max_passages, query=query
+        items,
+        max_tokens,
+        logger=rag_logger,
+        max_passages=max_passages,
+        query=query,
+        kept_items_out=kept_items_out,
     )
 
 
@@ -277,9 +314,14 @@ def hybrid_search(
         for cid in ids
     }
 
-    # Post-filter by role (soft multipliers so reranker retains final authority)
+    # Post-filter by role (soft multipliers so reranker retains final authority).
+    # Skip on comparison / multi-hop queries so competing roles are never penalized.
+    from core.adaptive_fast_path import is_complex_or_comparison_query
     from utils.legal_utils import detect_role_and_rank_from_query
-    expected_role, expected_rank = detect_role_and_rank_from_query(query)
+    is_comparison = is_complex_or_comparison_query(query)
+    expected_role, expected_rank = (
+        (None, None) if is_comparison else detect_role_and_rank_from_query(query)
+    )
 
     if expected_role:
         rag_logger.step_debugging(f"Post-filtering with Role: {expected_role}, Rank: {expected_rank}")
@@ -311,7 +353,8 @@ def hybrid_search(
             else:
                 adjusted_scores[cid] = score
 
-        top = sorted(adjusted_scores.items(), key=lambda x: x[1], reverse=True)[:top_k]
+        ranked = sorted(adjusted_scores.items(), key=lambda x: x[1], reverse=True)
+        top = _select_with_article_cap(ranked, chunks, top_k, max_per_article=2)
         perfect_matches = sum(
             1 for cid, _ in top if cid < len(chunks)
             and chunks[cid]["meta"].get("role") == expected_role
@@ -325,7 +368,8 @@ def hybrid_search(
             f"Filtering results: Perfect={perfect_matches}, Role={role_matches}, Total={len(top)}"
         )
     else:
-        top = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:top_k]
+        ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        top = _select_with_article_cap(ranked, chunks, top_k, max_per_article=2)
 
     items = []
     for i, final_sc in top:

@@ -34,6 +34,8 @@ EDU_EXPANSIONS: List[Tuple[str, str]] = [
     ("nghiên cứu", "khoa học công trình"),
     ("thi lại", "điểm đánh giá học phần dưới 5,0 điểm thi kết thúc học phần dưới 5,0 lần thứ hai"),
     ("trưởng khoa", "các khoa giảng viên nhiệm vụ của các khoa"),
+    ("kết thúc môn", "kết thúc học phần"),
+    ("vào phòng thi", "điều kiện dự thi kết thúc học phần"),
 ]
 
 # Role-specific expansions
@@ -235,14 +237,27 @@ def decompose_query(llm, q: str, logger=None) -> List[str]:
 Hãy tách câu hỏi phức tạp thành 1–3 tiểu câu hỏi ngắn gọn, mỗi dòng một mục, không thêm ký tự trang trí.
 Câu hỏi: {q}
 """
-    out = llm.create_chat_completion(
-        messages=[
-            {"role": "system", "content": "Luôn trả lời tiếng Việt."},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.1,
-        max_tokens=1200,
-    )
+    messages = [
+        {"role": "system", "content": "Luôn trả lời tiếng Việt."},
+        {"role": "user", "content": prompt},
+    ]
+    try:
+        from core.model_initializer import call_llm_locked
+    except ImportError:
+        call_llm_locked = None
+    if call_llm_locked is not None:
+        out = call_llm_locked(
+            llm,
+            messages=messages,
+            temperature=0.1,
+            max_tokens=1200,
+        )
+    else:
+        out = llm.create_chat_completion(
+            messages=messages,
+            temperature=0.1,
+            max_tokens=1200,
+        )
     text = out["choices"][0]["message"]["content"]
     subs = [normalize_text(s) for s in text.splitlines() if s.strip()]
     if logger:

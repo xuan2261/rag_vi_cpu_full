@@ -142,7 +142,8 @@ def run_standard_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
                            debug_session_id, config, pipe_cfg, profile=None,
                            query_embedding=None):
     """Run one standard retrieval attempt with optional retry profile overrides."""
-    base_fetch_top_k = min(req.top_k * 3, config.RERANKER_MAX_CANDIDATES)
+    eff_top_k = pipe_cfg.get("top_k", req.top_k) if isinstance(pipe_cfg, dict) else req.top_k
+    base_fetch_top_k = min(eff_top_k * 3, config.RERANKER_MAX_CANDIDATES)
     fetch_top_k = base_fetch_top_k
     pool = state.hybrid_pool
     alpha = pipe_cfg.get("alpha")
@@ -150,7 +151,7 @@ def run_standard_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
 
     if profile:
         fetch_top_k = min(
-            max(req.top_k, int(round(base_fetch_top_k * profile["top_k_multiplier"]))),
+            max(eff_top_k, int(round(base_fetch_top_k * profile["top_k_multiplier"]))),
             config.RERANKER_MAX_CANDIDATES,
         )
         if pool is not None:
@@ -224,8 +225,30 @@ def run_expanded_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
     return ctx_items, fetch_top_k, variants
 
 
+def format_context_with_kept(
+    format_fn, items, *, max_tokens, max_passages, query
+):
+    """Format context and return ``(context, kept_items)`` aligned to citations."""
+    kept_items = []
+    kwargs = {"max_tokens": max_tokens, "max_passages": max_passages, "query": query}
+    try:
+        params = inspect.signature(format_fn).parameters
+        supports_kept = "kept_items_out" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+    except (TypeError, ValueError):
+        supports_kept = False
+    if supports_kept:
+        kwargs["kept_items_out"] = kept_items
+    context = format_fn(items, **kwargs)
+    if supports_kept and (kept_items or not context):
+        return context, kept_items
+    return context, list(items[:max_passages] if max_passages else items)
+
+
 __all__ = [
     "best_retrieval_score",
+    "format_context_with_kept",
     "select_comparison_field",
     "retry_reason",
     "select_retry_profile",

@@ -149,7 +149,7 @@ def apply_fast_path_scores(
 
     for item in selected:
         item_rrf = _extract_rrf_score(item)
-        item["rerank_score"] = round(max(0.38, min(0.95, anchor * (item_rrf / top_rrf))), 4)
+        item["rerank_score"] = round(max(0.20, min(0.95, anchor * (item_rrf / top_rrf))), 4)
         item["fast_path"] = True
         item["fast_path_reason"] = reason
     return selected

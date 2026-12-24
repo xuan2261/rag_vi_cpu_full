@@ -20,6 +20,7 @@ from .ask_prompt_builder import (
 )
 from .retrieval_retry import (
     best_retrieval_score as _best_retrieval_score,
+    format_context_with_kept as _format_context_with_kept,
     select_comparison_field as _select_comparison_field,
     public_query_expansion_metadata as _public_query_expansion_metadata,
     public_retrieval_retry_metadata as _public_retrieval_retry_metadata,
@@ -97,8 +98,7 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     from core.query import get_intent_aware_config
     pipe_cfg = get_intent_aware_config(req.question, classification)
 
-    if "top_k" in pipe_cfg:
-        req.top_k = pipe_cfg["top_k"]
+    effective_top_k = pipe_cfg.get("top_k", req.top_k)
 
     q_norm = normalize_text(req.question)
     index, chunks, bm25 = state.get_index(req.kb)
@@ -106,7 +106,7 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     rag_logger.start_timer("retrieval_phase")
     if req.multi_hop:
         ctx_items = state.multi_hop_context(
-            q_norm, req.kb, emb_model, llm, top_k=req.top_k, session_id=debug_session_id
+            q_norm, req.kb, emb_model, llm, top_k=effective_top_k, session_id=debug_session_id
         )
         rag_logger.retrieval_performance(
             f"Multi-hop retrieval completed - items={len(ctx_items)}"
@@ -225,13 +225,13 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
             f"(removed {before_dedup - len(ctx_items)} article/topic dupes)",
         )
 
-    ctx_items = ctx_items[:req.top_k]
+    ctx_items = ctx_items[:effective_top_k]
 
     if config.ADAPTIVE_RETRIEVAL and len(ctx_items) > config.ADAPTIVE_MIN_PASSAGES:
         from core.pipeline_executor import adaptive_passage_selection
         ctx_items = adaptive_passage_selection(
             ctx_items,
-            max_k=req.top_k,
+            max_k=effective_top_k,
             min_passages=config.ADAPTIVE_MIN_PASSAGES,
             score_ratio=config.ADAPTIVE_SCORE_RATIO,
             gap_threshold=config.ADAPTIVE_GAP_THRESHOLD,
@@ -246,18 +246,15 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
             ctx_items, chunks,
             max_passage_chars=min(config.MAX_PASSAGE_CHARS, 2400),
             max_total_chars=budget["max_context_tokens"] * 3,
+            query=req.question,
         )
-    context = format_context(
-        ctx_items,
+    context, ctx_items = _format_context_with_kept(
+        format_context, ctx_items,
         max_tokens=budget["max_context_tokens"],
         max_passages=budget["max_passages"],
         query=req.question,
     )
     format_time = rag_logger.end_timer("context_formatting", log_result=False)
-
-    max_p = budget["max_passages"]
-    if max_p and len(ctx_items) > max_p:
-        ctx_items = ctx_items[:max_p]
 
     return q_norm, index, chunks, bm25, ctx_items, context, retrieval_time, format_time, pipe_cfg
 

@@ -174,6 +174,13 @@ class RAGCache:
                 else:
                     query_emb = self._get_embedding(query)
                 if query_emb is not None:
+                    # Skip semantic lookup if stored embeddings have a different dimension
+                    if (
+                        self._semantic_embeddings.ndim != 2
+                        or self._semantic_embeddings.shape[1] != query_emb.shape[0]
+                    ):
+                        self.stats.misses += 1
+                        return None, "miss"
                     # Cosine similarity (embeddings are normalized)
                     similarities = np.dot(self._semantic_embeddings, query_emb)
                     max_idx = np.argmax(similarities)
@@ -246,6 +253,14 @@ class RAGCache:
 
             # Store in semantic cache (if embedding available)
             if embedding is not None:
+                # Reset stale semantic vectors if embedding width changed (e.g., model swap)
+                if (
+                    self._semantic_embeddings is not None
+                    and self._semantic_embeddings.ndim == 2
+                    and self._semantic_embeddings.shape[1] != embedding.shape[0]
+                ):
+                    self._semantic_entries.clear()
+                    self._semantic_embeddings = None
                 # Evict old entries BEFORE adding new one
                 if len(self._semantic_entries) >= self.max_entries:
                     self._evict_semantic()

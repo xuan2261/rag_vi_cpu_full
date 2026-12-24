@@ -229,6 +229,8 @@ def detect_role_and_rank_from_query(q: str) -> tuple:
         rank = "chinh"
     elif any(kw in q_lower for kw in ["khởi đầu", "khời đầu", "khơi đầu", "khỏi đầu"]):
         rank = "khoi_dau"
+    elif role is not None and re.search(r"\b(tập sự|mới)\b", q_lower):
+        rank = "khoi_dau"
 
     return (role, rank)
 

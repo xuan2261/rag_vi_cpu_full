@@ -170,7 +170,7 @@ class TestApplyFastPathScores:
 
         assert len(out) == 2
         assert out[0]["rerank_score"] == 0.9
-        assert out[1]["rerank_score"] == 0.38
+        assert out[1]["rerank_score"] == 0.2
         assert all(item["fast_path"] is True for item in out)
         assert all(item["fast_path_reason"] == "dominant_dual_agreement" for item in out)
         assert cands == snapshot

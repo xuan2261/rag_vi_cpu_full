@@ -74,17 +74,24 @@ class OnnxInt8Reranker:
         self,
         sentence_pairs: Union[Sequence[str], Sequence[Sequence[str]]],
         normalize: bool = True,
-        batch_size: int = 16,
+        batch_size: int = 4,
         **kwargs: Any,
     ) -> Union[float, list[float]]:
         del kwargs
         is_single, pairs = _normalize_pairs(sentence_pairs)
         if not pairs:
             return []
+        n = len(pairs)
         step = max(1, int(batch_size))
-        scores: list[float] = []
-        for idx in range(0, len(pairs), step):
-            batch = pairs[idx : idx + step]
+        if n > step:
+            order = sorted(range(n), key=lambda i: len(pairs[i][0]) + len(pairs[i][1]))
+            ordered_pairs = [pairs[i] for i in order]
+        else:
+            order = None
+            ordered_pairs = pairs
+        scores = [0.0] * n
+        for idx in range(0, n, step):
+            batch = ordered_pairs[idx : idx + step]
             encodings = self._tokenizer.encode_batch(batch)
             feeds = _build_feeds(encodings, self._input_names)
             logits = np.asarray(self._session.run(None, feeds)[0], dtype=np.float32)
@@ -97,5 +104,6 @@ class OnnxInt8Reranker:
                 vals = _sigmoid(logits) if normalize else logits
             else:
                 raise ValueError(f"Unexpected ONNX reranker output shape: {logits.shape}")
-            scores.extend(float(v) for v in vals.tolist())
+            for offset, val in enumerate(vals.tolist()):
+                scores[order[idx + offset] if order is not None else idx + offset] = float(val)
         return scores[0] if is_single else scores

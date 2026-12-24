@@ -119,16 +119,25 @@ def _detect_pad_token(tokenizer: Any) -> tuple[int, str]:
 
 
 def _load_tokenizer(tok_path: Path, max_length: int) -> Any:
-    """Load tokenizer.json with truncation and dynamic padding (tokenizers 0.x & 1.x)."""
+    """Load tokenizer.json with truncation and forced dynamic padding (0.x & 1.x)."""
     tok = Tokenizer.from_file(str(tok_path))
     if hasattr(tok, "enable_truncation"):
         tok.enable_truncation(max_length=max_length)
         pad_cfg = getattr(tok, "padding", None)
         if isinstance(pad_cfg, dict) and "pad_id" in pad_cfg:
-            tok.enable_padding(pad_id=pad_cfg["pad_id"], pad_token=pad_cfg.get("pad_token", "[PAD]"))
+            kwargs: dict[str, Any] = {
+                "pad_id": pad_cfg["pad_id"],
+                "pad_token": pad_cfg.get("pad_token", "[PAD]"),
+                "length": None,
+            }
+            if "direction" in pad_cfg:
+                kwargs["direction"] = pad_cfg["direction"]
+            if "pad_type_id" in pad_cfg:
+                kwargs["pad_type_id"] = pad_cfg["pad_type_id"]
+            tok.enable_padding(**kwargs)
         else:
             pad_id, pad_tok = _detect_pad_token(tok)
-            tok.enable_padding(pad_id=pad_id, pad_token=pad_tok)
+            tok.enable_padding(pad_id=pad_id, pad_token=pad_tok, length=None)
         return tok
     from tokenizers import Padding, Truncation
 
@@ -140,31 +149,54 @@ def _load_tokenizer(tok_path: Path, max_length: int) -> Any:
             pad_id=existing.pad_id,
             pad_token=existing.pad_token,
             pad_type_id=existing.pad_type_id,
+            length=None,
         )
     else:
         pad_id, pad_tok = _detect_pad_token(tok.compile())
-        tok.padding = Padding(pad_id=pad_id, pad_token=pad_tok)
+        tok.padding = Padding(pad_id=pad_id, pad_token=pad_tok, length=None)
     return tok.compile()
 
 
 def _resolve_num_threads(num_threads: Optional[int] = None) -> int:
     if num_threads is not None and int(num_threads) > 0:
         return int(num_threads)
+    env_threads = os.environ.get("ORT_NUM_THREADS", "").strip()
+    if env_threads:
+        try:
+            if (val := int(env_threads)) > 0:
+                return val
+        except ValueError:
+            pass
+    env_backend = os.environ.get("LLM_BACKEND", "").strip().lower()
+    env_url = os.environ.get("LLAMA_SERVER_URL", "").strip()
+    cfg_backend, cfg_url, cfg_threads = "", "", 0
     try:
         from core.config_values import get_config
 
-        if (cfg_threads := int(get_config().N_THREADS)) > 0:
-            return cfg_threads
+        cfg = get_config()
+        cfg_threads = int(getattr(cfg, "N_THREADS", 0) or 0)
+        cfg_backend = str(getattr(cfg, "LLM_BACKEND", "") or "").strip().lower()
+        cfg_url = str(getattr(cfg, "LLAMA_SERVER_URL", "") or "").strip()
     except Exception:
         pass
-    return max(1, os.cpu_count() or 1)
+    base = cfg_threads if cfg_threads > 0 else max(1, os.cpu_count() or 1)
+    if cfg_backend == "llama_server" or env_backend == "llama_server" or cfg_url or env_url:
+        return max(1, min(4, base // 2))
+    return base
 
 
 def _create_ort_session(onnx_file: Path, num_threads: Optional[int] = None) -> ort.InferenceSession:
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = _resolve_num_threads(num_threads)
     opts.inter_op_num_threads = 1
+    opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    try:
+        opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    except Exception:
+        pass
+    if os.environ.get("ORT_DISABLE_MEM_ARENA", "0").strip() == "1":
+        opts.enable_cpu_mem_arena = False
     return ort.InferenceSession(str(onnx_file), sess_options=opts, providers=["CPUExecutionProvider"])
 
 
@@ -218,10 +250,13 @@ class OnnxInt8Embedding:
         texts = [sentences] if is_single else list(sentences)
         if not texts:
             return np.empty((0, 0), dtype=np.float32)
+        n = len(texts)
         step = max(1, int(batch_size))
+        order = sorted(range(n), key=lambda i: len(str(texts[i]))) if n > step else None
+        ordered_texts = [str(texts[i]) for i in order] if order is not None else [str(t) for t in texts]
         chunks: list[np.ndarray] = []
-        for idx in range(0, len(texts), step):
-            encodings = self._tokenizer.encode_batch([str(t) for t in texts[idx : idx + step]])
+        for idx in range(0, n, step):
+            encodings = self._tokenizer.encode_batch(ordered_texts[idx : idx + step])
             raw = np.asarray(self._session.run(None, _build_feeds(encodings, self._input_names))[0], dtype=np.float32)
             if raw.ndim == 2:
                 pooled = raw
@@ -235,6 +270,10 @@ class OnnxInt8Embedding:
                 raise ValueError(f"Unexpected ONNX embedding output shape: {raw.shape}")
             chunks.append(pooled)
         vecs = np.concatenate(chunks, axis=0).astype(np.float32, copy=False)
+        if order is not None:
+            unsorted = np.empty_like(vecs)
+            unsorted[order] = vecs
+            vecs = unsorted
         if normalize_embeddings:
             vecs = (vecs / np.clip(np.linalg.norm(vecs, axis=-1, keepdims=True), 1e-12, None)).astype(np.float32, copy=False)
         return vecs[0] if is_single else vecs

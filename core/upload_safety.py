@@ -29,9 +29,10 @@ MAX_UPLOAD_BYTES: int = 50 * 1024 * 1024  # 50 MiB
 
 # Structural validation limits
 MAX_ENTRY_SIZE = 50 * 1024 * 1024       # 50 MB
-MAX_TOTAL_SIZE = 200 * 1024 * 1024     # 200 MB
-MAX_RATIO = 100                        # 100x
-MAX_PDF_PAGES = 2000                   # VN legal corpus page cap
+MAX_TOTAL_SIZE = 64 * 1024 * 1024       # 64 MB (8 GB RAM Windows LAN)
+MAX_ZIP_ENTRIES = 1000                  # Zip entry count cap
+MAX_RATIO = 100                         # 100x
+MAX_PDF_PAGES = 2000                    # VN legal corpus page cap
 
 _BINARY_SIGNATURES: tuple = (
     b"MZ",
@@ -59,15 +60,30 @@ def _content_length(upload: UploadFile) -> int:
 def _validate_zip_structure(path: Path) -> None:
     try:
         with zipfile.ZipFile(path) as zf:
+            infolist = zf.infolist()
+            if len(infolist) > MAX_ZIP_ENTRIES:
+                rag_logger.error(
+                    "UPLOAD_SAFETY",
+                    f"Zip entry count exceeds limit: filename={path.name}, entries={len(infolist)}"
+                )
+                raise ValueError("Zip entry count exceeds limit")
+
             total_uncompressed = 0
-            for info in zf.infolist():
+            for info in infolist:
                 if info.file_size > MAX_ENTRY_SIZE:
                     rag_logger.error(
                         "UPLOAD_SAFETY",
                         f"Zip entry too large: filename={path.name}, entry={info.filename}, size={info.file_size}"
                     )
                     raise ValueError("Zip entry too large")
-                
+
+                if info.file_size > 0 and info.compress_size == 0:
+                    rag_logger.error(
+                        "UPLOAD_SAFETY",
+                        f"Zip entry has zero compressed size: filename={path.name}, entry={info.filename}"
+                    )
+                    raise ValueError("Zip entry has invalid compressed size")
+
                 if info.file_size and info.compress_size:
                     ratio = info.file_size / info.compress_size
                     if ratio > MAX_RATIO:
@@ -76,8 +92,30 @@ def _validate_zip_structure(path: Path) -> None:
                             f"Zip compression ratio too high: filename={path.name}, entry={info.filename}, ratio={ratio:.2f}"
                         )
                         raise ValueError("Zip compression ratio too high")
-                
-                total_uncompressed += info.file_size
+
+                # Stream decompression in 64 KB chunks to defeat spoofed headers.
+                entry_actual = 0
+                if not info.is_dir():
+                    with zf.open(info, "r") as member:
+                        while True:
+                            chunk = member.read(64 * 1024)
+                            if not chunk:
+                                break
+                            entry_actual += len(chunk)
+                            if entry_actual > MAX_ENTRY_SIZE:
+                                rag_logger.error(
+                                    "UPLOAD_SAFETY",
+                                    f"Zip entry real size too large: filename={path.name}, entry={info.filename}, size={entry_actual}"
+                                )
+                                raise ValueError("Zip entry too large")
+                            if total_uncompressed + entry_actual > MAX_TOTAL_SIZE:
+                                rag_logger.error(
+                                    "UPLOAD_SAFETY",
+                                    f"Zip total uncompressed size too large: filename={path.name}, total={total_uncompressed + entry_actual}"
+                                )
+                                raise ValueError("Zip total uncompressed size too large")
+
+                total_uncompressed += max(info.file_size, entry_actual)
                 if total_uncompressed > MAX_TOTAL_SIZE:
                     rag_logger.error(
                         "UPLOAD_SAFETY",

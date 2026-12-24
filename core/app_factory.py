@@ -110,6 +110,14 @@ def create_app(
 
     _register_cors_middleware(app)
 
+    @app.middleware("http")
+    async def _security_headers_middleware(request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
     from core.error_handlers import register_exception_handlers
     register_exception_handlers(app)
 
@@ -188,4 +196,4 @@ def register_routers(app: FastAPI, data_dir: Path):
     @app.post("/upload", dependencies=[Depends(require_admin)])
     def api_upload(file: UploadFile = File(...)):
         saved = save_upload_safely(file, data_dir)
-        return {"ok": True, "saved": str(saved)}
+        return {"ok": True, "saved": saved.name}

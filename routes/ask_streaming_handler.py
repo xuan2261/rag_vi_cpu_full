@@ -67,6 +67,77 @@ def _collect_context_article_evidence(ctx_items: List[Dict]) -> List[str]:
     return evidence
 
 
+_TAG_START_RE = re.compile(r"<(?:[a-zA-Z/!]|$)")
+_BLOCK_OPEN_RE = re.compile(r"^<(script|style)\b", re.IGNORECASE)
+_SELF_CLOSING_BLOCK_RE = re.compile(r"^<(?:script|style)\b[^>]*/>", re.IGNORECASE)
+
+
+class _StreamingSanitizer:
+    """Tag-aware streaming wrapper around ``sanitize_answer()``.
+
+    Emits plain text without ``<[a-zA-Z/!]`` directly (preserving expressions
+    like ``x < 5`` or ``data: value``), while buffering HTML tags and
+    ``<script>``/``<style>`` blocks across chunk boundaries.
+    """
+
+    def __init__(self) -> None:
+        self._buf = ""
+
+    def feed(self, text: str) -> str:
+        if not text:
+            return ""
+        self._buf += text
+        out: List[str] = []
+
+        while self._buf:
+            m = _TAG_START_RE.search(self._buf)
+            if m is None:
+                out.append(self._buf)
+                self._buf = ""
+                break
+
+            if m.start() > 0:
+                out.append(self._buf[: m.start()])
+                self._buf = self._buf[m.start() :]
+
+            if self._buf == "<":
+                break
+
+            block_m = _BLOCK_OPEN_RE.match(self._buf)
+            if block_m is not None:
+                tag = block_m.group(1).lower()
+                close_m = re.search(rf"</{tag}\s*>", self._buf, re.IGNORECASE)
+                if close_m is not None:
+                    segment = self._buf[: close_m.end()]
+                    self._buf = self._buf[close_m.end() :]
+                    out.append(sanitize_answer(segment))
+                    continue
+                sc_m = _SELF_CLOSING_BLOCK_RE.match(self._buf)
+                if sc_m is not None:
+                    segment = self._buf[: sc_m.end()]
+                    self._buf = self._buf[sc_m.end() :]
+                    out.append(sanitize_answer(segment))
+                    continue
+                break
+
+            gt_idx = self._buf.find(">")
+            if gt_idx == -1:
+                break
+
+            segment = self._buf[: gt_idx + 1]
+            self._buf = self._buf[gt_idx + 1 :]
+            out.append(sanitize_answer(segment))
+
+        return "".join(out)
+
+    def flush(self) -> str:
+        if not self._buf:
+            return ""
+        rem = self._buf
+        self._buf = ""
+        return sanitize_answer(rem)
+
+
 def create_streaming_response_generator(
     req,
     pipe_cfg: Dict,
@@ -160,10 +231,10 @@ def create_streaming_response_generator(
         tokens_count = 0
         is_thinking = False
         buffer = ""
+        streaming_sanitizer = _StreamingSanitizer()
 
-        def stream_content(content: str):
+        def emit_sanitized_chunk(safe_content: str):
             nonlocal tokens_count
-            safe_content = sanitize_answer(content)
             if not safe_content:
                 return None
             tokens_count += 1
@@ -177,6 +248,9 @@ def create_streaming_response_generator(
             if tokens_count == 1:
                 chunk_data["data"]["time_to_first_token"] = time_to_first_token
             return f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
+
+        def stream_content(content: str):
+            return emit_sanitized_chunk(streaming_sanitizer.feed(content))
 
         with _inference_lock_ctx():
             stream = llm.create_chat_completion(**chat_kwargs)
@@ -236,6 +310,15 @@ def create_streaming_response_generator(
                                         buffer = buffer[1:]
                                 else:
                                     break
+
+        if not is_thinking and buffer:
+            tail_chunk = stream_content(buffer)
+            if tail_chunk:
+                yield tail_chunk
+            buffer = ""
+        flushed_chunk = emit_sanitized_chunk(streaming_sanitizer.flush())
+        if flushed_chunk:
+            yield flushed_chunk
 
         try:
             generation_time = rag_logger.end_timer("llm_generation", log_result=False)

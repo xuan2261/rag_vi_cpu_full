@@ -28,7 +28,7 @@ import sys
 import time
 from collections import Counter
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -38,8 +38,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.bm25_index import BM25SIndex
-from core.chunking import get_chunk_search_text, legal_chunk_article_based
+from core.chunking import apply_contextual_index_texts, legal_chunk_article_based
 from core.rag_eval import (
+    _contains_any,
     filter_cases,
     load_catalog,
     sanitize_error,
@@ -239,12 +240,79 @@ class _HashedTfIdfDenseIndex:
         }
 
 
+def _select_with_article_cap(
+    ranked: List[Tuple[int, float]],
+    chunks: List[Dict[str, Any]],
+    top_k: int,
+    max_per_article: int = 2,
+) -> List[Tuple[int, float]]:
+    selected: List[Tuple[int, float]] = []
+    overflow: List[Tuple[int, float]] = []
+    counts: Dict[Tuple[str, str], int] = {}
+    for entry in ranked:
+        cid = entry[0]
+        meta = chunks[cid].get("meta", {}) if 0 <= cid < len(chunks) else {}
+        art_num = str(meta.get("article_number") or "").strip().lower()
+        if art_num:
+            src = str(meta.get("source") or "")
+            basename = (PureWindowsPath(src).name or PurePath(src).name).lower()
+            key = (basename, art_num)
+            if counts.get(key, 0) >= max_per_article:
+                overflow.append(entry)
+                continue
+            counts[key] = counts.get(key, 0) + 1
+        selected.append(entry)
+        if len(selected) >= top_k:
+            return selected
+    for entry in overflow:
+        selected.append(entry)
+        if len(selected) >= top_k:
+            break
+    return selected
+
+
+def _apply_offline_role_rank_boost(
+    query: str,
+    scores: Dict[int, float],
+    chunks: List[Dict[str, Any]],
+    intent_name: Optional[str] = None,
+) -> Dict[int, float]:
+    from core.adaptive_fast_path import is_complex_or_comparison_query
+    from utils.legal_utils import detect_role_and_rank_from_query
+
+    if is_complex_or_comparison_query(query, intent_name=intent_name):
+        return scores
+    expected_role, expected_rank = detect_role_and_rank_from_query(query)
+    if not expected_role:
+        return scores
+
+    adjusted: Dict[int, float] = {}
+    for cid, score in scores.items():
+        if 0 <= cid < len(chunks):
+            meta = chunks[cid].get("meta", {})
+            chunk_role = meta.get("role", "khac")
+            chunk_rank = meta.get("rank")
+            mult = 1.0
+            if chunk_role == expected_role and expected_rank and chunk_rank == expected_rank:
+                mult = 1.35
+            elif chunk_role == expected_role and not expected_rank:
+                mult = 1.15
+            elif chunk_role == expected_role and expected_rank and chunk_rank and chunk_rank != expected_rank:
+                mult = 0.75
+            elif chunk_role != expected_role:
+                mult = 0.85
+            adjusted[cid] = score * mult
+        else:
+            adjusted[cid] = score
+    return adjusted
+
+
 def _build_offline_kb_store(kb: str) -> Dict[str, Any]:
     docs = _load_docs_for_kb(kb)
     chunks: List[Dict[str, Any]] = []
     for doc in docs:
         chunks.extend(legal_chunk_article_based(doc["text"], doc["path"]))
-    texts = [get_chunk_search_text(chunk) for chunk in chunks]
+    texts = apply_contextual_index_texts(chunks, kb, True)
     return {
         "kb": kb,
         "docs_count": len(docs),
@@ -274,18 +342,25 @@ def _offline_hybrid_search(
     store: Dict[str, Any],
     top_k: int,
     *,
-    pool: int = 30,
+    pool: int = 50,
     alpha: float = 0.65,
     rrf_k: int = 60,
     bm25_boost: float = 1.0,
+    intent_name: Optional[str] = None,
+    max_subchunks_per_article: int = 2,
 ) -> List[Dict[str, Any]]:
     chunks = store["chunks"]
     effective_pool = min(max(pool, top_k), len(chunks))
     if effective_pool <= 0:
         return []
 
-    fa_map = store["dense"].search(query, effective_pool)
-    bm_map = store["bm25"].search(query, effective_pool)
+    from core.query import expand_query
+    from core.text_processing import normalize_text
+
+    q_norm = normalize_text(query)
+    q_aug = expand_query(query)
+    fa_map = store["dense"].search(q_norm, effective_pool)
+    bm_map = store["bm25"].search(q_aug, effective_pool)
 
     fa_ranks = {
         cid: rank
@@ -310,8 +385,11 @@ def _offline_hybrid_search(
         )
         for cid in ids
     }
-
-    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)[:top_k]
+    scores = _apply_offline_role_rank_boost(query, scores, chunks, intent_name=intent_name)
+    ranked_all = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    ranked = _select_with_article_cap(
+        ranked_all, chunks, top_k, max_per_article=max_subchunks_per_article
+    )
     items: List[Dict[str, Any]] = []
     for cid, final_sc in ranked:
         if 0 <= cid < len(chunks):
@@ -353,6 +431,7 @@ def _make_offline_runner(
                 store["chunks"],
                 max_passage_chars=2400,
                 max_total_chars=6000,
+                query=query,
             )
             return expanded, False, ""
 
@@ -361,9 +440,10 @@ def _make_offline_runner(
                 query,
                 store,
                 top_k=top_k,
-                pool=max(30, top_k * 4),
+                pool=max(50, top_k * 4),
                 alpha=0.65,
                 rrf_k=60,
+                intent_name=case.get("intent"),
             )
             return items, False, ""
 
@@ -375,9 +455,10 @@ def _make_offline_runner(
                 query,
                 store,
                 top_k=max(top_k * 3, top_k),
-                pool=max(30, top_k * 4),
+                pool=max(50, top_k * 4),
                 alpha=0.65,
                 rrf_k=60,
+                intent_name=case.get("intent"),
             )
             skip_rerank, fp_reason = evaluate_fast_path(
                 query,
@@ -394,6 +475,7 @@ def _make_offline_runner(
                 store["chunks"],
                 max_passage_chars=2400,
                 max_total_chars=6000,
+                query=query,
             )
             return expanded, bool(skip_rerank), str(fp_reason)
 
@@ -465,6 +547,7 @@ def _make_full_runner(
                     chunks,
                     max_passage_chars=2400,
                     max_total_chars=6000,
+                    query=query,
                 )
             return items, bool(skip_rerank), str(fp_reason)
 
@@ -483,6 +566,8 @@ def _evaluate_profile(
     latencies_ms: List[float] = []
     skipped_count = 0
     expanded_count = 0
+    top1_must_nc_hits = 0
+    answerable_count = 0
     eval_results: List[Dict[str, Any]] = []
     case_records: List[Dict[str, Any]] = []
 
@@ -511,7 +596,15 @@ def _evaluate_profile(
         if parent_expanded:
             expanded_count += 1
 
+        top1_text = str(items[0].get("text", "")) if items and isinstance(items[0], dict) else ""
+        top1_must_nc_pass = not _contains_any(top1_text, case.get("must_not_contain", []))
+        if case.get("answerable", True):
+            answerable_count += 1
+            if top1_must_nc_pass:
+                top1_must_nc_hits += 1
+
         metrics = score_case(case, items, latency_seconds=elapsed_ms / 1000.0)
+        metrics["top1_must_not_contain_pass"] = top1_must_nc_pass
         eval_results.append({"case": case, "metrics": metrics, "error": error_msg})
         case_records.append(
             {
@@ -526,6 +619,9 @@ def _evaluate_profile(
         )
 
     summary = summarize_results(eval_results)
+    summary["top1_must_not_contain_pass"] = (
+        round(top1_must_nc_hits / answerable_count, 4) if answerable_count else 0.0
+    )
     n = len(cases)
     telemetry: Dict[str, Any] = {
         "latency_p50_ms": round(_percentile(latencies_ms, 50), 2),
@@ -555,8 +651,8 @@ def _render_markdown(payload: Dict[str, Any]) -> str:
         f"- **Top-K**: {payload['top_k']}",
         f"- **Timestamp**: `{payload['timestamp']}`",
         "",
-        "| Profile | Top1 Src | Top3 Src | Article Hit | MRR | Citation | Must Contain | Not Found | Errors | Skip Rate | Parent Exp | P50 (ms) | P95 (ms) | RSS Peak (MB) | RSS Delta (MB) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Profile | Top1 Src | Top3 Src | Article Hit | MRR | Citation | Must Contain | MustNC | Top1 MustNC | Not Found | Errors | Skip Rate | Parent Exp | P50 (ms) | P95 (ms) | RSS Peak (MB) | RSS Delta (MB) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, data in payload["profiles"].items():
         s = data["summary"]
@@ -564,8 +660,9 @@ def _render_markdown(payload: Dict[str, Any]) -> str:
         lines.append(
             f"| `{name}` | {s['top1_source_hit']:.4f} | {s['top3_source_hit']:.4f} | "
             f"{s['article_hit']:.4f} | {s['mrr']:.4f} | {s['citation_valid']:.4f} | "
-            f"{s['must_contain_pass']:.4f} | {s['not_found_pass']:.4f} | {s['errors']} | "
-            f"{t['reranker_skip_rate']:.4f} | {t['parent_expanded_cases']} | "
+            f"{s['must_contain_pass']:.4f} | {s['must_not_contain_pass']:.4f} | "
+            f"{s.get('top1_must_not_contain_pass', 0.0):.4f} | {s['not_found_pass']:.4f} | "
+            f"{s['errors']} | {t['reranker_skip_rate']:.4f} | {t['parent_expanded_cases']} | "
             f"{t['latency_p50_ms']:.2f} | {t['latency_p95_ms']:.2f} | "
             f"{t['rss_peak_mb']:.2f} | {t['rss_delta_mb']:.2f} |"
         )

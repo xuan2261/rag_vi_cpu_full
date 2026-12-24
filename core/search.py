@@ -324,6 +324,7 @@ def _subsection_rules_enabled() -> bool:
 def format_context_with_token_limit(
     items: List[Dict], max_tokens: int = None, logger=None,
     max_passages: int = None, query: str = None,
+    kept_items_out: Optional[List[Dict]] = None,
 ) -> str:
     """
     Format context with token limit to prevent context window overflow.
@@ -336,6 +337,7 @@ def format_context_with_token_limit(
         logger: Optional logger for debugging
         max_passages: Maximum passages to include (applied before formatting)
         query: Original user query for intent-aware compression
+        kept_items_out: Optional list populated with kept original items aligned to [1..N]
 
     Returns:
         Formatted context string
@@ -422,6 +424,8 @@ def format_context_with_token_limit(
                 truncated = passage_text[:budget_chars].rstrip()
                 item_text = f"{header}{truncated}\n"
                 lines.append(item_text)
+                if kept_items_out is not None:
+                    kept_items_out.append(it)
                 total_tokens += estimate_tokens(item_text)
             if logger:
                 logger.step_debugging(
@@ -430,6 +434,8 @@ def format_context_with_token_limit(
             break
 
         lines.append(item_text)
+        if kept_items_out is not None:
+            kept_items_out.append(it)
         total_tokens += item_tokens
 
     context = "\n".join(lines)

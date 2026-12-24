@@ -60,6 +60,7 @@ class AppState:
         # Current model paths
         self._current_llm_path: str = ""
         self._current_emb_path: str = ""
+        self._current_reranker_path: str = ""
 
         # Search functions
         self._hybrid_search: Optional[Callable] = None
@@ -135,6 +136,9 @@ class AppState:
 
     def set_current_emb_path(self, path: str):
         self._current_emb_path = path
+
+    def set_current_reranker_path(self, path: str):
+        self._current_reranker_path = path
 
     def set_hybrid_search(self, fn: Callable):
         self._hybrid_search = fn
@@ -241,6 +245,10 @@ class AppState:
         return self._current_emb_path
 
     @property
+    def current_reranker_path(self):
+        return self._current_reranker_path
+
+    @property
     def llm_loader(self):
         return self._llm_loader
 
@@ -333,15 +341,28 @@ class AppState:
         if isinstance(index_dir, str):
             index_dir = Path(index_dir)
 
-        index_path = index_dir / kb
-        if not index_path.exists():
-            return "unknown"
-
-        # Use modification time of index files as version
         mtimes = []
-        for f in index_path.glob("*"):
-            if f.is_file():
-                mtimes.append(str(f.stat().st_mtime))
+        index_path = index_dir / kb
+        if index_path.exists():
+            # Scan recursively so nested .bm25s/* index files invalidate cache
+            for f in index_path.rglob("*"):
+                if f.is_file():
+                    mtimes.append(str(f.stat().st_mtime_ns))
+        else:
+            # Fall back to legacy flat layout under INDEX_DIR
+            for name in (
+                f"regulations_{kb}.faiss",
+                f"meta_{kb}.json",
+                f"bm25_{kb}.pkl",
+            ):
+                candidate = index_dir / name
+                if candidate.is_file():
+                    mtimes.append(str(candidate.stat().st_mtime_ns))
+            bm25s_dir = index_dir / f"bm25_{kb}.bm25s"
+            if bm25s_dir.exists():
+                for f in bm25s_dir.rglob("*"):
+                    if f.is_file():
+                        mtimes.append(str(f.stat().st_mtime_ns))
 
         if not mtimes:
             return "unknown"

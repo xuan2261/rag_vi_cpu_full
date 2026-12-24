@@ -11,8 +11,16 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Set, Tuple
 
 from core.config_helpers import safe_int
+from core.text_pkg.basics import _normalize_vi_for_match, tokenize_vi
 
 _CONTINUATION_MARKER = "\n(tiếp)\n"
+_BOILERPLATE_PHRASE = "1. yeu cau ve pham chat va nang luc"
+_CONCRETE_QUERY_TERMS = (
+    "dieu kien", "bang cap", "ngoai ngu", "diem", "nam", "bac",
+    "bai bao", "isi", "hoc vien", "bao luu", "thoi hoc", "hoc phi",
+)
+_SIBLING_CACHE_MAX = 2048
+_sibling_token_cache: Dict[Tuple[str, str, int, int, str], Tuple[Set[str], bool]] = {}
 
 
 def get_parent_child_settings() -> Dict[str, int]:
@@ -91,6 +99,51 @@ def _find_matched_pos(item: Dict, siblings: List[Dict]) -> int:
     return 0
 
 
+def _tokenize_fast(text: str) -> Set[str]:
+    toks: Set[str] = set()
+    for tok in tokenize_vi(text):
+        if len(tok) >= 2:
+            toks.add(tok)
+            folded = _normalize_vi_for_match(tok)
+            if len(folded) >= 2:
+                toks.add(folded)
+    return toks
+
+
+def _sibling_features(
+    key: Optional[Tuple[str, str]],
+    sib: Dict,
+    pos: int,
+) -> Tuple[Set[str], bool]:
+    raw = str(sib.get("text", "") or "")
+    cidx = _safe_chunk_index(sib, fallback=pos)
+    cache_key = (key[0] if key else "", key[1] if key else "", cidx, len(raw), raw[:32])
+    cached = _sibling_token_cache.get(cache_key)
+    if cached is not None:
+        return cached
+    body = _strip_continuation_header(raw) if cidx > 0 else raw
+    tokens = _tokenize_fast(body)
+    norm_text = _normalize_vi_for_match(body)
+    is_boilerplate = _BOILERPLATE_PHRASE in norm_text
+    entry = (tokens, is_boilerplate)
+    if len(_sibling_token_cache) >= _SIBLING_CACHE_MAX:
+        _sibling_token_cache.pop(next(iter(_sibling_token_cache)))
+    _sibling_token_cache[cache_key] = entry
+    return entry
+
+
+def _query_token_pairs(query: str) -> Tuple[List[Tuple[str, str]], bool]:
+    pairs: List[Tuple[str, str]] = []
+    seen: Set[str] = set()
+    for tok in tokenize_vi(query):
+        if len(tok) >= 2 and tok not in seen:
+            seen.add(tok)
+            pairs.append((tok, _normalize_vi_for_match(tok)))
+    norm_q = _normalize_vi_for_match(query)
+    asks_concrete = any(term in norm_q for term in _CONCRETE_QUERY_TERMS)
+    return pairs, asks_concrete
+
+
 def _candidate_positions(matched_pos: int, total: int) -> List[int]:
     order: List[int] = [matched_pos]
     seen: Set[int] = {matched_pos}
@@ -103,6 +156,33 @@ def _candidate_positions(matched_pos: int, total: int) -> List[int]:
                 order.append(idx)
                 seen.add(idx)
     return order
+
+
+def _rank_candidates_for_query(
+    key: Optional[Tuple[str, str]],
+    siblings: List[Dict],
+    matched_pos: int,
+    q_pairs: List[Tuple[str, str]],
+    asks_concrete: bool,
+) -> List[int]:
+    base_order = _candidate_positions(matched_pos, len(siblings))
+    if not q_pairs:
+        return base_order
+    others = base_order[1:]
+    tie_rank = {pos: idx for idx, pos in enumerate(others)}
+    scored: List[Tuple[float, int, int]] = []
+    for pos in others:
+        sib_tokens, is_boilerplate = _sibling_features(key, siblings[pos], pos)
+        overlap = sum(
+            1 for tok, folded in q_pairs if tok in sib_tokens or folded in sib_tokens
+        )
+        penalized = is_boilerplate and asks_concrete
+        score = float(overlap) - (3.0 if penalized else 0.0)
+        if _safe_chunk_index(siblings[pos], fallback=pos) == 0 and not penalized:
+            score += 0.5
+        scored.append((-score, tie_rank[pos], pos))
+    scored.sort()
+    return [matched_pos] + [pos for _, _, pos in scored]
 
 
 def _stitch_siblings(siblings: List[Dict], chosen_positions: List[int]) -> str:
@@ -122,6 +202,7 @@ def expand_to_parent_articles(
     max_passage_chars: int = 2400,
     max_total_chars: int = 6000,
     max_siblings_per_article: Optional[int] = None,
+    query: str = "",
 ) -> List[Dict]:
     """Expand retrieved sub-chunks with sibling chunks from the same article.
 
@@ -141,6 +222,8 @@ def expand_to_parent_articles(
             groups.setdefault(key, []).append(chunk)
     for group in groups.values():
         group.sort(key=_safe_chunk_index)
+
+    q_pairs, asks_concrete = _query_token_pairs(query) if query else ([], False)
 
     settings = get_parent_child_settings()
     effective_passage_cap = min(max_passage_chars, settings["max_chars"])
@@ -176,7 +259,11 @@ def expand_to_parent_articles(
             len(item_text),
             min(effective_passage_cap, max(0, max_total_chars - used_chars)),
         )
-        candidates = _candidate_positions(matched_pos, len(siblings))
+        candidates = (
+            _rank_candidates_for_query(key, siblings, matched_pos, q_pairs, asks_concrete)
+            if q_pairs
+            else _candidate_positions(matched_pos, len(siblings))
+        )
 
         chosen: List[int] = [matched_pos]
         for cand in candidates[1:]:

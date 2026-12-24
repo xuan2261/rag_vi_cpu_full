@@ -9,12 +9,18 @@ store happen here (locks/centroid update) only when a route is taken.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import itertools
+import threading
 from typing import Any, Callable, List, Optional
+import weakref
 
 import numpy as np
 
 
 _AUTO_SENTINEL = "auto"
+_MEM_EMB_IDS: weakref.WeakKeyDictionary[Any, int] = weakref.WeakKeyDictionary()
+_MEM_EMB_LOCK = threading.Lock()
+_MEM_EMB_SEQ = itertools.count(1)
 
 
 @dataclass
@@ -32,17 +38,64 @@ class ResolverDecision:
     mode_downgrade: bool = False
 
 
-def _encode_query(embedding, query: str) -> Optional[np.ndarray]:
+def _embedding_model_id(embedding: Any, emb_path: str = "") -> str:
+    if (path := (emb_path or str(getattr(embedding, "model_path", "") or "")).strip()):
+        return path
+    try:
+        with _MEM_EMB_LOCK:
+            if (tok := _MEM_EMB_IDS.get(embedding)) is None:
+                tok = next(_MEM_EMB_SEQ)
+                _MEM_EMB_IDS[embedding] = tok
+        return f"mem:{tok}"
+    except TypeError:
+        return f"mem:{id(embedding)}"
+
+
+def _normalize_query(query: str, normalize_fn: Optional[Callable[[str], str]] = None) -> str:
+    if callable(normalize_fn):
+        try:
+            return normalize_fn(query)
+        except Exception:
+            pass
+    try:
+        from core.text_processing import normalize_text
+        return normalize_text(query)
+    except Exception:
+        return query.strip()
+
+
+def _encode_query(
+    embedding, query: str, *, emb_path: str = "", normalize_fn: Optional[Callable[[str], str]] = None,
+) -> Optional[np.ndarray]:
     if embedding is None:
         return None
+    q_norm = _normalize_query(query, normalize_fn)
+    model_id = _embedding_model_id(embedding, emb_path)
+    emb_cache, use_mid = None, False
+    try:
+        from core.cache import get_embedding_cache
+
+        emb_cache = get_embedding_cache()
+        use_mid = bool(getattr(emb_cache, "supports_model_id", False))
+        cached = emb_cache.get(q_norm, model_id=model_id) if use_mid else emb_cache.get(q_norm)
+        if cached is not None:
+            return np.asarray(cached, dtype=np.float32).reshape(-1)
+    except Exception:
+        emb_cache = None
     try:
         try:
             vec = embedding.encode(query, normalize_embeddings=True)
         except TypeError:
             vec = embedding.encode(query)
-        return np.asarray(vec, dtype=np.float32).reshape(-1)
+        arr = np.asarray(vec, dtype=np.float32).reshape(-1)
     except Exception:
         return None
+    if emb_cache is not None:
+        try:
+            emb_cache.put(q_norm, arr, model_id=model_id) if use_mid else emb_cache.put(q_norm, arr)
+        except Exception:
+            pass
+    return arr
 
 
 def _is_auto_request(requested_kb: Optional[str]) -> bool:
@@ -154,6 +207,8 @@ def resolve_kb(
     rerank_fn: Optional[Callable] = None,
     top_k: int = 5,
     query_embedding: Optional[np.ndarray] = None,
+    emb_path: str = "",
+    normalize_fn: Optional[Callable[[str], str]] = None,
 ) -> ResolverDecision:
     """Drive the auto-routing fan-out and return what ``/ask`` should do next."""
     if not _is_auto_request(requested_kb):
@@ -164,7 +219,9 @@ def resolve_kb(
     if query_embedding is not None:
         query_emb = np.asarray(query_embedding, dtype=np.float32).reshape(-1)
     else:
-        query_emb = _encode_query(embedding, query)
+        query_emb = _encode_query(
+            embedding, query, emb_path=emb_path, normalize_fn=normalize_fn
+        )
 
     chitchat_decision = _try_chitchat(chitchat_gate, query, query_emb)
     if chitchat_decision is not None:

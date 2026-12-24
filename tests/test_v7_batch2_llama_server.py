@@ -66,6 +66,7 @@ def test_llama_server_client_sync_completion_and_payload():
         "repeat_penalty": 1.15,
         "stream": False,
         "top_k": 20,
+        "cache_prompt": True,
         "stop": ["</s>"],
     }
     assert out["choices"][0]["message"]["content"] == "Xin chào"
@@ -162,7 +163,12 @@ def test_is_server_url_and_normalize_bypass():
 
 
 def test_llama_server_client_module_has_all_and_no_heavy_imports():
-    assert lsc.__all__ == ["LlamaServerClient", "build_llama_server_command", "is_server_url"]
+    assert lsc.__all__ == [
+        "LlamaServerClient",
+        "build_llama_server_command",
+        "is_server_url",
+        "validate_llama_server_url",
+    ]
     tree = ast.parse((REPO_ROOT / "core" / "llama_server_client.py").read_text(encoding="utf-8"))
     imported = set()
     for node in ast.walk(tree):
