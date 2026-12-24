@@ -1,6 +1,6 @@
 # Tổng Quan Codebase - RAG Vietnamese CPU
 
-**Phiên bản:** 2.5.x | **Cập nhật:** 2026-05-18
+**Phiên bản:** V7.1 | **Cập nhật:** 2026-12-24
 
 ---
 
@@ -8,28 +8,48 @@
 
 | Metric | Giá trị |
 |--------|---------|
-| Tổng LOC | ~20,000+ |
-| Modules Python | 47+ |
-| Unit Tests | ~500+ (31 test files) |
-| API Endpoints | 88 |
+| `core/` Python files (đệ quy) | 94 |
+| `routes/` Python files (đệ quy) | 21 (13 routers đăng ký trong `core/app_factory.py`) |
+| Test files (`tests/**/test_*.py`) | 287 (+ golden catalog 68 câu) |
+| Production manifest nhẹ | `requirements-zero-torch.txt` (17 gói, 0 PyTorch) |
 
 ---
 
 ## Cấu Trúc Thư Mục
 
-```
+```text
 rag_vi_cpu_full/
-├── index_and_run.py      # Entry point (~491 LOC) - CLI, startup orchestration
-├── core/                 # Core engine (33 modules)
-├── routes/               # API routes (14 modules, 88 endpoints)
-├── adapters/             # LangChain integration (2 modules, ~395 LOC)
-├── prompts/              # Prompt templates YAML (9 templates)
-├── config/               # Intent + subsection-rule YAML
-├── static/               # Frontend (~10,300 LOC)
-├── tests/                # Unit tests (31 files, ~500+ tests)
-├── _archive/             # Archived dead code (9 files)
-└── docs/                 # Documentation
+├── index_and_run.py            # Entry point (~737 LOC) - CLI, startup, build_index_for_kb
+├── requirements-zero-torch.txt # Zero-PyTorch manifest cho CPU 8 GB RAM & Docker
+├── core/                       # Core engine (94 file .py gồm subpackages)
+├── routes/                     # API routes (21 file .py, 13 routers đăng ký)
+├── adapters/                   # LangChain integration (tùy chọn)
+├── prompts/                    # templates.yaml (9 templates)
+├── config/                     # intents.yaml, subsection_rules.yaml
+├── scripts/                    # benchmark_v7.py, start_v7_zero_torch.ps1, verify_v7_deploy.ps1, ...
+├── static/                     # Frontend + libs offline (Chart.js, Marked.js, DOMPurify 3.5.1)
+├── tests/                      # 287 test files + tests/_golden/rag_accuracy/catalog_v7_extended.json
+├── _archive/                   # Archived dead code
+└── docs/                       # Documentation
 ```
+
+### V7.1 Core Modules & Scripts Mới
+
+| File | LOC | Vai trò |
+|------|-----|---------|
+| `core/onnx_embedding.py` | 279 | `OnnxInt8Embedding`, `has_onnx_model`, `resolve_onnx_model_file`, dynamic padding, `ORT_SEQUENTIAL` |
+| `core/onnx_reranker.py` | 109 | `OnnxInt8Reranker`, length-sorted micro-batching (`batch_size=4`) |
+| `core/bm25_index.py` | 157 | `BM25SIndex` (`bm25s`, `mmap=True`, `allow_pickle=False`), `tokenize_vi_dual` (`đ→d`) |
+| `core/llama_server_client.py` | 233 | `LlamaServerClient` (`cache_prompt: True`, split `httpx.Timeout`/`Limits`), `build_llama_server_command`, `validate_llama_server_url()` |
+| `core/parent_child_expander.py` | 292 | Query-aware `expand_to_parent_articles` |
+| `core/adaptive_fast_path.py` | 163 | `evaluate_fast_path`, `apply_fast_path_scores` |
+| `core/auth.py` | 102 | `require_admin`, SHA-256 constant-time token compare |
+| `core/upload_safety.py` | 235 | ZIP-bomb guard (`MAX_ZIP_ENTRIES=1000`, `MAX_TOTAL_SIZE=64 MB`, real decompressed bytes) |
+| `core/rate_limit.py` | — | SQLite sliding-window rate limiting (`503` khi locked) |
+| `core/shared_store.py` | — | SQLite shared state (WAL) cho cấu hình multi-worker |
+| `scripts/benchmark_v7.py` | — | Benchmark 68 câu (`offline-bm25s` & `full`) |
+| `scripts/start_v7_zero_torch.ps1` | — | Launcher Windows `llama-server.exe` + FastAPI |
+| `scripts/verify_v7_deploy.ps1` | — | Checklist tự động: kiểm sạch PyTorch, rebuild `.bm25s`, benchmark & live check |
 
 ---
 
@@ -221,7 +241,7 @@ classification now tunes prompt/search config through `core/query.py` and
 |---------|---------|-------|
 | `chart.min.js` | 4.x | Charts cho analytics |
 | `marked.min.js` | 9.x | Markdown parsing |
-| `purify.min.js` | 3.x | XSS protection |
+| `purify.min.js` | `3.5.1` | XSS protection (`DOMPurify`) |
 
 ---
 
@@ -229,76 +249,21 @@ classification now tunes prompt/search config through `core/query.py` and
 
 | Singleton | Module | Mô tả |
 |-----------|--------|-------|
-| `RAGConfig` | `core/config_values.py` | Tất cả config từ .env |
+| `RAGConfig` | `core/config_values.py` | Tất cả config từ `.env` (8 GB RAM defaults) |
 | `RAGContext` | `core/rag_context.py` | DI container cho dependencies |
-| `AppState` | `routes/state.py` | Bridge giữa main và routes |
-| `RAGCache` | `core/cache.py` | Multi-tier caching |
+| `AppState` | `routes/state.py` | Bridge giữa main và routes (`current_reranker_path`, recursive `get_kb_version`) |
+| `RAGCache` | `core/cache.py` | Multi-tier caching (cô lập `cache_scope`, dim-mismatch guard, hỗ trợ `/ask/stream`) |
 | `ModelTracker` | `model_performance_tracker.py` | Model performance |
-| `PromptManager` | `core/prompt_manager.py` | Prompt templates (v2.5) |
-| `ConversationManager` | `core/conversation_memory.py` | Session memory (v2.5) |
-| `SemanticRouter` | `core/semantic_router.py` | REMOVED (dead layer, deleted) |
-| `IntentClassifier` | `core/intent_classifier.py` | Intent classification (v2.5) |
-| `ResponseValidator` | `core/response_validator.py` | Response quality validation (v2.5) |
+| `PromptManager` | `core/prompt_manager.py` | Prompt templates (9 YAML) |
+| `ConversationManager` | `core/conversation_memory.py` | Session memory |
+| `IntentClassifier` | `core/intent_classifier.py` | Intent classification |
+| `ResponseValidator` | `core/response_validator.py` | Response quality validation |
 
 ---
 
-## Configuration Keys (v2.5.0)
+## Configuration Keys
 
-### Server
-
-| Key | Default | Mô tả |
-|-----|---------|-------|
-| `PORT` | 8000 | Server port (thường override qua .env thành 8686) |
-| `HOST` | 0.0.0.0 | Server host |
-
-### LLM
-
-| Key | Default | Mô tả |
-|-----|---------|-------|
-| `CTX_LEN` | 16384 | Context window |
-| `MAX_TOKENS` | 1500 | Max output tokens |
-| `N_THREADS` | CPU count | CPU threads |
-| `LLM_N_BATCH` | 4096 | Batch size |
-
-### Hybrid Search
-
-| Key | Default | Mô tả |
-|-----|---------|-------|
-| `HYBRID_ALPHA` | 0.75 | Semantic vs keyword (0-1) |
-| `BM25_BOOST` | 0.5 | Keyword boost |
-| `HYBRID_POOL` | 50 | Candidate pool size |
-
-### Advanced RAG
-
-| Key | Default | Mô tả |
-|-----|---------|-------|
-| `USE_RAG_FUSION` | false | Enable RRF fusion |
-| `USE_CRAG_EVALUATION` | false | Enable CRAG-lite |
-| `USE_GRAPH_RAG` | false | Enable Graph RAG |
-| `RRF_K` | 60 | RRF constant |
-| `CONTEXTUAL_INDEXING_ENABLED` | false | Add document/article metadata to index text |
-| `CONTEXTUAL_RERANKING_ENABLED` | false | Let reranker score contextual index text |
-| `RETRIEVAL_RETRY_ENABLED` | false | Retry retrieval once on low confidence |
-| `SELECTIVE_QUERY_EXPANSION_ENABLED` | false | Use bounded rule variants only in retry retrieval |
-
-### Caching
-
-| Key | Default | Mô tả |
-|-----|---------|-------|
-| `CACHE_ENABLED` | true | Enable caching |
-| `CACHE_SEMANTIC_THRESHOLD` | 0.88 | Similarity threshold |
-| `CACHE_TTL_SECONDS` | 86400 | TTL 24h |
-| `CACHE_EMBEDDING_SIZE` | 20000 | Embedding cache size |
-| `CACHE_RERANK_SIZE` | 50000 | Rerank cache size |
-
-### Reranker
-
-| Key | Default | Mô tả |
-|-----|---------|-------|
-| `RERANKER_BATCH_SIZE` | 16 | Batch size |
-| `RERANKER_MAX_CANDIDATES` | 10 | Max candidates |
-| `RERANKER_MIN_SCORE` | 0.15 | Min score threshold |
-| `RERANKER_USE_FP16` | true | FP16 precision |
+Toàn bộ khóa cấu hình và mặc định V7.1 được duy trì tập trung tại [config-parameters-reference.md](./config-parameters-reference.md) (nguồn thực thi: [`core/config_values.py`](../core/config_values.py)).
 
 ---
 

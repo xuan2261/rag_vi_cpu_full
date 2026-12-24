@@ -65,36 +65,26 @@ class RAGConfig:
 ```python
 from core.config_values import get_config
 
-# Lấy instance (singleton)
 config = get_config()
-
-# Truy cập cấu hình
-print(config.ROOT_PATH)      # Path: thư mục gốc project
-print(config.CTX_LEN)        # int: context length (default: 16384)
-print(config.CHUNK_SIZE)     # int: kích thước chunk (default: 512)
+print(config.ROOT)           # Path: thư mục gốc project
+print(config.CTX_LEN)        # int: context length (default: 4096)
+print(config.CHUNK_SIZE)     # int: kích thước chunk (default: 1200; legal subchunk=900)
 ```
 
-#### Danh sách Configuration
+#### Cấu hình tiêu biểu (đầy đủ xem [config-parameters-reference.md](./config-parameters-reference.md))
 
 | Biến | Type | Default | Mô tả |
 |------|------|---------|-------|
-| **Directories** ||||
-| `ROOT_PATH` | Path | Auto-detect | Thư mục gốc project |
-| `DATA_DIR` | Path | `{ROOT}/data` | Thư mục chứa documents |
-| `INDEX_DIR` | Path | `{ROOT}/index` | Thư mục chứa indices |
-| `LLM_MODELS_DIR` | Path | `{ROOT}/models/llm` | Thư mục LLM models |
-| `EMBEDDING_MODELS_DIR` | Path | `{ROOT}/models/embedding` | Thư mục embedding models |
-| **LLM Config** ||||
-| `CTX_LEN` | int | 16384 | Context window size |
-| `MAX_TOKENS` | int | 2048 | Max tokens để generate |
-| `TEMPERATURE` | float | 0.3 | Sampling temperature |
-| `TOP_P` | float | 0.9 | Top-p sampling |
-| `TOP_K_SAMPLING` | int | 40 | Top-k sampling |
-| **Processing** ||||
-| `CHUNK_SIZE` | int | 512 | Kích thước chunk |
-| `CHUNK_OVERLAP` | int | 50 | Overlap giữa chunks |
-| `TOP_K` | int | 5 | Số kết quả trả về |
-| `HYBRID_POOL` | int | 100 | Pool size cho hybrid search |
+| `DATA_DIR` / `INDEX_DIR` / `MODELS_DIR` | Path | `./data`, `./index`, `./models` | Thư mục dữ liệu, chỉ mục, models |
+| `RERANKER_PATH` | str | `models/reranker/bge-reranker-v2-m3` | Đường dẫn reranker (ONNX/ST) |
+| `CTX_LEN` | int | `4096` | Context window size (8 GB RAM) |
+| `LLM_N_BATCH` | int | `512` | Batch size inference |
+| `LLM_USE_MLOCK` | bool | `false` | Không khóa RAM cứng |
+| `HYBRID_ALPHA` / `BM25_BOOST` | float | `0.65` / `1.0` | Trọng số hybrid FAISS + BM25S |
+| `HYBRID_POOL` | int | `50` | Pool size cho hybrid search |
+| `CONTEXTUAL_INDEXING_ENABLED` | bool | `true` | Bật contextual indexing mặc định |
+| `PARENT_CHILD_EXPANSION_ENABLED` | bool | `true` | Mở rộng về Điều gốc |
+| `ADAPTIVE_FAST_PATH_ENABLED` | bool | `true` | Bỏ qua reranker khi đủ tin cậy |
 
 #### Reset Config (cho testing)
 
@@ -863,17 +853,36 @@ path = resolve_embedding_model_path(model_name_or_path)
 
 ## 32. `config_helpers.py`
 
-**Mục đích:** Safe type-coercion helpers for reading environment variables. Used exclusively by `config_values.py`. 65 LOC.
+**Mục đích:** Safe type-coercion helpers for reading environment variables and resolving `MODEL_PROFILES` targets (`resolve_model_profile_target()`). 93 LOC.
 
 **Public API:**
 ```python
 from core.config_helpers import (
-    safe_int,           # int(env_var) with default + inline comment strip
-    safe_float,         # float(env_var) with default
-    safe_float_range,   # float clamped to [min_val, max_val]
-    safe_bool,          # "true"/"1"/"yes" → True
-    safe_str,           # str with default
-    load_text_file,     # Read text file, return "" on missing
+    safe_int,                    # int(env_var) with default + inline comment strip
+    safe_float,                  # float(env_var) with default
+    safe_float_range,            # float clamped to [min_val, max_val]
+    safe_bool,                   # "true"/"1"/"yes" → True
+    safe_str,                    # str with default
+    load_text_file,              # Read text file, return "" on missing
+    resolve_model_profile_target # Resolve LLM_MODEL_PROFILE / LLM_MODEL_NAME / path
 )
 ```
+
+---
+
+## V7.1 Modules (Zero-PyTorch, Retrieval & Security)
+
+> Ghi chú: `18. semantic_router.py` đã bị gỡ khỏi codebase; intent routing hiện chạy trong `routes/ask_pipeline.py` qua `core/query.py::get_intent_aware_config`.
+
+| Module | LOC | Symbols / Vai trò chính |
+|--------|-----|-------------------------|
+| `core/onnx_embedding.py` | 279 | `OnnxInt8Embedding`, `has_onnx_model`, `resolve_onnx_model_file` — dynamic padding, `ORT_SEQUENTIAL`, `allow_spinning="0"`, `ORT_NUM_THREADS`, `ORT_DISABLE_MEM_ARENA` |
+| `core/onnx_reranker.py` | 109 | `OnnxInt8Reranker` — length-sorted micro-batching (`batch_size=4`), không cần PyTorch/`FlagEmbedding` |
+| `core/bm25_index.py` | 157 | `BM25SIndex` (`bm25s`, `mmap=True`, `allow_pickle=False`), `tokenize_vi_dual` (`đ→d`) |
+| `core/llama_server_client.py` | 233 | `LlamaServerClient` (`cache_prompt: True`, split `httpx.Timeout`/`Limits`), `build_llama_server_command`, `validate_llama_server_url()` |
+| `core/parent_child_expander.py` | 292 | `expand_to_parent_articles(..., query=...)` — mở rộng đoạn con về Điều gốc theo `PARENT_CHILD_MAX_CHARS` / `PARENT_CHILD_MAX_SIBLINGS` |
+| `core/adaptive_fast_path.py` | 163 | `evaluate_fast_path`, `apply_fast_path_scores` — bỏ qua reranker khi độ tin cậy cao |
+| `core/auth.py` | 102 | `require_admin`, `validate_token_strength`, so sánh SHA-256 constant-time |
+| `core/upload_safety.py` | 235 | `save_upload_safely`, ZIP-bomb guard (`MAX_ZIP_ENTRIES=1000`, `MAX_TOTAL_SIZE=64 MB`, đếm byte giải nén thật, chặn `compress_size==0`) |
+
 

@@ -1,101 +1,150 @@
-# HVHQ RAG Assistant - Chatbot RAG tiếng Việt
+# HVHQ RAG Assistant - Chatbot RAG tiếng Việt (Zero-PyTorch CPU)
 
 ## Học viện Hải quân Việt Nam
 
-Hệ thống trợ lý AI hỏi đáp thông minh, chạy **hoàn toàn offline** trên **CPU**, ưu tiên **tiếng Việt**.
+Hệ thống trợ lý AI hỏi đáp quy chế/văn bản nội bộ, chạy **hoàn toàn offline** trên **CPU**, ưu tiên **tiếng Việt**, tối ưu cho máy văn phòng **Windows 10/11 LAN 8 GB RAM**.
 
-**Phiên bản:** 2.5.x | **Cập nhật:** 2026-05-18
-
----
-
-## Tính Năng Chính
-
-### Core Features
-- **RAG với FAISS in-process** - Không cần database server
-- **Hybrid Search** - FAISS (semantic) + BM25 (keyword)
-- **BGE Reranker v2** - Tăng độ chính xác kết quả
-- **Multi-hop Context** - Truy vấn phức tạp với nhiều bước
-- **Multi-KB** - Hỗ trợ nhiều knowledge bases
-
-### RAG v2.5 Features (New)
-- **Prompt Templates** - Hot-reloadable prompt management (9 templates)
-- **Conversation Memory** - Multi-turn chat với sliding window (10 exchanges)
-- **Intent Classifier** - Keyword/embedding intent classification (prompt-template selection + metadata)
-- **Response Validator** - Response quality validation (citations, hallucination detection)
-
-### Optional Integrations
-- **LangChain Adapter** - External RAG integration (HVHQRetriever); not on the default `/ask` path
-
-### UI & UX
-- Giao diện web responsive (Dark/Light theme)
-- **Streaming mode** - Hiển thị real-time response
-- **Force Vietnamese** - Đảm bảo LLM trả lời tiếng Việt
-- Citation với nguồn tài liệu
-- **Analytics Dashboard** - Thống kê sử dụng
-
-### API & Infrastructure (v2.0+)
-- **API Versioning** - `/api/v1/*` endpoints
-- **Standard Responses** - Consistent JSON format
-- **Health Checks** - Kubernetes ready (liveness/readiness)
-- **Prometheus Metrics** - Monitoring integration
-- **Docker Support** - Containerized deployment
-
-### Security
-- **XSS Protection** - DOMPurify sanitization
-- **Input Validation** - Pydantic validators
-- **Offline Libraries** - Không phụ thuộc CDN
+**Phiên bản:** V7.1 | **Cập nhật:** 2026-12-24
 
 ---
 
-## Quick Start
+## Tính Năng Chính (V7.1)
 
-### 1. Yêu Cầu
-- Python 3.10-3.11
-- RAM: 16GB+ (khuyến nghị 32GB)
-- CPU: 4+ cores
+### Kiến trúc Zero-PyTorch nhẹ cho CPU 8 GB RAM
+- **ONNX Runtime INT8** ([`core/onnx_embedding.py`](core/onnx_embedding.py), [`core/onnx_reranker.py`](core/onnx_reranker.py)): không cần PyTorch/`transformers`/`FlagEmbedding`; dynamic padding, length-sorted micro-batching (`batch_size=4`), `ORT_SEQUENTIAL`, `allow_spinning="0"`, tự chia `ORT_NUM_THREADS` và cờ Lite `ORT_DISABLE_MEM_ARENA=1`.
+- **BM25S mmap không pickle** ([`core/bm25_index.py`](core/bm25_index.py)): dual-field tokenization tiếng Việt (`đ→d`), `allow_pickle=False`, `mmap=True`, fail-closed qua `ALLOW_LEGACY_BM25_PICKLE=0`.
+- **`llama-server` HTTP sidecar** ([`core/llama_server_client.py`](core/llama_server_client.py)): chạy tách tiến trình khỏi FastAPI, KV cache `q8_0`, `--no-chat-input-special`, `--cache-reuse 256`, `--no-mlock`, `cache_prompt: true`, split `httpx.Timeout`/`Limits`.
 
-### 2. Cài Đặt
+### Chất lượng Retrieval & Chunking 0%-loss
+- **DOCX 0%-loss chunking** ([`core/chunking.py`](core/chunking.py)): giữ bảng biểu, công thức OMML, lời mở đầu, cấu trúc `Chương`/`Mục`/`Điều` (`DEFAULT_CHUNK_SIZE=900`), title-scoped role/rank.
+- **Contextual Indexing mặc định bật** (`CONTEXTUAL_INDEXING_ENABLED=true`): làm giàu metadata khi index mà không làm bẩn nội dung trích dẫn.
+- **Parent-Child Expansion** ([`core/parent_child_expander.py`](core/parent_child_expander.py)): mở rộng các đoạn con về ngữ cảnh Điều gốc theo truy vấn (`PARENT_CHILD_EXPANSION_ENABLED=true`).
+- **Adaptive Fast-Path** ([`core/adaptive_fast_path.py`](core/adaptive_fast_path.py)): bỏ qua reranker khi kết quả FAISS/BM25/số Điều khớp độ tin cậy cao (`ADAPTIVE_FAST_PATH_ENABLED=true`).
+- **Single query encode & Streaming Cache**: encode truy vấn 1 lần qua `RAGCache` → `resolve_kb` → canonical QA → `hybrid_search`; bật `RAGCache` và `_StreamingSanitizer` trên `/ask/stream`.
+- **Multi-KB, Prompt Templates (9 YAML), Conversation Memory, Intent Classifier, Response Validator**: giữ nguyên hệ thống quản lý tri thức đa kho, 9 template hot-reload và hậu kiểm hallucination/citation.
+
+### API, Vận hành & Bảo mật
+- **13 FastAPI routers** (`/ask`, `/ask/stream`, `/kbs/*`, `/models`, `/prompts/*`, `/api/v1/*`, `/api/analytics/*`, `/debug/*`, `/config/*`, `/logging/*`, `/system/*`, `/embedding/*`, `/migration/*`).
+- **Health probes & Prometheus metrics**: `/api/v1/health/live`, `/api/v1/health/ready` (trả `503` khi `llama-server`/model chưa sẵn sàng), `/api/v1/metrics`.
+- **Hardening**: `require_admin` (`Authorization: Bearer <HVHQ_ADMIN_TOKEN>`, so sánh SHA-256 constant-time), `GET /models` ẩn đường dẫn tuyệt đối, SSRF allowlist `LLAMA_SERVER_ALLOWED_HOSTS`, ZIP-bomb guard (`MAX_ZIP_ENTRIES=1000`, `MAX_TOTAL_SIZE=64 MB`), `nh3` + `DOMPurify 3.5.1` (`static/libs/purify.min.js`), security headers (`nosniff`, `DENY`, `no-referrer`), rate limiting SQLite (`503` khi locked).
+- **Lưu ý đang hoãn:** phần nhập/gửi Bearer Token trên giao diện web (`static/*.html`) tạm hoãn sang đợt sau; backend đã enforce `require_admin` cho các endpoint quản trị.
+
+---
+
+## Benchmark V7.1 (68 câu — `catalog_v7_extended.json`)
+
+Kết quả offline đã kiểm chứng bằng [`scripts/benchmark_v7.py`](scripts/benchmark_v7.py) (`--mode offline-bm25s`, 61 câu dương + 7 câu âm tính):
+
+| Profile | Article Hit | MRR | Must Contain | Top1 MustNC | Not Found | P50 / P95 | RSS |
+|---------|-------------|-----|--------------|-------------|-----------|-----------|-----|
+| `bm25s_only` | `0.9344` | `0.8243` | `0.7869` | `0.9836` | `1.0000` | `0.47 / 0.60 ms` | `65.66 MB` |
+| `bm25s_parent_child` | `0.9344` | `0.8270` | `0.8525` | `0.9508` | `1.0000` | `1.90 / 7.17 ms` | `66.27 MB` |
+| `hybrid_fast_path` | **`0.9672`** | **`0.8811`** | **`0.8852`** | `0.9836` | `1.0000` | `2.50 / 3.75 ms` | `66.69 MB` |
 
 ```bash
-# Clone project
-git clone <repository-url>
-cd rag_vi_cpu_full
+# Chạy lại benchmark offline
+python scripts/benchmark_v7.py --mode offline-bm25s --no-write
 
-# Tạo virtual environment
+# Chạy benchmark đầy đủ trên máy đích (có ONNX + llama-server)
+python scripts/benchmark_v7.py --mode full --catalog tests/_golden/rag_accuracy/catalog_v7_extended.json
+```
+
+---
+
+## Quick Start (Windows LAN 8 GB RAM, CPU-only)
+
+Xem checklist đầy đủ tại [docs/DEPLOY_WINDOWS_8GB_V7.md](docs/DEPLOY_WINDOWS_8GB_V7.md).
+
+### 1. Yêu cầu hệ thống
+- **OS:** Windows 10/11 (64-bit) hoặc Linux (Ubuntu 20.04+/22.04+)
+- **Python:** 3.11 – 3.12
+- **CPU:** 4+ cores hỗ trợ AVX2
+- **RAM:** **8 GB** (Standard mode ~5.4 GB peak; Lite mode 4–6 GB ~3.8–4.5 GB với `CTX_LEN=2048`, `PRELOAD_RERANKER=false`, `ORT_DISABLE_MEM_ARENA=1`)
+
+### 2. Cài đặt Zero-PyTorch
+
+```powershell
+# Tạo venv & cài manifest nhẹ (không cần torch / gcc)
 python -m venv .venv
-source .venv/bin/activate  # Linux/macOS
-# .venv\Scripts\activate   # Windows
-
-# Cài đặt dependencies
-pip install -r requirements.txt
+.venv\Scripts\pip.exe install -r requirements-zero-torch.txt
 ```
 
-### 3. Cấu Hình
+*(Triển khai offline không Internet: tạo `wheelhouse\` trên máy có mạng rồi cài với `--no-index --find-links wheelhouse` — xem [docs/DEPLOY_WINDOWS_8GB_V7.md](docs/DEPLOY_WINDOWS_8GB_V7.md).)*
 
-```bash
-# Tạo file .env và cấu hình theo nhu cầu
-# Xem docs/INSTALLATION.md để biết các biến môi trường
+### 3. Cấu hình & Models
+
+```powershell
+copy .env.example .env
+.venv\Scripts\python.exe scripts\generate-admin-token.py
 ```
 
-### 4. Tải Models
+Chuẩn bị:
+- `bin\llama-server.exe` + `models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf` (khuyến nghị 8 GB RAM) hoặc `Qwen2.5-3B-Instruct-Q4_K_M.gguf`
+- `models\embedding\vietnamese-bi-encoder-onnx\` (`model_quantized.onnx` + `tokenizer.json`)
+- `models\reranker\bge-reranker-v2-m3-onnx\` (`model_quantized.onnx` + `tokenizer.json`)
 
-Xem [docs/INSTALLATION.md](docs/INSTALLATION.md#4-cài-đặt-models) để tải:
-- **LLM**: Gemma 2B/Vistral 7B (GGUF format)
-- **Embedding**: bge-m3/vietnamese-bi-encoder
-- **Reranker**: bge-reranker-v2-m3
+### 4. Rebuild `.bm25s`, kiểm tra & khởi chạy
 
-### 5. Build Index & Run
+```powershell
+# Kiểm tra môi trường, rebuild .bm25s và chạy benchmark 68 câu
+.\scripts\verify_v7_deploy.ps1 `
+  -LlamaServerExe ".\bin\llama-server.exe" `
+  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
+  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+
+# Khởi chạy llama-server sidecar + FastAPI (http://localhost:8000)
+.\scripts\start_v7_zero_torch.ps1 `
+  -LlamaServerExe ".\bin\llama-server.exe" `
+  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
+  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+```
+
+Chạy thủ công (dev / Linux):
 
 ```bash
-# Build index
 python index_and_run.py --build-index --kb default
-
-# Chạy server
 python index_and_run.py
-
-# Mở trình duyệt
-# http://localhost:8000  (PORT mặc định, thay đổi qua .env)
+# Mở http://localhost:8000
 ```
+
+---
+
+## Cấu Hình `.env` Mẫu (V7.1 — 8 GB RAM)
+
+```env
+LLM_BACKEND=llama_server
+LLAMA_SERVER_URL=http://127.0.0.1:8081
+LLAMA_SERVER_ALLOWED_HOSTS=127.0.0.1,localhost,::1
+LLM_MODEL_PROFILE=qwen3
+
+EMBEDDING_BACKEND=onnx
+RERANKER_BACKEND=onnx
+ONNX_QUANT_PREFERENCE=int8
+
+CTX_LEN=4096
+LLM_N_BATCH=512
+LLM_USE_MMAP=true
+LLM_USE_MLOCK=false
+LLM_KV_CACHE_TYPE=q8_0
+
+CONTEXTUAL_INDEXING_ENABLED=true
+PARENT_CHILD_EXPANSION_ENABLED=true
+ADAPTIVE_FAST_PATH_ENABLED=true
+HYBRID_ALPHA=0.65
+BM25_BOOST=1.0
+RERANKER_MAX_CANDIDATES=10
+MAX_CONTEXT_TOKENS=2048
+
+ALLOW_LEGACY_BM25_PICKLE=0
+RAG_LOG_REDACT_QUERIES=1
+RAG_DEBUG_PERSIST=0
+HOST=0.0.0.0
+PORT=8000
+```
+
+Danh sách đầy đủ tham số và mặc định trong [`core/config_values.py`](core/config_values.py): xem [docs/config-parameters-reference.md](docs/config-parameters-reference.md).
 
 ---
 
@@ -103,179 +152,94 @@ python index_and_run.py
 
 | Document | Mô tả |
 |----------|-------|
-| [USER_GUIDE.md](docs/USER_GUIDE.md) | Hướng dẫn sử dụng chi tiết cho người dùng cuối |
-| [INSTALLATION.md](docs/INSTALLATION.md) | Hướng dẫn cài đặt và triển khai |
-| [API_REFERENCE.md](docs/API_REFERENCE.md) | Tài liệu API đầy đủ |
-| [system-architecture.md](docs/system-architecture.md) | Kiến trúc hệ thống |
-| [codebase-summary.md](docs/codebase-summary.md) | Tổng quan codebase và module reference |
-| [project-overview-pdr.md](docs/project-overview-pdr.md) | Product Development Requirements |
-| [project-roadmap.md](docs/project-roadmap.md) | Roadmap và lịch sử phiên bản |
-| [MODULES.md](docs/MODULES.md) | Chi tiết các module |
-| [DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) | Hướng dẫn phát triển |
-| [CHANGELOG.md](docs/CHANGELOG.md) | Lịch sử thay đổi |
+| [docs/DEPLOY_WINDOWS_8GB_V7.md](docs/DEPLOY_WINDOWS_8GB_V7.md) | **Checklist triển khai offline Windows LAN 8 GB RAM** |
+| [docs/README.md](docs/README.md) | Mục lục toàn bộ tài liệu |
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Hướng dẫn cài đặt, cấu hình, Docker & bảo mật |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Hướng dẫn sử dụng cho người dùng cuối |
+| [docs/config-parameters-reference.md](docs/config-parameters-reference.md) | Tham chiếu đầy đủ biến môi trường & luồng RAG |
+| [docs/system-architecture.md](docs/system-architecture.md) | Kiến trúc hệ thống V7.1 & sơ đồ pipeline |
+| [docs/codebase-summary.md](docs/codebase-summary.md) | Tổng quan cấu trúc mã nguồn & module |
+| [docs/MODULES.md](docs/MODULES.md) / [docs/MODULES-routes.md](docs/MODULES-routes.md) | Chi tiết `core/` và `routes/` |
+| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) / [docs/API_REFERENCE-extended.md](docs/API_REFERENCE-extended.md) | Tài liệu API |
+| [docs/project-roadmap.md](docs/project-roadmap.md) | Lộ trình & lịch sử phiên bản |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Nhật ký thay đổi |
 
 ---
 
 ## Cấu Trúc Dự Án
 
-```
+```text
 rag_vi_cpu_full/
-├── index_and_run.py      # Entry point - CLI, startup orchestration (~491 LOC)
-├── core/                 # Core engine - RAGConfig, search, context, models, intent classifier, etc.
-├── routes/               # API routes (14 modules, 11 registered routers, 88 endpoints)
-├── adapters/             # LangChain integration (HVHQRetriever) - optional, off the default /ask path
-├── prompts/              # templates.yaml (9 YAML templates)
-├── config/               # intents.yaml
-├── static/               # Frontend (index.html, analytics.html, debug dashboards, libs/)
-├── scripts/              # Utility scripts
-├── _archive/             # Archived dead code
-├── tests/                # ~500+ unit tests (33 test files)
-├── docs/                 # Documentation
-├── data/                 # Knowledge base documents
-├── index/                # FAISS & BM25 indices
-└── models/               # LLM (models/model/), Embedding, Reranker
+├── index_and_run.py            # Entry point — CLI, startup orchestration (~737 LOC)
+├── requirements-zero-torch.txt # Manifest CPU nhẹ (17 gói, không PyTorch)
+├── requirements.txt            # Manifest đầy đủ (legacy PyTorch / llama-cpp-python)
+├── core/                       # Core engine (94 file .py gồm các subpackage)
+├── routes/                     # FastAPI routers (21 file .py, 13 routers đăng ký)
+├── adapters/                   # LangChain adapter (HVHQRetriever — tùy chọn)
+├── config/                     # intents.yaml, subsection_rules.yaml
+├── prompts/                    # templates.yaml (9 YAML templates)
+├── scripts/                    # benchmark_v7.py, start_v7_zero_torch.ps1, verify_v7_deploy.ps1, ...
+├── static/                     # Web UI + libs offline (Chart.js, Marked.js, DOMPurify 3.5.1)
+├── tests/                      # 287 file test_*.py + golden catalog 68 câu
+├── docs/                       # Tài liệu kỹ thuật & triển khai
+├── data/                       # Tài liệu gốc theo KB
+├── index/                      # FAISS (.faiss) & BM25S (.bm25s/)
+└── models/                     # model/ (GGUF), embedding/ (ONNX/ST), reranker/ (ONNX/ST)
 ```
 
-Xem [docs/codebase-summary.md](docs/codebase-summary.md) để biết chi tiết từng module.
+---
+
+## API Endpoints Chính
+
+| Method | Endpoint | Auth | Mô tả |
+|--------|----------|------|-------|
+| POST | `/ask` | Public | RAG query (sync) |
+| POST | `/ask/stream` | Public | RAG query (SSE streaming, có `RAGCache` + `_StreamingSanitizer`) |
+| GET | `/kbs` | Public | Danh sách Knowledge Bases |
+| GET | `/kbs/statistics` | Admin | Thống kê KB |
+| GET | `/models` | Public | Danh sách `llm_models`, `embedding_models`, `reranker_models` (ẩn đường dẫn tuyệt đối) |
+| POST | `/models/change` | Admin | Đổi model `llm` / `embedding` / `reranker` hoặc `llama-server` URL hợp lệ |
+| POST | `/build-index` | Admin | Build/rebuild index `.faiss` + `.bm25s` |
+| GET | `/api/v1/health/live` | Public | Liveness probe |
+| GET | `/api/v1/health/ready` | Public | Readiness probe (`503` khi `llama-server`/model lỗi) |
+| GET | `/api/v1/health` | Admin | Health check chi tiết |
+| GET | `/api/v1/metrics` | Admin | Prometheus metrics |
+
+Xem đầy đủ tại [docs/API_REFERENCE.md](docs/API_REFERENCE.md).
 
 ---
 
-## API Endpoints
-
-### Core Endpoints
-
-| Method | Endpoint | Mô tả |
-|--------|----------|-------|
-| POST | `/ask` | RAG query (sync) |
-| POST | `/ask/stream` | RAG query (streaming) |
-| GET | `/kbs` | List knowledge bases |
-| POST | `/build-index` | Build/rebuild index |
-| POST | `/ask/classify` | Intent classification (v2.5) |
-| GET | `/ask/intents` | List intents (v2.5) |
-| DELETE | `/ask/clear-history` | Clear session history (v2.5) |
-| GET | `/prompts` | List prompt templates (v2.5) |
-| POST | `/prompts/reload` | Hot-reload templates (v2.5) |
-
-### API v1 (Versioned)
-
-| Method | Endpoint | Mô tả |
-|--------|----------|-------|
-| GET | `/api/v1/health` | Full health check |
-| GET | `/api/v1/health/live` | Liveness probe |
-| GET | `/api/v1/health/ready` | Readiness probe |
-| GET | `/api/v1/metrics` | Prometheus metrics |
-| GET | `/api/v1/dashboard/summary` | Dashboard data |
-| GET | `/api/v1/knowledge-bases` | List KBs (paginated) |
-
-### Analytics
-
-| Method | Endpoint | Mô tả |
-|--------|----------|-------|
-| GET | `/api/analytics/overview` | Thống kê tổng quan |
-| GET | `/api/analytics/timeseries` | Queries theo thời gian |
-| GET | `/api/analytics/popular-words` | Từ khóa phổ biến |
-
-Xem [API_REFERENCE.md](docs/API_REFERENCE.md) để biết chi tiết.
-
----
-
-## Testing
+## Testing & Docker
 
 ```bash
-# Chạy tất cả tests
-pytest tests/ -v
+# Kiểm thử trọng tâm V7.1 & deploy tools
+pytest tests/test_v7_deploy_tools.py tests/test_module_size_limits.py tests/test_module_all_lists.py tests/test_config_values.py -q
 
-# Kết quả: ~500+ tests passed (33 test files)
-```
-
-**Test Coverage:**
-- `test_ask_validation.py` - Input validation
-- `test_config_values.py` - Configuration
-- `test_rag_context.py` - Dependency injection
-- `test_search.py` - Search algorithms
-- `test_compliance.py` - Response cleaning
-- `test_retrieval.py` - Retrieval & filtering
-- `test_response_validator.py` - Response quality validation (v2.5)
-- `test_intent_classifier.py` - Intent classification (v2.5)
-
----
-
-## Docker Deployment
-
-```bash
-# Build & run
+# Docker (Zero-PyTorch image từ requirements-zero-torch.txt, port 8000, non-root appuser)
 docker-compose up -d
-
-# Với monitoring
+# Với monitoring (yêu cầu đặt GF_SECURITY_ADMIN_PASSWORD trong .env)
 docker-compose --profile monitoring up -d
-
-# Xem logs
-docker-compose logs -f rag-app
 ```
 
 ---
 
-## Configuration
-
-### Environment Variables (.env)
-
-```env
-# Directories
-DATA_DIR=./data
-INDEX_DIR=./index
-LLM_MODELS_DIR=./models/model
-EMBEDDING_MODELS_DIR=./models/embedding
-
-# LLM
-CTX_LEN=16384
-MAX_TOKENS=1500
-TEMPERATURE=0.3
-
-# Server
-HOST=0.0.0.0
-PORT=8000
-```
-
----
-
-## Troubleshooting
-
-### Streaming không hoạt động
-- Kiểm tra checkbox "Streaming" trong UI
-- Fallback tự động về non-streaming nếu lỗi
-
-### Out of memory
-- Giảm `CTX_LEN` trong .env
-- Sử dụng model GGUF nhỏ hơn (Q4_K_M)
-
-### Không tìm thấy thông tin
-- Kiểm tra KB đã được chọn đúng
-- Rebuild index sau khi thêm tài liệu
-
-Xem thêm: [USER_GUIDE.md#10-xử-lý-sự-cố](docs/USER_GUIDE.md#10-xử-lý-sự-cố)
-
----
-
-## Version History
+## Lịch Sử Phiên Bản
 
 | Version | Date | Highlights |
 |---------|------|------------|
-| **2.5.x** | May 2026 | Context-starvation fix, hybrid-rag-fix, answer render polish, observability flags |
-| **2.5.2** | Apr 2026 | Streaming render stability, Qwen3 answer quality hardening, 500+ tests |
-| **2.5.0** | Feb 2025 | Prompt Templates, Conversation Memory, LangChain Adapter, Semantic Router |
-| 2.3.0 | Dec 2024 | Offline libs, Analytics, XSS protection |
-| 2.1.0 | Dec 2024 | API versioning, Docker, Health checks |
-| 2.0.0 | Dec 2024 | Core refactoring (RAGConfig, RAGContext), 156 unit tests |
+| **7.1.0** | 2026-12-24 | Batch 4: runtime/lock fixes, **96.72% Article Hit / 0.8811 MRR** (68 câu), ONNX/CPU turbo, security/Dockerfile Zero-PyTorch, `verify_v7_deploy.ps1` & `DEPLOY_WINDOWS_8GB_V7.md` (PR #2) |
+| **7.0.0** | 2026-12-23 | Batches 1–3: 8 GB RAM defaults, DOCX 0%-loss chunking, Zero-PyTorch ONNX INT8, BM25S mmap, `llama-server`, single query encode, Parent-Child & Adaptive Fast-Path |
+| **2.5.8** | 2026-06-12 | Subsection rules YAML, sync `/ask` timing metrics, retry optimization |
+| **2.5.7** | 2026-05-31 | Golden accuracy eval, contextual retrieval flags, CRAG-lite validator feedback |
+| **2.5.6** | 2026-05-31 | Code review remediation (12-phase TDD), public read redaction |
+| **2.5.3–2.5.5** | 2026-05 | Security hardening, router-level auth, Navy UI branding |
 
-Xem [CHANGELOG.md](docs/CHANGELOG.md) để biết chi tiết.
+Xem [docs/CHANGELOG.md](docs/CHANGELOG.md) để biết chi tiết.
 
 ---
 
-## License
+## License & Support
 
-Internal use - Khoa Kỹ thuật Cơ sở - Học viện Hải quân Việt Nam
-
-## Support
-
-- Email: [admin@hvhq.edu.vn]
-- Docs: [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+- **License:** Internal use — Khoa Kỹ thuật Cơ sở, Học viện Hải quân Việt Nam
+- **Email:** [admin@hvhq.edu.vn]
+- **Docs:** [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | [docs/DEPLOY_WINDOWS_8GB_V7.md](docs/DEPLOY_WINDOWS_8GB_V7.md)

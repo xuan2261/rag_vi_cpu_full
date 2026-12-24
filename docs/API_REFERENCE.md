@@ -64,14 +64,18 @@ http://localhost:8000
 
 ---
 
-## 2. Authentication
+## 2. Authentication & Security Headers
 
-Hiện tại hệ thống **không yêu cầu authentication** cho các API nội bộ.
+Backend áp dụng **Bearer Token authentication** (`Authorization: Bearer <HVHQ_ADMIN_TOKEN>`) qua `core/auth.py::require_admin` (so sánh SHA-256 constant-time; tối thiểu 32 ký tự):
 
-Trong môi trường production, nên thêm:
-- API Key authentication
-- JWT tokens
-- IP whitelist
+| Nhóm | Endpoints tiêu biểu | Yêu cầu Auth |
+|------|---------------------|--------------|
+| **Public read / query** | `POST /ask`, `POST /ask/stream`, `GET /kbs`, `GET /models` (đã ẩn đường dẫn tuyệt đối), `GET /api/v1/health/live`, `GET /api/v1/health/ready` | Không |
+| **Admin / mutation** | `POST /upload`, `POST /models/change`, `POST /build-index`, `GET /kbs/statistics`, `POST/DELETE /kbs/*`, `/config/*`, `/debug/*`, `/system/*`, `/logging/*`, `/embedding/*`, `/migration/*`, `GET /api/v1/health`, `GET /api/v1/metrics` | `Authorization: Bearer <token>` |
+
+- Mọi phản hồi HTTP đều kèm security headers: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`.
+- `GET /api/v1/health/ready` trả **HTTP `503`** kèm `reasons[]` khi `llama-server` hoặc model embedding/LLM chưa sẵn sàng.
+- **Lưu ý đang hoãn:** phần nhập/gửi Bearer Token trên giao diện web (`static/*.html`) tạm hoãn sang đợt sau.
 
 ---
 
@@ -534,24 +538,33 @@ Xây dựng/rebuild index cho KB.
 
 ### 5.1 GET /models
 
-Lấy danh sách models có sẵn.
+Public read — liệt kê models có sẵn (**đã ẩn toàn bộ đường dẫn tuyệt đối** khỏi response để tránh lộ cấu trúc thư mục server). Quét cả model ONNX và model SentenceTransformer/CrossEncoder.
 
 **Response:**
 ```json
 {
-    "ok": true,
     "llm_models": [
         {
-            "name": "gemma-2b-Q4",
-            "path": "/models/llm/gemma-2b.Q4_K_M.gguf",
-            "size_gb": 1.5,
-            "active": true
+            "name": "Qwen3.5-2B-Instruct-Q4_K_M",
+            "size": 1572864000,
+            "size_mb": 1500.0,
+            "active": true,
+            "quantization": "Q4_K_M"
         }
     ],
     "embedding_models": [
         {
-            "name": "bge-m3",
-            "path": "/models/embedding/bge-m3",
+            "name": "vietnamese-bi-encoder-onnx",
+            "size": 136314880,
+            "size_mb": 130.0,
+            "active": true
+        }
+    ],
+    "reranker_models": [
+        {
+            "name": "bge-reranker-v2-m3-onnx",
+            "size": 597688320,
+            "size_mb": 570.0,
             "active": true
         }
     ]
@@ -562,13 +575,18 @@ Lấy danh sách models có sẵn.
 
 ### 5.2 POST /models/change
 
-Đổi model đang sử dụng.
+**Yêu cầu Auth:** `Authorization: Bearer <HVHQ_ADMIN_TOKEN>`.
+
+Đổi model đang sử dụng và đồng bộ `AppState`.
+- `model_type`: `"llm"`, `"embedding"`, hoặc `"reranker"`.
+- Với `model_type="llm"` và `model_path` là URL (`http://...` / `https://...`): được kiểm tra qua `validate_llama_server_url()` đối chiếu `LLAMA_SERVER_ALLOWED_HOSTS` (mặc định `127.0.0.1,localhost,::1`).
+- Với đường dẫn filesystem: chặn `..`, null byte và mọi chuỗi chứa `://` để ngăn SSRF/traversal; bắt buộc nằm trong `LLM_MODELS_DIR` / `EMBEDDING_MODELS_DIR` / `RERANKER_MODELS_DIR`.
 
 **Request:**
 ```json
 {
     "model_type": "llm",
-    "model_path": "/models/llm/other-model.gguf"
+    "model_path": "http://127.0.0.1:8081"
 }
 ```
 
@@ -576,11 +594,18 @@ Lấy danh sách models có sẵn.
 ```json
 {
     "ok": true,
-    "message": "Model changed successfully",
-    "model_type": "llm",
-    "new_model": "other-model.gguf"
+    "message": "LLM model changed",
+    "path": "http://127.0.0.1:8081"
 }
 ```
+
+---
+
+## 6. Ghi Chú Bảo Mật KB & Streaming (V7.1)
+
+- `POST /ask/stream`: hỗ trợ `RAGCache` và lọc HTML/SSE theo thẻ qua `_StreamingSanitizer`.
+- `GET /kbs/statistics` (admin): đã gỡ shadow khỏi `/kbs/{kb_name}`.
+- `kb_name` được validate bằng regex an toàn; `POST /upload` và `POST /kbs/{kb_name}/upload` áp dụng kiểm tra ZIP-bomb (`MAX_ZIP_ENTRIES=1000`, `MAX_TOTAL_SIZE=64 MB`, đếm byte giải nén thật, chặn `compress_size==0`) và `/upload` chỉ trả về tên file gốc (`saved`).
 
 ---
 
@@ -588,3 +613,4 @@ Lấy danh sách models có sẵn.
 
 - [API_REFERENCE-extended.md](./API_REFERENCE-extended.md) - Prompts, Analytics, Intent Classification, API v1, Error handling
 - [config-parameters-reference.md](./config-parameters-reference.md#7-api-và-cli-parameters) - Tham số `/ask` đầy đủ và CLI flags
+- [DEPLOY_WINDOWS_8GB_V7.md](./DEPLOY_WINDOWS_8GB_V7.md) - Kiểm tra triển khai live (`verify_v7_deploy.ps1 -CheckLive`)

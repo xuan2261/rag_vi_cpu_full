@@ -16,34 +16,44 @@ Tài liệu này ghi nhanh các nơi cấu hình chính, ý nghĩa tham số, v�
 | CLI | `index_and_run.py` | Build index, chọn KB, host/port, preload |
 | API request | `routes/*.py` | Tham số client gửi qua endpoint |
 
-Ghi chú: các biến `DATA_DIR`, `INDEX_DIR`, `CHUNK_OVERLAP`, `TOP_K` (không có hậu tố `_DEFAULT`) có thể xuất hiện trong tài liệu cũ nhưng không phải env vars của `RAGConfig`. Dùng `TOP_K_DEFAULT` thay cho `TOP_K`. Đường dẫn nội bộ hard-code theo project root.
+Ghi chú: `DATA_DIR`, `INDEX_DIR`, `STATIC_DIR`, `MODELS_DIR` **là** env vars của `RAGConfig`. Các biến `CHUNK_OVERLAP` và `TOP_K` (không có hậu tố `_DEFAULT`) không phải env vars — dùng `TOP_K_DEFAULT` thay cho `TOP_K`.
 
-## 2. RAGConfig Và `.env`
+## 2. `RAGConfig` Và `.env`
 
-Các biến dưới đây được đọc trong `core/config_values.py`.
+Các biến dưới đây được đọc trực tiếp trong [`core/config_values.py`](../core/config_values.py) (mặc định tối ưu cho **Windows LAN 8 GB RAM CPU-only**):
 
 | Tham số | Default | Ý nghĩa |
 |---|---:|---|
+| `DATA_DIR` | `./data` | Thư mục chứa tài liệu gốc |
+| `INDEX_DIR` | `./index` | Thư mục chứa FAISS & BM25S index |
+| `STATIC_DIR` | `./static` | Thư mục giao diện web |
+| `MODELS_DIR` | `./models` | Thư mục gốc chứa models |
 | `GGUF_PATH` | `models/model/qwen2.5-3b-instruct.Q4_K_M.gguf` | File LLM GGUF |
-| `EMB_MODEL` | `models/embedding/vietnamese-bi-encoder` | Embedding model |
-| `RERANKER_PATH` | `models/bge-reranker-v2-m3` | Reranker model |
-| `CTX_LEN` | `16384` | Context window token cho LLM. **Env thắng:** `CTX_LEN` (.env) là nguồn chính cho `n_ctx`; `app_config.json` `context_length` chỉ là fallback khi `CTX_LEN` vẫn ở mặc định. |
+| `EMB_MODEL` | `models/embedding/vietnamese-bi-encoder` | Thư mục Embedding model (ONNX INT8 hoặc SentenceTransformer) |
+| `RERANKER_PATH` | `models/reranker/bge-reranker-v2-m3` | Thư mục Reranker model (ONNX INT8 hoặc CrossEncoder) |
+| `LLM_BACKEND` | `auto` | Backend LLM: `auto`, `llama_server`, `llama_cpp` |
+| `LLAMA_SERVER_URL` | `""` | URL sidecar `llama-server` (ví dụ `http://127.0.0.1:8081`) |
+| `EMBEDDING_BACKEND` | `auto` | Backend embedding: `auto`, `onnx`, `torch` |
+| `RERANKER_BACKEND` | `auto` | Backend reranker: `auto`, `onnx`, `torch` |
+| `ONNX_QUANT_PREFERENCE` | `int8` | Ưu tiên file ONNX: `int8`, `fp16`, `fp32` |
+| `CTX_LEN` | `4096` | Context window token cho LLM (`env` thắng `app_config.json`) |
 | `N_GPU_LAYERS` | `0` | Số layer offload GPU, `0` = CPU only |
-| `N_THREADS` | physical cores | CPU threads cho llama.cpp |
-| `LLM_N_BATCH` | `4096` | Batch size inference |
-| `LLM_USE_MMAP` | `true` | Memory-map model để load nhanh hơn |
-| `LLM_USE_MLOCK` | `true` | Giữ model trong RAM, giảm swap |
+| `N_THREADS` | physical cores | CPU threads cho LLM |
+| `LLM_N_BATCH` | `512` | Batch size inference |
+| `LLM_USE_MMAP` | `true` | Memory-map model |
+| `LLM_USE_MLOCK` | `false` | Không khóa RAM cứng (an toàn cho máy 8 GB) |
 | `LLM_OFFLOAD_KVCACHE` | `true` | Offload KV cache khi có GPU |
-| `LLM_KV_CACHE_TYPE` | `q8_0` | Kiểu KV cache: `f16`, `q8_0`, `q4_0`,... |
+| `LLM_KV_CACHE_TYPE` | `q8_0` | Kiểu KV cache: `f16`, `q8_0`, `q4_0` |
 | `MAX_TOKENS` | `1500` | Token tối đa cho câu trả lời |
-| `TEMPERATURE` | `0.1` | Độ ngẫu nhiên, thấp = ổn định hơn |
+| `TEMPERATURE` | `0.1` | Độ ngẫu nhiên |
 | `TOP_P` | `0.9` | Nucleus sampling |
 | `REPEAT_PENALTY` | `1.15` | Phạt lặp từ |
 | `HOST` | `0.0.0.0` | Địa chỉ server listen |
 | `PORT` | `8000` | Cổng server |
-| `HYBRID_ALPHA` | `0.85` | Tỷ trọng FAISS trong hybrid score, range `0..1` |
-| `BM25_BOOST` | `0.5` | Hệ số tăng/giảm điểm BM25 |
-| `HYBRID_POOL` | `50` | Số candidate lấy từ mỗi search trước khi lọc |
+| `RATE_LIMIT_ASK_WINDOW_SEC` | `5.0` | Cửa sổ rate-limit cho `/ask` và `/ask/stream` |
+| `HYBRID_ALPHA` | `0.65` | Tỷ trọng FAISS trong hybrid score (`0..1`) |
+| `BM25_BOOST` | `1.0` | Hệ số tăng/giảm điểm BM25 |
+| `HYBRID_POOL` | `50` | Số candidate mỗi nguồn trước lọc/rerank |
 | `USE_RAG_FUSION` | `false` | Bật RAG Fusion nhiều biến thể query |
 | `RRF_K` | `60` | Hằng số Reciprocal Rank Fusion |
 | `MAX_QUERY_VARIANTS` | `3` | Số biến thể query tối đa |
@@ -55,46 +65,73 @@ Các biến dưới đây được đọc trong `core/config_values.py`.
 | `USE_GRAPH_RAG` | `false` | Bật Graph RAG |
 | `GRAPH_HOPS` | `2` | Số bước nhảy graph |
 | `GRAPH_TOP_K` | `5` | Top-K node graph |
-| `GRAPH_MERGE_WEIGHT` | `0.3` | Trọng số merge graph vào kết quả |
-| `CACHE_ENABLED` | `true` | Bật response cache |
-| `CACHE_MAX_ENTRIES` | `5000` | Số entry cache tối đa |
-| `CACHE_TTL_SECONDS` | `86400` | TTL response cache |
+| `GRAPH_MERGE_WEIGHT` | `0.3` | Trọng số merge graph |
+| `CACHE_ENABLED` | `true` | Bật response cache (cả `/ask` và `/ask/stream`) |
+| `CACHE_MAX_ENTRIES` | `500` | Số entry response cache tối đa |
+| `CACHE_TTL_SECONDS` | `86400` | TTL response cache (24h) |
 | `CACHE_SEMANTIC_THRESHOLD` | `0.88` | Ngưỡng semantic cache hit |
-| `CACHE_EMBEDDING_SIZE` | `20000` | Kích thước embedding cache |
-| `CACHE_RERANK_SIZE` | `50000` | Kích thước rerank cache |
-| `CACHE_RETRIEVAL_TTL` | `1800` | TTL retrieval cache |
+| `CACHE_EMBEDDING_SIZE` | `2000` | Kích thước embedding cache |
+| `CACHE_RERANK_SIZE` | `5000` | Kích thước rerank cache |
+| `CACHE_RETRIEVAL_TTL` | `1800` | TTL retrieval cache (30 phút) |
 | `RERANKER_USE_GPU` | `false` | Chạy reranker trên GPU |
-| `RERANKER_USE_FP16` | `true` | Dùng FP16 cho reranker |
-| `RERANKER_BATCH_SIZE` | `16` | Batch size reranker |
-| `RERANKER_MAX_CANDIDATES` | `15` | Số passage tối đa đưa qua reranker |
+| `RERANKER_USE_FP16` | `true` | Dùng FP16 cho reranker (nếu chạy Torch) |
+| `RERANKER_BATCH_SIZE` | `16` | Batch size reranker (ONNX INT8 micro-batch mặc định `4`) |
+| `RERANKER_MAX_CANDIDATES` | `10` | Số passage tối đa đưa qua reranker |
 | `RERANKER_MIN_SCORE` | `0.2` | Điểm tối thiểu để giữ passage |
 | `RERANKER_MIN_PASSAGES` | `3` | Số passage tối thiểu sau rerank |
-| `MAX_CONTEXT_TOKENS` | `4096` | Token tối đa của context gửi LLM |
+| `MAX_CONTEXT_TOKENS` | `2048` | Token tối đa của context gửi LLM |
 | `MAX_PASSAGE_CHARS` | `3000` | Ký tự tối đa mỗi passage |
-| `USE_PARALLEL_SEARCH` | `true` | Chạy FAISS + BM25 song song |
-| `PARALLEL_SEARCH_WORKERS` | `4` | Worker cho parallel search |
+| `SUBSECTION_RULES_ENABLED` | `true` | Bật rule giữ/bỏ tiểu mục từ YAML |
+| `SUBSECTION_RULES_PATH` | `config/subsection_rules.yaml` | File rule tiểu mục |
+| `USE_PARALLEL_SEARCH` | `true` | Chạy FAISS + BM25S song song |
+| `PARALLEL_SEARCH_WORKERS` | `4` | Số worker song song |
 | `ADAPTIVE_RETRIEVAL` | `true` | Tự cắt passage yếu |
-| `ADAPTIVE_SCORE_RATIO` | `0.3` | Passage thấp hơn top score * ratio sẽ bị cắt |
-| `ADAPTIVE_GAP_THRESHOLD` | `0.3` | Gap score lớn thì cắt danh sách |
-| `ADAPTIVE_MIN_PASSAGES` | `2` | Luôn giữ tối thiểu N passage |
-| `STRICT_MODE` | `false` | Chỉ trả lời khi có căn cứ đủ |
-| `CHUNK_SIZE` | `1200` | Kích thước chunk ký tự |
+| `ADAPTIVE_SCORE_RATIO` | `0.3` | Cắt passage `< top_score * ratio` |
+| `ADAPTIVE_GAP_THRESHOLD` | `0.3` | Cắt khi tụt điểm vượt ngưỡng |
+| `ADAPTIVE_MIN_PASSAGES` | `2` | Số passage tối thiểu phải giữ |
+| `RETRIEVAL_RETRY_ENABLED` | `false` | Retry retrieval 1 lần khi điểm thấp |
+| `RETRIEVAL_RETRY_MIN_SCORE` | `0.2` | Ngưỡng kích hoạt retry |
+| `RETRIEVAL_RETRY_POOL_MULTIPLIER` | `1.5` | Hệ số mở rộng pool khi retry |
+| `RETRIEVAL_RETRY_TOP_K_MULTIPLIER` | `1.5` | Hệ số mở rộng `top_k` khi retry |
+| `SELECTIVE_QUERY_EXPANSION_ENABLED` | `false` | Sinh biến thể query rule-based khi retry |
+| `SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS` | `2` | Số biến thể query tối đa khi retry |
+| `PARENT_CHILD_EXPANSION_ENABLED` | `true` | Mở rộng đoạn con về Điều gốc (V7.1) |
+| `ADAPTIVE_FAST_PATH_ENABLED` | `true` | Bỏ qua reranker khi kết quả đủ tin cậy (V7.1) |
+| `CONTEXTUAL_INDEXING_ENABLED` | `true` | Làm giàu metadata khi build index (V7.1) |
+| `CONTEXTUAL_RERANKING_ENABLED` | `false` | Đưa text contextual vào reranker |
+| `STRICT_MODE` | `false` | Chỉ trả lời khi có đủ căn cứ |
+| `CHUNK_SIZE` | `1200` | Kích thước chunk ký tự (chunking điều luật dùng `DEFAULT_CHUNK_SIZE=900` trong `core/chunking.py`) |
 | `TOP_K_DEFAULT` | `5` | Top-K mặc định |
 | `DEBUG_VERBOSITY` | `compact` | Mức debug: `compact`, `standard`, `verbose` |
+| `STRICT_CONFIG_SCHEMA` | `warn` | Xử lý key lạ trong Pydantic config: `warn` hoặc `forbid` |
 
-Đường dẫn nội bộ hiện hard-code theo project root: `data/`, `index/`, `static/`, `models/`, `models/model/`, `models/embedding/`.
+### 2.1 Biến Môi Trường Cấp Module (V7.1 — ngoài `RAGConfig`)
+
+| Tham số | Default | Module đọc | Ý nghĩa |
+|---|---:|---|---|
+| `LLAMA_SERVER_ALLOWED_HOSTS` | `127.0.0.1,localhost,::1` | `core/llama_server_client.py` | Allowlist host chống SSRF cho URL `llama-server` |
+| `LLM_MODEL_PROFILE` / `LLM_MODEL_NAME` | `""` | `core/config_helpers.py` | Gợi ý profile model khi dùng `llama-server` |
+| `ORT_NUM_THREADS` | auto | `core/onnx_embedding.py` | Tự chia số luồng ORT khi chạy kèm `llama-server` |
+| `ORT_DISABLE_MEM_ARENA` | `0` | `core/onnx_embedding.py` | Đặt `1` ở chế độ Lite (4–6 GB RAM) để giảm bộ nhớ arena |
+| `PARENT_CHILD_MAX_CHARS` | `2400` | `core/parent_child_expander.py` | Giới hạn ký tự khi gộp Điều gốc |
+| `PARENT_CHILD_MAX_SIBLINGS` | `4` | `core/parent_child_expander.py` | Số đoạn anh em tối đa khi mở rộng |
+| `ADAPTIVE_FAST_PATH_FAISS_MIN` | `0.80` | `core/adaptive_fast_path.py` | Ngưỡng FAISS tối thiểu để vào fast-path |
+| `ADAPTIVE_FAST_PATH_MARGIN_MIN` | `0.08` | `core/adaptive_fast_path.py` | Khoảng cách điểm top1–top2 tối thiểu |
+| `ADAPTIVE_FAST_PATH_RRF_RATIO` | `1.25` | `core/adaptive_fast_path.py` | Tỷ lệ điểm RRF top1/top2 |
+| `ADAPTIVE_FAST_PATH_EXACT_ARTICLE_FAISS_MIN` | `0.68` | `core/adaptive_fast_path.py` | Ngưỡng FAISS khi khớp đúng số Điều |
+| `ALLOW_LEGACY_BM25_PICKLE` | `0` | `index_and_run.py` | Fail-closed: `0` chỉ đọc `.bm25s` không pickle |
+| `PRELOAD_RERANKER` | `true` | `index_and_run.py` | Đặt `false` ở chế độ Lite để tiết kiệm RAM |
+| `WEB_CONCURRENCY` | `1` | `index_and_run.py` | Guardrail đơn tiến trình an toàn cho SSE/session |
 
 ## 3. Model Profiles
 
-`MODEL_PROFILES` trong `core/config_values.py` override generation theo tên model trong path.
+`MODEL_PROFILES` trong [`core/config_values.py`](../core/config_values.py) override generation theo tên model (hoặc `LLM_MODEL_PROFILE`/`LLM_MODEL_NAME` qua `resolve_model_profile_target()` khi chạy `llama-server`):
 
-| Match trong path | Override chính | Ý nghĩa |
+| Match | Override chính | Ý nghĩa |
 |---|---|---|
-| `arcee-vylinh` | `temperature=0.25`, `max_tokens=1024`, `repeat_penalty=1.1` | Profile riêng cho Arcee/VyLinh |
-| `vi-qwen2` | `temperature=0.1`, `max_tokens=1024`, `repeat_penalty=1.15` | Tối ưu Vi-Qwen2 |
-| `qwen3` | `temperature=0.7`, `top_p=0.8`, `top_k=20`, `max_tokens=1500`, `strip_thinking=true` | Non-thinking mode, strip `<think>` |
-
-Qwen3 còn có context budget riêng: `max_context_tokens=1200`, `max_passages=3`.
+| `arcee-vylinh` | `temperature=0.25`, `max_tokens=1024`, `repeat_penalty=1.1`, `max_context_tokens=1500`, `max_passages=4` | Profile riêng cho Arcee/VyLinh |
+| `vi-qwen2` | `temperature=0.1`, `max_tokens=1024`, `repeat_penalty=1.15`, `max_context_tokens=1500`, `max_passages=4` | Tối ưu Vi-Qwen2 |
+| `qwen3` | `temperature=0.2`, `top_p=0.8`, `top_k=20`, `repeat_penalty=1.1`, `max_tokens=1024`, `strip_thinking=true`, `max_context_tokens=1200`, `max_passages=3` | Non-thinking mode, dùng `system_prompt_qwen3.txt` |
 
 ## 4. App Config
 
@@ -202,75 +239,55 @@ File: `index_and_run.py`.
 | `GET /api/analytics/timeseries` | `period`, `limit` | Thống kê theo thời gian |
 | `GET /api/analytics/export` | `format` | Export `json` hoặc `csv` |
 
-## 8. Luồng Xử Lý Tài Liệu
+## 8. Luồng Xử Lý Tài Liệu (V7.1)
 
-Mục tiêu: biến tài liệu thô trong `data/` thành index để tìm kiếm nhanh.
+Mục tiêu: biến tài liệu thô trong `data/` thành chỉ mục an toàn (không pickle) để tìm kiếm nhanh trên CPU 8 GB RAM.
 
 ```text
 File PDF/DOCX/TXT/MD
--> trích xuất text
--> chia thành chunks
--> thêm metadata
--> embedding vector
--> lưu FAISS index
--> tạo BM25 keyword index
+-> trích xuất text (DOCX: giữ bảng biểu, công thức OMML, lời mở đầu)
+-> chia chunks theo Chương/Mục/Điều (DEFAULT_CHUNK_SIZE=900)
+-> metadata title-scoped role/rank + Contextual Indexing (mặc định bật)
+-> embedding vector (ONNX INT8 hoặc SentenceTransformer)
+-> lưu FAISS index (.faiss)
+-> tạo BM25S dual-field index (.bm25s/, allow_pickle=False, mmap=True)
 -> lưu metadata JSON
 ```
-
-Chi tiết ngắn:
 
 | Bước | File/code | Đầu vào | Đầu ra | Ý nghĩa |
 |---|---|---|---|---|
 | 1. Đọc tài liệu | `index_and_run.py:load_docs_for_kb` | `data/{kb}/...` | list `{path, text}` | Đọc `.txt`, `.md`, `.docx`, `.pdf` |
-| 2. Chunking | `core/chunking.py:legal_chunk_article_based` | text dài | chunks | Chia theo `Điều`, giữ cấu trúc pháp quy |
-| 3. Metadata | `core/chunking.py` | chunk text | `meta` | Lưu source, số điều, tiêu đề, role/rank |
-| 4. Embedding | `SentenceTransformer.encode` | text từng chunk | vector float32 | Biến chữ thành vector ngữ nghĩa |
+| 2. Chunking | `core/chunking.py:legal_chunk_article_based` | text dài | chunks | Chia theo `Chương`/`Mục`/`Điều`, 0%-loss DOCX |
+| 3. Metadata | `core/chunking.py` | chunk text | `meta` | Nguồn, số điều, tiêu đề, title-scoped role/rank |
+| 4. Embedding | `core/onnx_embedding.py` / ST | text contextual | vector float32 | Biến chữ thành vector ngữ nghĩa |
 | 5. FAISS | `faiss.IndexFlatIP` | vectors | `.faiss` | Tìm đoạn gần nghĩa với câu hỏi |
-| 6. BM25 | `BM25Okapi` | tokens từng chunk | `.pkl` | Tìm đoạn khớp từ khóa |
-| 7. Metadata JSON | `meta_*.json` hoặc KB path mới | chunks + meta | `.json` | Map id trong index về nội dung thật |
+| 6. BM25S | `core/bm25_index.py` | tokens (`đ→d`) | `.bm25s/` | Tìm từ khóa không pickle (`ALLOW_LEGACY_BM25_PICKLE=0`) |
+| 7. Metadata JSON | `index/{kb}/...` | chunks + meta | `.json` | Map id trong index về nội dung gốc |
 
-Ví dụ dễ hiểu: tài liệu 100 trang không đưa nguyên vào LLM. Hệ thống cắt thành nhiều đoạn nhỏ có nhãn nguồn. Mỗi đoạn được lưu 2 kiểu: vector cho FAISS và token keyword cho BM25.
-
-## 9. FAISS, BM25, Reranker Là Gì
+## 9. FAISS, BM25S, Reranker Là Gì
 
 | Thành phần | Hiểu đơn giản | Mạnh ở đâu | Yếu ở đâu |
 |---|---|---|---|
 | FAISS | Tìm theo ý nghĩa gần nhau | Câu hỏi khác chữ nhưng cùng nghĩa | Có thể bỏ sót số điều/từ khóa chính xác |
-| BM25 | Tìm theo từ khóa xuất hiện trong văn bản | Tốt với số điều, tên riêng, thuật ngữ đúng chữ | Kém nếu người hỏi diễn đạt khác |
-| Hybrid Search | Trộn FAISS + BM25 | Cân bằng semantic và keyword | Cần chỉnh `HYBRID_ALPHA`, `BM25_BOOST` |
-| Reranker | Chấm lại từng cặp câu hỏi-passage | Đẩy passage đúng nhất lên đầu | Tốn thời gian hơn search thô |
+| BM25S | Tìm theo từ khóa (`mmap`, `đ→d`) | Nhanh ~0.47 ms/query, khớp chính xác số điều/thuật ngữ | Kém nếu người hỏi diễn đạt khác hoàn toàn |
+| Hybrid Search | Trộn FAISS + BM25S | Cân bằng semantic và keyword | Cần chỉnh `HYBRID_ALPHA` (`0.65`), `BM25_BOOST` (`1.0`) |
+| Reranker (ONNX INT8) | Chấm lại cặp câu hỏi-passage (micro-batch 4) | Đẩy passage đúng nhất lên đầu | Tốn CPU — đã có Adaptive Fast-Path bỏ qua khi câu rõ ràng |
 
-Hybrid score hiện tính theo ý tưởng:
-
-```text
-score = HYBRID_ALPHA * faiss_score
-      + (1 - HYBRID_ALPHA) * BM25_BOOST * bm25_score
-```
-
-Nếu `HYBRID_ALPHA` cao, hệ thống tin FAISS hơn. Nếu thấp, BM25 có tiếng nói hơn.
-
-## 10. Luồng Khi Người Dùng Hỏi
+## 10. Luồng Khi Người Dùng Hỏi (V7.1)
 
 ```text
 User nhập câu hỏi
--> FastAPI nhận `/ask` hoặc `/ask/stream`
--> validate input
--> kiểm tra cache
--> load embedding/LLM/index nếu chưa có
--> chuẩn hóa và mở rộng query
--> chọn retrieval config/top_k theo độ phức tạp
--> chạy FAISS + BM25
--> gộp điểm hybrid
--> boost/penalty theo role/rank nếu có
--> rerank passage
--> lọc/deduplicate/adaptive cut
--> format context có citation [1], [2]
--> chọn prompt template
--> gọi LLM sinh trả lời
--> clean/validate response
--> tạo citations
--> lưu cache/history/metrics
--> trả kết quả cho UI/API
+-> FastAPI nhận /ask hoặc /ask/stream
+-> validate input & rate limit (SQLite)
+-> single query encode (dùng chung cho RAGCache -> resolve_kb -> canonical QA -> hybrid_search)
+-> chạy FAISS + BM25S song song
+-> weighted RRF + role/rank boost (bỏ qua boost với câu comparison/multi-hop)
+-> Adaptive Fast-Path (bỏ qua ONNX reranker nếu độ tin cậy cao)
+-> Parent-Child Expansion (mở rộng đoạn con về Điều gốc theo query)
+-> lọc / dedup / adaptive cut / format context (kept_items_out 1-1 citation)
+-> gọi LLM qua llama-server sidecar (cache_prompt: true) hoặc call_llm_locked()
+-> clean / validate / sanitize (nh3 trên sync, _StreamingSanitizer trên SSE)
+-> lưu RAGCache (cả sync & stream) / history / metrics
 ```
 
 Chi tiết theo pha:

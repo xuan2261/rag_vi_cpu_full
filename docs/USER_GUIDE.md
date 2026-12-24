@@ -41,13 +41,15 @@ HVHQ RAG Assistant là hệ thống trợ lý AI thông minh, được thiết k
 | 📊 Analytics | Thống kê sử dụng và phân tích |
 | 🌙 Dark/Light Mode | Giao diện tối/sáng tùy chọn |
 
-### 1.3 Tính Năng Mới (v2.5)
+### 1.3 Điểm Mới Ở Bản V7.1
 
 | Tính năng | Mô tả |
 |-----------|-------|
-| **Prompt Templates** | 9 templates chuyên biệt (pháp luật, kỹ thuật, so sánh...), hot-reload không cần restart |
-| **Conversation Memory** | Multi-turn chat qua `session_id` — hệ thống nhớ ngữ cảnh hội thoại |
-| **Intent Classifier** | Phân loại intent tự động, chọn prompt template và search config phù hợp với từng loại câu hỏi |
+| **Đọc đủ bảng biểu & công thức DOCX** | Không còn bỏ sót bảng biểu, công thức OMML hay lời mở đầu khi nạp quy chế |
+| **Ngữ cảnh Điều gốc đầy đủ** | Tự mở rộng các đoạn con về đúng Điều liên quan (Parent-Child) giúp câu trả lời đủ ý |
+| **Phản hồi nhanh hơn trên CPU 8 GB RAM** | Chạy Zero-PyTorch ONNX INT8 + `BM25S` + `llama-server`, bỏ qua rerank dư thừa ở câu rõ ràng (Adaptive Fast-Path) và có cache cho streaming |
+| **An toàn hiển thị hơn** | Lọc XSS hai lớp (`nh3` + `DOMPurify 3.5.1`) cả khi streaming |
+| **Prompt Templates / Memory / Intent** | 9 templates hot-reload, hội thoại đa lượt qua `session_id`, tự chọn cấu hình tìm kiếm theo loại câu hỏi |
 
 ---
 
@@ -58,13 +60,15 @@ HVHQ RAG Assistant là hệ thống trợ lý AI thông minh, được thiết k
 Mở trình duyệt web và truy cập:
 
 ```
-http://localhost:8686
+http://localhost:8000
 ```
 
-Hoặc nếu server được cấu hình với IP cụ thể:
+*(Mặc định cổng `8000`; quản trị viên có thể đổi qua biến `PORT` trong `.env`.)*
+
+Hoặc nếu server được cấu hình với IP cụ thể trong mạng LAN:
 
 ```
-http://<IP-SERVER>:8686
+http://<IP-SERVER>:8000
 ```
 
 ### 2.2 Yêu Cầu Trình Duyệt
@@ -99,9 +103,9 @@ http://<IP-SERVER>:8686
 ```
 
 Links nhanh:
-- Main UI: `http://localhost:8686/`
-- Analytics: `http://localhost:8686/analytics.html`
-- Debug Dashboard: `http://localhost:8686/enhanced_debug_dashboard.html`
+- Main UI: `http://localhost:8000/`
+- Analytics: `http://localhost:8000/analytics.html`
+- Debug Dashboard: `http://localhost:8000/enhanced_debug_dashboard.html`
 
 ### 3.2 Các Thành Phần
 
@@ -281,7 +285,7 @@ Sau khi thêm/xóa tài liệu, cần rebuild:
 Click **📊 Logging Dashboard** ở header hoặc truy cập:
 
 ```
-http://localhost:8686/analytics.html
+http://localhost:8000/analytics.html
 ```
 
 ### 7.2 Các Thống Kê
@@ -404,7 +408,7 @@ Click **📥 Export CSV** để tải xuống dữ liệu analytics.
 **Giải pháp:**
 1. Kiểm tra server đang chạy
 2. Kiểm tra đúng địa chỉ IP/port
-3. Kiểm tra firewall không chặn port 8686
+3. Kiểm tra firewall không chặn port 8000
 4. Liên hệ admin hệ thống
 
 ### 10.2 Lỗi "Model không tải được"
@@ -435,7 +439,10 @@ Click **📥 Export CSV** để tải xuống dữ liệu analytics.
 2. Thử trình duyệt khác
 3. Kiểm tra console (F12) để xem lỗi cụ thể
 
-### 10.5 Liên Hệ Hỗ Trợ
+### 10.5 Lưu Ý Quyền Quản Trị & Liên Hệ Hỗ Trợ
+
+- Các thao tác quản trị (tạo/xóa KB, upload tài liệu, đổi model, rebuild index) được bảo vệ bằng Bearer Token ở phía backend (`HVHQ_ADMIN_TOKEN`); giao diện nhập token trực tiếp trên web (`static/*.html`) tạm hoãn sang đợt sau.
+- Quản trị viên triển khai máy Windows LAN 8 GB RAM xem thêm: [DEPLOY_WINDOWS_8GB_V7.md](./DEPLOY_WINDOWS_8GB_V7.md).
 
 Nếu gặp vấn đề không thể tự giải quyết:
 
@@ -453,9 +460,9 @@ Nếu gặp vấn đề không thể tự giải quyết:
 |-----------|------------|
 | **KB (Knowledge Base)** | Cơ sở tri thức - tập hợp tài liệu đã được xử lý |
 | **Chunk** | Đoạn văn bản nhỏ được chia từ tài liệu gốc |
-| **Index** | Chỉ mục tìm kiếm, giúp tra cứu nhanh |
-| **Embedding** | Biểu diễn số học của văn bản cho máy tính |
-| **LLM** | Large Language Model - mô hình ngôn ngữ lớn |
+| **Index** | Chỉ mục tìm kiếm (`.faiss` + `.bm25s`), giúp tra cứu nhanh |
+| **Embedding** | Biểu diễn số học của văn bản (ONNX INT8 hoặc SentenceTransformer) |
+| **LLM** | Large Language Model - mô hình ngôn ngữ lớn (chạy qua `llama-server` hoặc `llama_cpp`) |
 | **RAG** | Retrieval-Augmented Generation - sinh câu trả lời dựa trên tìm kiếm |
 | **Streaming** | Hiển thị kết quả theo thời gian thực từng phần |
 | **Multi-hop** | Tìm kiếm đa bước cho câu hỏi phức tạp |
@@ -472,6 +479,6 @@ Nếu gặp vấn đề không thể tự giải quyết:
 
 ---
 
-*Tài liệu được cập nhật: Tháng 05/2026*
-*Phiên bản: 2.5.x*
+*Tài liệu được cập nhật: 2026-12-24*
+*Phiên bản: V7.1*
 *Khoa Kỹ thuật Cơ sở - Học viện Hải quân*

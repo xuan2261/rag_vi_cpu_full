@@ -4,6 +4,37 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ---
 
+## [7.1.0] - 2026-12-24
+
+Merged via **PR #2** (`feat/v7-foundation-fixes` → `master`, commit `bdd641e`).
+
+### Fixed & Hardened (Đợt 4 — Runtime/Lock, Security & Packaging)
+- **Runtime & Locking:** Thêm `resolve_model_profile_target()` (`core/config_helpers.py`) đọc `LLM_MODEL_PROFILE`/`LLM_MODEL_NAME`; bọc mọi lệnh gọi LLM phụ qua `call_llm_locked()` (`core/model_initializer.py`); sửa `preload_models()` cho chế độ `llama_server`; đồng bộ `AppState` trong `routes/models.py` (liệt kê cả ONNX & `reranker_models`, chặn `://` trong đường dẫn filesystem); `get_kb_version()` quét `rglob("*")`; health check URL-aware ở `routes/api_v1.py` và `routes/system.py`; guard lệch chiều vector trong `core/cache.py`; giải phóng mmap trước khi tráo `.bm25s` trên Windows.
+- **Accuracy Upgrade (96.72% Article Hit):** Title-scoped role/rank (`core/chunking.py`); bật mặc định `CONTEXTUAL_INDEXING_ENABLED=true`; giới hạn đa dạng `max_subchunks_per_article=2`; bỏ role boost với câu comparison/multi-hop; `expand_to_parent_articles(..., query=...)`; sửa 4 lỗi rubric trong `catalog_v7_extended.json`; căn chỉnh citation 1-1 (`kept_items_out`); hạ ngưỡng sàn fast-path `0.38 → 0.20`.
+- **ONNX & CPU Turbo:** Dynamic padding (`length=None`), length-sorted micro-batching (`batch_size=4` trên reranker), `ORT_SEQUENTIAL`, `session.intra_op.allow_spinning="0"`, tự chia `ORT_NUM_THREADS` khi chạy `llama-server`, cờ Lite `ORT_DISABLE_MEM_ARENA=1`, `"cache_prompt": True` + split `httpx.Timeout`/`Limits` + `validate_llama_server_url()` (`LLAMA_SERVER_ALLOWED_HOSTS`), tái sử dụng `EmbeddingCache` cho `kb="auto"`.
+- **Security & Docker:** `ALLOW_LEGACY_BM25_PICKLE=0` fail-closed; `_StreamingSanitizer` tag-aware trong `routes/ask_streaming_handler.py`; `core/upload_safety.py` (`MAX_ZIP_ENTRIES=1000`, `MAX_TOTAL_SIZE=64 MB`, đếm byte giải nén thật, chặn `compress_size==0`); rate limit SQLite locked → `503`; security headers (`nosniff`, `DENY`, `no-referrer`) + `/upload` trả basename; `core/auth.py` so sánh SHA-256 constant-time; regex `kb_name` & bỏ shadow `/kbs/statistics`; `Dockerfile` chuyển sang `requirements-zero-torch.txt` (không PyTorch, `libgomp1`, non-root `appuser`).
+- **Windows 8 GB Offline Deploy Tools:** Bổ sung `docs/DEPLOY_WINDOWS_8GB_V7.md`, `scripts/verify_v7_deploy.ps1`, `tests/test_v7_deploy_tools.py`.
+- **Lưu ý đang hoãn:** UI Bearer Auth trong `static/*.html` tạm hoãn sang đợt sau (backend đã enforce `require_admin`).
+
+### Validation
+- `compileall -W error::SyntaxWarning`: **0 errors, 0 warnings**.
+- Regression suite (Đợt 1–4 + guards + core): **355 passed, 1 skipped, 0 failed** (`15.13s`); deploy tools: **18 passed, 0 failed**.
+- Benchmark 68 câu (`scripts/benchmark_v7.py --mode offline-bm25s --no-write`):
+  - `bm25s_only`: `Article Hit 0.9344`, `MRR 0.8243`, `Must Contain 0.7869`, `Not Found 1.0000`, `P50/P95 0.47/0.60 ms`, `RSS 65.66 MB`
+  - `bm25s_parent_child`: `Article Hit 0.9344`, `MRR 0.8270`, `Must Contain 0.8525`, `Not Found 1.0000`, `P50/P95 1.90/7.17 ms`, `RSS 66.27 MB`
+  - `hybrid_fast_path`: `Article Hit 0.9672`, `MRR 0.8811`, `Must Contain 0.8852`, `Top1 MustNC 0.9836`, `Not Found 1.0000`, `P50/P95 2.50/3.75 ms`, `RSS 66.69 MB`.
+
+---
+
+## [7.0.0] - 2026-12-23
+
+### Added (Đợt 1–3 — Foundation, Zero-PyTorch & Retrieval Upgrades)
+- **Đợt 1 (8 GB RAM Foundation & 0%-loss Chunking):** Giữ bảng biểu, công thức OMML, lời mở đầu và cấu trúc `Chương`/`Mục`/`Điều` (`DEFAULT_CHUNK_SIZE=900`); tinh chỉnh defaults 8 GB (`CTX_LEN=4096`, `LLM_N_BATCH=512`, `LLM_USE_MLOCK=False`, `HYBRID_ALPHA=0.65`, `BM25_BOOST=1.0`, `RERANKER_MAX_CANDIDATES=10`, `MAX_CONTEXT_TOKENS=2048`, caches `500/2000/5000`, `qwen3` `temp=0.2, max_tokens=1024`); cô lập `RAGCache` (`cache_scope`, multi-turn bypass); gắn `model_id` cho `EmbeddingCache`/`RerankCache`; `nh3` + `DOMPurify 3.5.1`; `validate_token_strength()`; `/api/v1/health/ready` trả `503`; bộ eval 68 câu `tests/_golden/rag_accuracy/catalog_v7_extended.json`.
+- **Đợt 2 (Zero-PyTorch Stack):** Thêm `core/onnx_embedding.py`, `core/onnx_reranker.py`, `core/bm25_index.py` (`bm25s` mmap không pickle, `tokenize_vi_dual` `đ→d`), `core/llama_server_client.py` (`--no-chat-input-special`, `-ctk/-ctv q8_0`, `--cache-reuse 256`, `--no-mlock`), `requirements-zero-torch.txt`; single query encode xuyên suốt pipeline; bật `RAGCache` cho `/ask/stream`.
+- **Đợt 3 (Parent-Child, Adaptive Fast-Path & Launcher):** Thêm `core/parent_child_expander.py`, `core/adaptive_fast_path.py`, `scripts/benchmark_v7.py` (`offline-bm25s` & `full`), `scripts/start_v7_zero_torch.ps1`.
+
+---
+
 ## [2.5.8] - 2026-06-12
 
 ### Fixed

@@ -1,167 +1,95 @@
-# Kiến Trúc Hệ Thống - RAG Vietnamese CPU
+# Kiến Trúc Hệ Thống - RAG Vietnamese CPU (Zero-PyTorch)
 
-**Phiên bản:** 2.6.0 | **Cập nhật:** 2026-05-18
+**Phiên bản:** V7.1 | **Cập nhật:** 2026-12-24
 
 ---
 
 ## Tổng Quan
 
-Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt được thiết kế để chạy hoàn toàn trên CPU, phục vụ tra cứu và hỏi đáp dựa trên cơ sở tri thức nội bộ.
+Hệ thống RAG (Retrieval-Augmented Generation) tiếng Việt tối ưu cho **CPU Windows 10/11 LAN 8 GB RAM**, chạy hoàn toàn **offline**, không phụ thuộc PyTorch/`transformers`/`FlagEmbedding`.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Frontend (static/)                        │
-│                    HTML/CSS/JavaScript UI                        │
-└─────────────────────────────────────────────────────────────────┘
+```text
+┌──────────────────────────────────────────────────────────────────┐
+│                     Frontend (static/)                           │
+│        index.html, analytics.html, enhanced_debug_dashboard      │
+│          (Chart.js, Marked.js, DOMPurify 3.5.1 offline)          │
+└───────────────────────────────┬──────────────────────────────────┘
                                 │
                                 ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                     FastAPI Application                          │
-│              (index_and_run.py → core/app_factory.py)           │
-├─────────────────────────────────────────────────────────────────┤
-│  routes/           │  Các API endpoints (88 total)              │
-│  ├── ask.py        │  /ask, /ask/stream - Hỏi đáp RAG          │
-│  ├── ask_streaming │  SSE streaming response handler            │
-│  │   _handler.py   │                                            │
-│  ├── api_v1.py     │  /api/v1/* - Versioned API                │
-│  ├── analytics.py  │  /api/analytics/* - Thống kê              │
-│  ├── debug.py      │  /debug/* - Debug và tracing              │
-│  ├── knowledge_base│  /kbs/* - Quản lý knowledge base          │
-│  ├── models.py     │  /models/* - Quản lý models               │
-│  ├── prompts.py    │  /prompts/* - Prompt templates (v2.5)     │
-│  └── system.py     │  /system/* - Thông tin hệ thống           │
-└─────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│               FastAPI App (core/app_factory.py)                  │
+│   13 routers | Security headers (nosniff, DENY, no-referrer)     │
+│   require_admin (Bearer SHA-256) | Rate limit (SQLite)           │
+└───────────────────────────────┬──────────────────────────────────┘
                                 │
-                    ┌───────────┼───────────┐
-                    ▼           ▼           ▼
-┌──────────────────────┐                  ┌──────────────────────┐
-│  Core Engine (core/) │                  │ Adapters             │
-│  33 modules          │                  │ (adapters/)          │
-├──────────────────────┤                  ├──────────────────────┤
-│  config_values.py    │                  │ langchain_adapter.py │
-│  rag_context.py      │                  │ HVHQRetriever        │
-│  search.py           │                  │ HVHQRetrieverSimple  │
-│  model_initializer   │                  └──────────────────────┘
-│  pipeline_executor   │
-│  app_factory.py      │
-│  intent_classifier   │
-│  prompt_manager.py   │
-│  conversation_memory │
-│  cache.py            │
-│  text_processing.py  │
-│  responses.py        │
-│  health.py           │
-│  response_validator  │
-└──────────────────────┘
-                    │
-        ┌───────────┴───────────┐
-        ▼                       ▼
-┌──────────────────────────┐   ┌──────────────────────────┐
-│      Models (models/)     │   │     Index (index/)       │
-├──────────────────────────┤   ├──────────────────────────┤
-│  LLM (GGUF format)       │   │  FAISS vector indices    │
-│  Embedding models        │   │  BM25 keyword indices    │
-│  Reranker models         │   │  Metadata JSON files     │
-└──────────────────────────┘   └──────────────────────────┘
+         ┌──────────────────────┼──────────────────────┐
+         ▼                      ▼                      ▼
+┌───────────────────┐  ┌──────────────────┐  ┌────────────────────┐
+│   Core Engine     │  │  Zero-PyTorch    │  │  Sidecar / Index   │
+│  94 .py modules   │  │   ONNX Runtime   │  │                    │
+├───────────────────┤  ├──────────────────┤  ├────────────────────┤
+│ onnx_embedding.py │  │ INT8 Embedding   │  │ llama-server.exe   │
+│ onnx_reranker.py  │  │ (dynamic pad,    │  │ (-ctk/-ctv q8_0,   │
+│ bm25_index.py     │  │  ORT_SEQUENTIAL) │  │  cache_prompt:true)│
+│ llama_server_     │  │ INT8 Reranker    │  ├────────────────────┤
+│   client.py       │  │ (micro-batch=4)  │  │ FAISS (.faiss)     │
+│ parent_child_     │  │                  │  │ BM25S (.bm25s/,    │
+│   expander.py     │  │                  │  │  mmap, no pickle)  │
+│ adaptive_fast_    │  │                  │  │ metadata JSON      │
+│   path.py         │  │                  │  │                    │
+└───────────────────┘  └──────────────────┘  └────────────────────┘
 ```
 
 ---
 
-## Luồng Xử Lý Query (v2.5)
+## Luồng Xử Lý Query (V7.1)
 
+```text
+Client (/ask hoặc /ask/stream)
+  └─▶ Validate input + SQLite rate limit
+  └─▶ Single Query Encode (dùng chung xuyên suốt)
+        ├─▶ RAGCache (sync + stream, cô lập cache_scope)
+        ├─▶ resolve_kb (tái sử dụng EmbeddingCache khi kb="auto")
+        ├─▶ Canonical QA
+        └─▶ Parallel Hybrid Search: FAISS + BM25S mmap (đ→d)
+              └─▶ Weighted RRF + title-scoped role/rank boost (bỏ khi comparison/multi-hop)
+              └─▶ Adaptive Fast-Path (bỏ qua ONNX reranker nếu tin cậy cao)
+              └─▶ Parent-Child Expansion (query-aware về Điều gốc)
+              └─▶ Dedup / Compression / Format (kept_items_out 1-1 citation)
+              └─▶ llama-server sidecar hoặc call_llm_locked() (llama_cpp)
+              └─▶ Response Validator + nh3 / _StreamingSanitizer
+              └─▶ Save RAGCache + Conversation Memory + Metrics
 ```
-┌──────────┐     ┌──────────┐     ┌──────────┐     ┌──────────┐     ┌──────────┐
-│  Client  │────▶│  /ask    │────▶│ Semantic │────▶│  Search  │────▶│  LLM     │
-│  Request │     │  Route   │     │  Router  │     │  Engine  │     │  Generate│
-└──────────┘     └──────────┘     └──────────┘     └──────────┘     └──────────┘
-                      │                │                │                │
-                      ▼                ▼                ▼                ▼
-                 ┌─────────┐     ┌─────────┐     ┌─────────┐     ┌─────────┐
-                 │ Validate│     │ Intent  │     │ Hybrid  │     │ Format  │
-                 │ Request │     │ Classify│     │ Search  │     │ Response│
-                 └─────────┘     └─────────┘     └─────────┘     └─────────┘
-                      │                │                │
-                      ▼                │      ┌─────────┼──────────┐
-                 ┌─────────┐           │      ▼         ▼          ▼
-                 │ Session │           │ ┌─────────┐ ┌─────────┐ ┌─────────┐
-                 │ Memory  │           │ │ FAISS   │ │ BM25    │ │ Rerank  │
-                 └─────────┘           │ │ Semantic│ │ Keyword │ │ Results │
-                      │                │ └─────────┘ └─────────┘ └─────────┘
-                      ▼                ▼
-                 ┌─────────┐     ┌─────────┐
-                 │ History │     │ Pipeline│
-                 │ Context │     │ Select  │
-                 └─────────┘     └─────────┘
-```
-
-### Chi Tiết Từng Bước
-
-| Step | Component | Mô tả |
-|------|-----------|-------|
-| 1 | Request Validation | Pydantic validators (AskReq + session_id) |
-| 2 | Session Memory | Load conversation history |
-| 3 | Intent Classification | Classify query intent → pick prompt template |
-| 4 | Pipeline Selection | Route to specialized pipeline |
-| 5 | Cache Check | Exact match + Semantic similarity |
-| 6 | Query Processing | Normalize, expand, detect role/rank |
-| 7 | Hybrid Search | FAISS (semantic) + BM25 (keyword) parallel |
-| 8 | Role/Rank Boost | Boost theo role metadata |
-| 9 | Reranking | BGE cross-encoder rerank |
-| 10 | Intent Filter | filter_context_by_query_intent |
-| 11 | Dedup | deduplicate_by_article_topic |
-| 12 | Adaptive Select | adaptive_passage_selection (ADAPTIVE_RETRIEVAL=true) |
-| 13 | Context Format | format_context_with_token_limit (3 chars/token) |
-| 14 | Prompt Render | Apply template (Qwen3 → system_prompt_qwen3.txt) |
-| 15 | LLM Generation | Generate answer with context |
-| 16 | Response Clean | clean_response_text, strip &lt;think&gt; blocks |
-| 17 | Response Validation | validate_and_retry_response: citations/hallucination/echo |
-| 18 | Save Session | Store to conversation memory |
 
 ---
 
-## RAG Accuracy Evaluation & Safe Retrieval Upgrades (May 2026)
+## RAG Accuracy Evaluation & V7.1 Rollout Flags
 
-```
-golden catalog -> run_rag_accuracy_eval.py -> JSON/Markdown reports
-                                      │
-                                      ▼
-contextual index / retry / expansion / validator flags
-                                      │
-                                      ▼
-production /ask stays raw-first unless flags are enabled
-```
+- **Golden catalog (68 câu):** `tests/_golden/rag_accuracy/catalog_v7_extended.json` (61 câu dương + 7 câu âm tính).
+- **Benchmark runner:** [`scripts/benchmark_v7.py`](../scripts/benchmark_v7.py) (`--mode offline-bm25s` và `--mode full`).
+- **Kết quả offline V7.1 đã kiểm chứng:**
 
-### Evaluation
+| Profile | Article Hit | MRR | Must Contain | Top1 MustNC | Not Found | P50 / P95 | RSS |
+|---------|-------------|-----|--------------|-------------|-----------|-----------|-----|
+| `bm25s_only` | `0.9344` | `0.8243` | `0.7869` | `0.9836` | `1.0000` | `0.47 / 0.60 ms` | `65.66 MB` |
+| `bm25s_parent_child` | `0.9344` | `0.8270` | `0.8525` | `0.9508` | `1.0000` | `1.90 / 7.17 ms` | `66.27 MB` |
+| `hybrid_fast_path` | **`0.9672`** | **`0.8811`** | **`0.8852`** | `0.9836` | `1.0000` | `2.50 / 3.75 ms` | `66.69 MB` |
 
-- Golden cases live under `tests/_golden/rag_accuracy/`.
-- `scripts/run_rag_accuracy_eval.py --mode retrieval` measures top source hit,
-  article hit, citation validity, not-found handling, retry/expansion counts,
-  and validator action counts.
-- Reports are written to the active plan reports directory. Current baseline is
-  preserved at `article_hit=0.8421`, `citation_valid=0.8421`,
-  `not_found_pass=1.0`.
+### V7.1 Rollout Flags (đọc trong `core/config_values.py` & `index_and_run.py`)
 
-### Rollout Flags
-
-| Flag | Default | Rollback |
-|------|---------|----------|
-| `CONTEXTUAL_INDEXING_ENABLED` | `0` | Set `0` and rebuild index to use raw text only |
-| `CONTEXTUAL_RERANKING_ENABLED` | `0` | Set `0` so reranker scores raw chunk text |
-| `RETRIEVAL_RETRY_ENABLED` | `0` | Set `0` to disable low-confidence retry |
-| `SELECTIVE_QUERY_EXPANSION_ENABLED` | `0` | Set `0` to disable rule variants |
-
-### Validator Feedback
-
-`validate_response_with_feedback()` returns the final answer plus bounded public
-metadata. Sync and streaming paths expose only `attempted`, `final_action`,
-`reasons`, and `grounded`. Streaming buffers content until validation completes;
-if retry/fallback happens, clients receive only the final validated answer.
+| Flag | Default V7.1 | Rollback / Ghi chú |
+|------|--------------|--------------------|
+| `CONTEXTUAL_INDEXING_ENABLED` | `true` | Đặt `false` và rebuild index nếu muốn raw-only |
+| `CONTEXTUAL_RERANKING_ENABLED` | `false` | Giữ `false` để reranker chấm văn bản gốc |
+| `PARENT_CHILD_EXPANSION_ENABLED` | `true` | Đặt `false` để tắt mở rộng Điều gốc |
+| `ADAPTIVE_FAST_PATH_ENABLED` | `true` | Đặt `false` để luôn chạy reranker |
+| `ALLOW_LEGACY_BM25_PICKLE` | `0` | Fail-closed; chỉ đặt `1` tạm khi chưa rebuild `.bm25s` |
+| `RETRIEVAL_RETRY_ENABLED` | `false` | Retry retrieval 1 lần khi điểm thấp |
+| `SELECTIVE_QUERY_EXPANSION_ENABLED` | `false` | Sinh biến thể query rule-based khi retry |
 
 ### LightRAG Gate
 
-`experiments/lightrag_pilot/` contains a deterministic gate for optional future
-graph retrieval work. It does not run in production and does not add a LightRAG
-dependency. A pilot requires explicit approval after the gate report.
+`experiments/lightrag_pilot/` chứa gate thử nghiệm graph retrieval tách biệt, không nằm trên đường `/ask` production.
 
 ## Advanced RAG Pipeline (v2.3)
 
@@ -267,7 +195,7 @@ External RAG integration via LangChain. See [MODULES-routes.md](./MODULES-routes
 
 ```python
 from adapters.langchain_adapter import HVHQRetriever
-retriever = HVHQRetriever(base_url="http://localhost:8686", kb="default", top_k=5)
+retriever = HVHQRetriever(base_url="http://localhost:8000", kb="default", top_k=5)
 ```
 
 ---
@@ -338,10 +266,10 @@ Singleton class — **nguồn sự thật duy nhất** cho toàn bộ config. He
 
 | Group | Examples |
 |-------|----------|
-| Server | `PORT=8686`, `HOST=0.0.0.0` |
-| LLM Runtime | `CTX_LEN=16384`, `N_THREADS=CPU_COUNT`, `LLM_N_BATCH=4096` |
+| Server | `PORT=8000`, `HOST=0.0.0.0` |
+| LLM Runtime | `CTX_LEN=4096`, `N_THREADS=<physical cores>`, `LLM_N_BATCH=512`, `LLM_USE_MLOCK=false` |
 | LLM Generation | `TEMPERATURE=0.1`, `TOP_P=0.9`, `MAX_TOKENS=1500` |
-| Hybrid Search | `HYBRID_ALPHA=0.85`, `BM25_BOOST=0.5`, `HYBRID_POOL=50` |
+| Hybrid Search | `HYBRID_ALPHA=0.65`, `BM25_BOOST=1.0`, `HYBRID_POOL=50` |
 | Cache | `CACHE_ENABLED=true`, `CACHE_SEMANTIC_THRESHOLD=0.88` |
 | Advanced RAG | `USE_RAG_FUSION`, `USE_CRAG_EVALUATION`, `USE_GRAPH_RAG`, `CONTEXTUAL_INDEXING_ENABLED`, `CONTEXTUAL_RERANKING_ENABLED`, `RETRIEVAL_RETRY_ENABLED`, `SELECTIVE_QUERY_EXPANSION_ENABLED` |
 
@@ -536,90 +464,54 @@ Return to User
 
 ---
 
-## Model Architecture
+## Model Architecture (V7.1)
 
-### Models Used
+| Model | Type | Format | Ghi chú |
+|-------|------|--------|---------|
+| `Qwen3.5-2B-Instruct-Q4_K_M` | LLM | GGUF (~1.3–1.6 GB) | Khuyến nghị cho 8 GB RAM (profile `qwen3`, `temp=0.2`, `max_tokens=1024`, `strip_thinking=true`) |
+| `Qwen2.5-3B-Instruct-Q4_K_M` | LLM | GGUF (~2.0 GB) | Default `GGUF_PATH` legacy |
+| `vietnamese-bi-encoder-onnx` | Embedding | ONNX INT8 (~130 MB) | Zero-PyTorch (`core/onnx_embedding.py`, `tokenizer.json` bắt buộc) |
+| `bge-reranker-v2-m3-onnx` | Reranker | ONNX INT8 (~570 MB) | Micro-batching `batch_size=4` (`core/onnx_reranker.py`) |
 
-| Model | Type | Format | Size | Notes |
-|-------|------|--------|------|-------|
-| Qwen2.5-3B-Instruct-Q5_K_M (default) | LLM | GGUF | ~2.3GB | Default; strip_thinking=false |
-| Vi-Qwen2 | LLM | GGUF | ~2GB | Vietnamese-tuned |
-| Gemma-4-E2B | LLM | GGUF Q4_K_M | ~2.9GB | Alt option |
-| vietnamese-bi-encoder | Embedding | SentenceTransformer | ~500MB | |
-| bge-reranker-v2-m3 | Reranker | CrossEncoder | ~1.5GB | |
-
-**Model Selection:** Swap LLM via `.env` `GGUF_PATH`. Per-model profiles in `core/config_values.py` `MODEL_PROFILES` (arcee-vylinh, vi-qwen2, qwen3) control temperature, max_tokens, repeat_penalty, strip_thinking, context_budget.
-
-**MAX_TOKENS:** Per-model via MODEL_PROFILES (e.g. qwen3 = 1500). Falls back to `MAX_TOKENS` env var.
-
-### Model Loading (Lazy)
-
-Models loaded on first use via `@property` in `RAGContext`. KV cache quantization applied via `type_k`/`type_v`; falls back silently on `TypeError`/`ValueError`.
+**Model Selection:** cấu hình qua `.env` (`LLM_BACKEND`, `LLAMA_SERVER_URL`, `LLM_MODEL_PROFILE`, `EMB_MODEL`, `RERANKER_PATH`) hoặc `POST /models/change` (admin).
 
 ---
 
 ## Deployment Architecture
 
-### Docker Compose
+### Docker Compose (Zero-PyTorch)
 
-```yaml
-services:
-  rag-app:
-    build: .
-    ports: ["8686:8686"]
-    volumes:
-      - ./data:/app/data
-      - ./models:/app/models
-      - ./index:/app/index
-  prometheus:  # Optional — profiles: ["monitoring"]
-  grafana:     # Optional — profiles: ["monitoring"]
-```
+`Dockerfile` dùng multi-stage `python:3.11-slim` cài `requirements-zero-torch.txt` (không PyTorch, chỉ `libgomp1`, non-root `appuser`), lắng nghe port `8000`. Monitoring profile (`prometheus` + `grafana`) yêu cầu đặt `GF_SECURITY_ADMIN_PASSWORD` trong `.env`.
 
 ### Health Checks
 
-| Endpoint | Type |
-|----------|------|
-| `/api/v1/health` | Full — all components |
-| `/api/v1/health/live` | Kubernetes liveness |
-| `/api/v1/health/ready` | Kubernetes readiness |
+| Endpoint | Auth | Type |
+|----------|------|------|
+| `/api/v1/health/live` | Public | Kubernetes liveness |
+| `/api/v1/health/ready` | Public | Readiness (trả `503` khi `llama-server`/model lỗi) |
+| `/api/v1/health` | Admin | Full component health check |
 
 ---
 
-## Performance Optimizations
+## Performance Optimizations (8 GB RAM CPU)
 
-| Phase | Change | Value |
-|-------|--------|-------|
-| Config | HYBRID_ALPHA | 0.9 → 0.85 |
-| Config | BM25_BOOST | 0.7 → 0.5 |
-| Config | MAX_CONTEXT_TOKENS | 12000 → 8192 |
-| Cache | Embedding cache | 20000 entries |
-| Cache | Rerank cache | 50000 entries |
-| Reranker | Precision | FP16, batch 16 |
-| LLM | Batch size | 4096, mmap, ctx 16384 |
-| Search | Parallel | FAISS+BM25 ThreadPoolExecutor (4 workers) |
+Xem bảng mặc định đầy đủ tại [config-parameters-reference.md](./config-parameters-reference.md). Điểm nổi bật: `CTX_LEN=4096`, `LLM_N_BATCH=512`, `LLM_USE_MLOCK=false`, `LLM_KV_CACHE_TYPE=q8_0`, `HYBRID_ALPHA=0.65`, `BM25_BOOST=1.0`, `RERANKER_MAX_CANDIDATES=10`, `MAX_CONTEXT_TOKENS=2048`, caches `500/2000/5000`, dynamic padding & length-sorted micro-batching (`batch_size=4`), `ORT_SEQUENTIAL`, `allow_spinning="0"`.
 
 ---
 
 ## Security Architecture
 
-### Input Validation
-- Pydantic Field validators
-- Path traversal prevention
-- Max length limits
-
-### XSS Protection
-- DOMPurify sanitization
-- Offline libraries (no CDN)
-
-### Authentication
-- Currently: None (internal use)
-- Planned: API key, OAuth
+- **Auth:** `require_admin` (`Authorization: Bearer <HVHQ_ADMIN_TOKEN>`, SHA-256 constant-time) bảo vệ mọi mutation & endpoint quản trị. `GET /models` công khai nhưng ẩn đường dẫn tuyệt đối. *(Lưu ý đang hoãn: UI Bearer Auth trong `static/*.html`.)*
+- **Input / Index / Upload:** `ALLOW_LEGACY_BM25_PICKLE=0` (fail-closed), regex `kb_name`, SSRF allowlist `LLAMA_SERVER_ALLOWED_HOSTS`, ZIP-bomb guard (`MAX_ZIP_ENTRIES=1000`, `MAX_TOTAL_SIZE=64 MB`, real decompressed bytes), `/upload` chỉ trả basename.
+- **XSS & Headers:** `nh3` (`sanitize_answer`), `_StreamingSanitizer` tag-aware cho SSE, `DOMPurify 3.5.1` offline, security headers (`nosniff`, `DENY`, `no-referrer`).
+- **Rate Limit:** SQLite sliding window, trả `503` khi DB locked.
 
 ---
 
 ## Xem Thêm
 
+- [DEPLOY_WINDOWS_8GB_V7.md](./DEPLOY_WINDOWS_8GB_V7.md) - Checklist triển khai offline Windows 8 GB RAM
 - [codebase-summary.md](./codebase-summary.md) - Chi tiết modules
-- [code-standards.md](./code-standards.md) - Coding conventions
+- [config-parameters-reference.md](./config-parameters-reference.md) - Tham số cấu hình V7.1
 - [API_REFERENCE.md](./API_REFERENCE.md) - API documentation
 - [INSTALLATION.md](./INSTALLATION.md) - Hướng dẫn cài đặt
