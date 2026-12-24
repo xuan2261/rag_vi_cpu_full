@@ -324,6 +324,7 @@ def _subsection_rules_enabled() -> bool:
 def format_context_with_token_limit(
     items: List[Dict], max_tokens: int = None, logger=None,
     max_passages: int = None, query: str = None,
+    kept_items_out: Optional[List[Dict]] = None,
 ) -> str:
     """
     Format context with token limit to prevent context window overflow.
@@ -336,6 +337,7 @@ def format_context_with_token_limit(
         logger: Optional logger for debugging
         max_passages: Maximum passages to include (applied before formatting)
         query: Original user query for intent-aware compression
+        kept_items_out: Optional list populated with kept original items aligned to [1..N]
 
     Returns:
         Formatted context string
@@ -375,6 +377,7 @@ def format_context_with_token_limit(
 
     lines = []
     total_tokens = 0
+    display_idx = 0
 
     for i, it in enumerate(items, 1):
         art = it["meta"].get("article", "") or it["meta"].get("article_full", "")
@@ -389,6 +392,7 @@ def format_context_with_token_limit(
                     f"Skipped unrelated exemption passage at item {i}"
                 )
             continue
+        display_idx += 1
         if query_asks_conditions:
             raw_text = _strip_pham_chat_section(raw_text)
         raw_text = _select_relevant_subsection(raw_text, query)
@@ -407,7 +411,7 @@ def format_context_with_token_limit(
             label_line = ""
 
         # Format this item
-        item_text = f"[{i}] {art} {title}\n{label_line}{passage_text}\n"
+        item_text = f"[{display_idx}] {art} {title}\n{label_line}{passage_text}\n"
         item_tokens = estimate_tokens(item_text)
 
         # Check if adding this item would exceed token limit
@@ -415,19 +419,23 @@ def format_context_with_token_limit(
             # Always keep >=1 passage: if nothing has been added yet, truncate
             # this first passage to fit so the LLM never receives empty context.
             if not lines:
-                header = f"[{i}] {art} {title}\n{label_line}"
+                header = f"[{display_idx}] {art} {title}\n{label_line}"
                 budget_chars = max(1, max_tokens * 3 - len(header) - 1)
                 truncated = passage_text[:budget_chars].rstrip()
                 item_text = f"{header}{truncated}\n"
                 lines.append(item_text)
+                if kept_items_out is not None:
+                    kept_items_out.append(it)
                 total_tokens += estimate_tokens(item_text)
             if logger:
                 logger.step_debugging(
-                    f"Context truncated at item {i - 1} to stay within {max_tokens} token limit"
+                    f"Context truncated at item {display_idx - 1} to stay within {max_tokens} token limit"
                 )
             break
 
         lines.append(item_text)
+        if kept_items_out is not None:
+            kept_items_out.append(it)
         total_tokens += item_tokens
 
     context = "\n".join(lines)

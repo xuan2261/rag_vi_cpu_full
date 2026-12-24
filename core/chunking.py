@@ -23,7 +23,7 @@ from utils.legal_utils import (
 )
 
 # Default chunk settings
-DEFAULT_CHUNK_SIZE = 1200
+DEFAULT_CHUNK_SIZE = 900
 DEFAULT_STRIDE = 200
 
 
@@ -48,7 +48,11 @@ def apply_contextual_index_texts(chunks: List[Dict], kb: str, enabled: bool) -> 
 
 
 def build_contextual_index_text(chunk: Dict, kb: str = "") -> str:
-    """Build concise retrieval-only text while preserving raw chunk text."""
+    """Build concise retrieval-only text with context prepended before body.
+
+    Placing metadata before content prevents short-window encoders (e.g. 256
+    tokens) from truncating document/article/chapter context away.
+    """
     meta = chunk.get("meta", {})
     context_lines = []
     if kb:
@@ -57,6 +61,14 @@ def build_contextual_index_text(chunk: Dict, kb: str = "") -> str:
     source = _source_basename(str(meta.get("source", "")))
     if source:
         context_lines.append(f"Tài liệu: {source}")
+
+    chapter = meta.get("chapter")
+    if chapter:
+        context_lines.append(f"Chương: {_clean_header_value(str(chapter))}")
+
+    section = meta.get("section")
+    if section:
+        context_lines.append(f"Mục: {_clean_header_value(str(section))}")
 
     article = meta.get("article_full") or meta.get("article") or meta.get("article_title")
     if article:
@@ -74,10 +86,12 @@ def build_contextual_index_text(chunk: Dict, kb: str = "") -> str:
     if sub_chunk:
         context_lines.append(f"Phần: {_clean_header_value(str(sub_chunk))}")
 
-    lines = ["Nội dung:", chunk.get("text", "")]
+    lines: List[str] = []
     if context_lines:
-        lines.extend(["", "Ngữ cảnh:"])
+        lines.append("Ngữ cảnh:")
         lines.extend(context_lines)
+        lines.append("")
+    lines.extend(["Nội dung:", chunk.get("text", "")])
     return "\n".join(lines)
 
 
@@ -147,7 +161,7 @@ def legal_chunk_article_based(
     Args:
         text: Document text
         path: Source file path
-        max_chars: Maximum characters per chunk (reserved for future use)
+        max_chars: Maximum characters per chunk
 
     Returns:
         List of chunk dictionaries with text and metadata
@@ -155,43 +169,71 @@ def legal_chunk_article_based(
     normalized_text = text
     document_role = guess_role_from_text(normalized_text)
 
-    # Tìm tất cả các Điều với line-based approach
+    article_start_re = re.compile(r"^Điều\s+(\d+[a-zA-Z]?)\s*[.:]")
+    article_parse_re = re.compile(r"^Điều\s+(\d+[a-zA-Z]?)\s*[.:]\s*([^\n]*)")
+
+    # Tìm tất cả các Điều với line-based approach, đồng thời theo dõi Chương/Mục
+    # và bảo toàn phần mở đầu (preamble) trước Điều đầu tiên.
     lines = normalized_text.split("\n")
-    articles = []
-    current_article = []
+    preamble_lines: List[str] = []
+    articles: List[tuple] = []
+    current_article: List[str] = []
+    current_chapter = ""
+    current_section = ""
+    article_chapter = ""
+    article_section = ""
+    seen_article = False
 
     for line in lines:
         line_stripped = line.strip()
-        if re.match(r"^Điều \d+\.", line_stripped):
+        sec_match = RE_SECTION.match(line_stripped)
+        if sec_match:
+            if sec_match.group(1).lower() == "chương":
+                current_chapter = line_stripped
+                current_section = ""
+            else:
+                current_section = line_stripped
+            if not seen_article:
+                preamble_lines.append(line_stripped)
+            elif current_article:
+                articles.append(
+                    ("\n".join(current_article), article_chapter, article_section)
+                )
+                current_article = []
+            continue
+
+        if article_start_re.match(line_stripped):
+            seen_article = True
             if current_article:
-                articles.append("\n".join(current_article))
+                articles.append(
+                    ("\n".join(current_article), article_chapter, article_section)
+                )
             current_article = [line_stripped]
+            article_chapter = current_chapter
+            article_section = current_section
         elif current_article:
             current_article.append(line_stripped)
+        elif not seen_article:
+            preamble_lines.append(line_stripped)
 
     if current_article:
-        articles.append("\n".join(current_article))
+        articles.append(
+            ("\n".join(current_article), article_chapter, article_section)
+        )
 
-    chunks = []
-    for order, article_text in enumerate(articles):
+    article_chunks: List[Dict] = []
+    for raw_order, (article_text, art_chapter, art_section) in enumerate(articles):
         article_text = article_text.strip()
-        if len(article_text) > 50:
-            article_match = re.match(r"Điều (\d+)\.\s*([^\n]*)", article_text)
-            article_num = article_match.group(1) if article_match else str(order)
+        if len(article_text) >= 10:
+            article_match = article_parse_re.match(article_text)
+            article_num = article_match.group(1) if article_match else str(raw_order)
             article_title = article_match.group(2) if article_match else "Unknown"
             article_full_str = f"Điều {article_num}. {article_title.strip()}"
 
-            # Detect role/rank from TITLE first (more precise),
-            # fallback to full text only if title is ambiguous.
+            # Title-scoped role/rank tagging prevents document-level or body mentions
+            # from poisoning general articles and daotao regulations.
             title_role, title_rank = detect_role_rank_from_chunk(article_full_str)
-            if title_role == "khac" or title_rank == "khac":
-                text_role, text_rank = detect_role_rank_from_chunk(article_text)
-                chunk_role = title_role if title_role != "khac" else text_role
-                chunk_rank = title_rank if title_rank != "khac" else text_rank
-            else:
-                chunk_role, chunk_rank = title_role, title_rank
-            if chunk_role == "khac":
-                chunk_role = document_role
+            chunk_role, chunk_rank = title_role, title_rank
 
             # Split oversized articles into sub-chunks
             sub_texts = _split_article_if_needed(article_text, max_chars)
@@ -215,7 +257,7 @@ def legal_chunk_article_based(
 
                 meta = {
                     "source": path,
-                    "order": order,
+                    "order": raw_order,
                     "chunk_index": sub_idx,
                     "article": article_full_str,
                     "article_number": article_num,
@@ -228,33 +270,105 @@ def legal_chunk_article_based(
                     "span_end": _span_end,
                 }
 
+                if art_chapter:
+                    meta["chapter"] = art_chapter
+                if art_section:
+                    meta["section"] = art_section
                 if chunk_rank != "khac":
                     meta["rank"] = chunk_rank
                 if len(sub_texts) > 1:
                     meta["sub_chunk"] = sub_idx + 1
 
-                chunks.append({"text": sub_text, "meta": meta})
+                article_chunks.append({"text": sub_text, "meta": meta})
+
+    # 0%-loss fallback: plain text / công văn / hướng dẫn without Điều headings
+    if not article_chunks:
+        fallback_size = min(max_chars, 900)
+        fallback_overlap = min(150, max_chars // 4)
+        return simple_chunk(
+            normalized_text,
+            path,
+            chunk_size=fallback_size,
+            overlap=fallback_overlap,
+        )
+
+    chunks: List[Dict] = []
+    preamble_text = "\n".join(preamble_lines).strip()
+    order_offset = 0
+    if len(preamble_text) >= 20:
+        probe = preamble_text[:50] if len(preamble_text) >= 50 else preamble_text
+        p_start = text.find(probe) if probe else -1
+        p_end = p_start + len(preamble_text) if p_start >= 0 else -1
+        chunks.append(
+            {
+                "text": preamble_text,
+                "meta": {
+                    "source": path,
+                    "order": 0,
+                    "chunk_index": 0,
+                    "article": "Phần mở đầu",
+                    "chunk_type": "preamble",
+                    "role": "khac",
+                    "span_start": p_start,
+                    "span_end": p_end,
+                },
+            }
+        )
+        order_offset = 1
+
+    # Shift article orders sequentially when a preamble chunk is prepended
+    seen_raw_orders: Dict[int, int] = {}
+    for ch in article_chunks:
+        raw_ord = ch["meta"]["order"]
+        if raw_ord not in seen_raw_orders:
+            seen_raw_orders[raw_ord] = order_offset + len(seen_raw_orders)
+        ch["meta"]["order"] = seen_raw_orders[raw_ord]
+        chunks.append(ch)
 
     return chunks
+
+
+def _sub_split_text(text: str, budget: int) -> List[str]:
+    """Sub-split an oversized khoản body along newline/sentence/word boundaries."""
+    budget = max(1, budget)
+    parts: List[str] = []
+    remaining = text
+    while len(remaining) > budget:
+        window = remaining[:budget]
+        cut = -1
+        for sep in ("\n", ". ", "; ", "! ", "? ", " "):
+            idx = window.rfind(sep)
+            if idx >= budget // 2:
+                cut = idx + len(sep.rstrip(" "))
+                break
+        if cut <= 0:
+            cut = budget
+        piece = remaining[:cut].strip()
+        if piece:
+            parts.append(piece)
+        remaining = remaining[cut:].lstrip()
+    if remaining.strip():
+        parts.append(remaining.strip())
+    return parts
 
 
 def _split_article_if_needed(
     article_text: str, max_chars: int = DEFAULT_CHUNK_SIZE
 ) -> List[str]:
-    """Split an article into sub-chunks if it exceeds max_chars * 3.
+    """Split an article into sub-chunks whenever it exceeds max_chars.
 
-    Splits at section boundaries (khoản numbered items like '1.', '2.') to
-    preserve legal structure. Falls back to paragraph-level splitting.
+    Splits at khoản boundaries (lines starting with '1.' or '1)') first.
+    If a single khoản still exceeds max_chars, sub-splits it along
+    newline/sentence/word boundaries so chunks stay within max_chars.
 
     Args:
         article_text: Full article text
-        max_chars: Chunk size target (splits if text > max_chars * 3)
+        max_chars: Maximum chunk size target
 
     Returns:
         List of text chunks (1 element if no split needed)
     """
-    threshold = max_chars * 3  # 3600 chars default
-    if len(article_text) <= threshold:
+    if len(article_text) <= max_chars:
         return [article_text]
 
     # Extract header (first line: "Điều X. Title")
@@ -267,7 +381,7 @@ def _split_article_if_needed(
     current_section = []
     for line in body.split("\n"):
         stripped = line.strip()
-        if re.match(r"^\d+\.\s", stripped) and current_section:
+        if re.match(r"^\d+[.)]\s", stripped) and current_section:
             sections.append("\n".join(current_section))
             current_section = [stripped]
         else:
@@ -275,17 +389,30 @@ def _split_article_if_needed(
     if current_section:
         sections.append("\n".join(current_section))
 
-    # Merge sections into chunks ≤ max_chars
-    chunks = []
+    # Merge sections into chunks ≤ max_chars, sub-splitting oversized khoản
+    chunks: List[str] = []
+    cont_prefix = f"{header}\n(tiếp)\n"
     current_chunk = header
     for section in sections:
-        if len(current_chunk) + len(section) + 1 > max_chars and current_chunk != header:
-            chunks.append(current_chunk.strip())
-            current_chunk = f"{header}\n(tiếp)\n{section}"
-        else:
-            current_chunk += "\n" + section
+        if len(current_chunk) + len(section) + 1 <= max_chars:
+            current_chunk = f"{current_chunk}\n{section}" if current_chunk else section
+            continue
 
-    if current_chunk.strip():
+        if current_chunk != header and current_chunk != cont_prefix.rstrip("\n"):
+            chunks.append(current_chunk.strip())
+            current_chunk = cont_prefix.rstrip("\n")
+
+        prefix = f"{current_chunk}\n" if current_chunk else ""
+        if len(prefix) + len(section) <= max_chars:
+            current_chunk = f"{prefix}{section}"
+        else:
+            parts = _sub_split_text(section, max_chars - len(prefix))
+            for part_idx, part in enumerate(parts):
+                piece_prefix = prefix if part_idx == 0 else cont_prefix
+                chunks.append(f"{piece_prefix}{part}".strip())
+            current_chunk = cont_prefix.rstrip("\n")
+
+    if current_chunk.strip() and current_chunk != cont_prefix.rstrip("\n") and current_chunk != header:
         chunks.append(current_chunk.strip())
 
     return chunks if chunks else [article_text]
@@ -390,7 +517,7 @@ def simple_chunk(
         end = min(start + chunk_size, len(text))
         chunk_text = text[start:end]
 
-        if len(chunk_text.strip()) > 20:  # Skip very short chunks
+        if len(chunk_text.strip()) >= 10:  # Skip very short chunks
             chunks.append(
                 {
                     "text": chunk_text,

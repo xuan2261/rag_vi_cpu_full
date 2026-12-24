@@ -67,7 +67,7 @@ class TestNThreadsPhysicalCores(unittest.TestCase):
 
 
 class TestNBatchDefault(unittest.TestCase):
-    """Test LLM_N_BATCH default changed from 8192 to 4096."""
+    """Test LLM_N_BATCH default changed to 512 for 8 GB RAM Windows LAN."""
 
     def setUp(self):
         RAGConfig.reset()
@@ -77,13 +77,13 @@ class TestNBatchDefault(unittest.TestCase):
     def tearDown(self):
         RAGConfig.reset()
 
-    def test_n_batch_default_is_4096(self):
-        """LLM_N_BATCH default should be 4096 when no env override."""
+    def test_n_batch_default_is_512(self):
+        """LLM_N_BATCH default should be 512 when no env override."""
         # .env file sets LLM_N_BATCH=8192 via load_dotenv — patch it out
         os.environ.pop("LLM_N_BATCH", None)
         with patch("core.config_values.load_dotenv"):
             config = RAGConfig()
-            self.assertEqual(config.LLM_N_BATCH, 4096)
+            self.assertEqual(config.LLM_N_BATCH, 512)
 
     def test_n_batch_env_override(self):
         """LLM_N_BATCH can be overridden back to 8192 via env."""

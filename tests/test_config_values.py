@@ -120,7 +120,7 @@ class TestRAGConfig:
 
         with patch.dict(os.environ, {"CTX_LEN": "invalid"}):
             config = RAGConfig()
-            assert config.CTX_LEN == 16384  # default
+            assert config.CTX_LEN == 4096  # default
 
     def test_safe_float_with_valid_env(self):
         """Test _safe_float with valid environment variable"""

@@ -3,6 +3,7 @@ Knowledge Base management endpoints
 """
 
 import logging
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, List
@@ -18,6 +19,15 @@ from core.upload_safety import save_upload_safely
 from .state import get_app_state
 
 logger = logging.getLogger(__name__)
+
+_KB_NAME_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
+
+
+def _validate_kb_name(kb_name: str, detail: str = "Invalid KB name") -> None:
+    """Validate kb_name against strict allowlist regex."""
+    if not _KB_NAME_RE.match(kb_name):
+        raise HTTPException(400, detail)
+
 
 _ADMIN = [Depends(require_admin)]
 # Router-level admin removed: GET /kbs is a public list-read (the chat UI calls
@@ -141,6 +151,18 @@ def api_descriptor_status():
             ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503
         )
     return {"ok": True, "status": kb_manager.descriptor_status()}
+
+
+@router.get("/kbs/statistics", dependencies=_ADMIN)
+def api_get_kb_statistics():
+    """Get overall statistics for all Knowledge Bases"""
+    kb_manager = get_app_state().kb_manager
+
+    if kb_manager is None:
+        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
+
+    stats = kb_manager.get_statistics()
+    return {"ok": True, "statistics": stats}
 
 
 @router.get("/kbs/{kb_name}", dependencies=_ADMIN)
@@ -287,18 +309,6 @@ def api_migrate_all_kbs():
     }
 
 
-@router.get("/kbs/statistics", dependencies=_ADMIN)
-def api_get_kb_statistics():
-    """Get overall statistics for all Knowledge Bases"""
-    kb_manager = get_app_state().kb_manager
-
-    if kb_manager is None:
-        return error_response(ErrorCode.SERVICE_UNAVAILABLE, "KB Manager not available", status_code=503)
-
-    stats = kb_manager.get_statistics()
-    return {"ok": True, "statistics": stats}
-
-
 # =============================================================================
 #                        KB AUTO-ROUTING DESCRIPTOR APIs
 # =============================================================================
@@ -408,6 +418,7 @@ def api_set_kb_sample_queries(kb_name: str, req: SampleQueriesRequest):
 @router.get("/kbs/{kb_name}/documents", dependencies=_ADMIN)
 def api_get_kb_documents(kb_name: str):
     """Get list of documents in a Knowledge Base"""
+    _validate_kb_name(kb_name)
     try:
         docs = load_docs_for_kb(kb_name)
 
@@ -452,14 +463,11 @@ def api_get_kb_documents(kb_name: str):
 @router.delete("/kbs/{kb_name}/documents", dependencies=_ADMIN)
 def api_delete_kb_document(kb_name: str, file_path: str = Query(...)):
     """Delete a document from Knowledge Base"""
-    import re
-    from fastapi import HTTPException
     from core.path_safety import safe_join
- 
+
     # Validate kb_name against strict regex to refuse weird KB names
-    if not re.match(r"^[a-z0-9_-]{1,64}$", kb_name):
-        raise HTTPException(400, "Invalid file path")
- 
+    _validate_kb_name(kb_name, detail="Invalid file path")
+
     try:
         # Check if file is in the correct KB directory using realpath-based containment
         kb_data_dir = DATA_DIR / (kb_name if kb_name != "default" else "")
@@ -489,6 +497,7 @@ def api_delete_kb_document(kb_name: str, file_path: str = Query(...)):
 @router.post("/kbs/{kb_name}/upload", dependencies=_ADMIN)
 def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
     """Upload a document to specific Knowledge Base"""
+    _validate_kb_name(kb_name)
     kb_manager = get_app_state().kb_manager
 
     try:
@@ -527,6 +536,7 @@ def api_upload_kb_document(kb_name: str, file: UploadFile = File(...)):
 @router.get("/kbs/{kb_name}/documents/analyze", dependencies=_ADMIN)
 def api_analyze_kb_documents(kb_name: str):
     """Analyze documents in Knowledge Base for content insights"""
+    _validate_kb_name(kb_name)
     try:
         docs = load_docs_for_kb(kb_name)
 

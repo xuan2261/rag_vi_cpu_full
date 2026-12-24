@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import PurePath, PureWindowsPath
 from typing import Dict, List, Optional
 
 from core.context_pkg.intent_filter import _normalize_vi
@@ -30,10 +31,12 @@ def deduplicate_by_article_topic(
         article_num = _extract_article_number(item)
         if article_num:
             # Sub-chunks of one split article share the article number but carry
-            # distinct chunk_index values; keying on both keeps the back-half
-            # (e.g. condition items c/d) instead of collapsing it away.
+            # distinct chunk_index values; include normalized source basename so
+            # identical article numbers from different documents never collide.
+            s = str(item.get("meta", {}).get("source", ""))
+            source_name = (PureWindowsPath(s).name or PurePath(s).name).lower()
             sub_chunk = item.get("meta", {}).get("chunk_index", 0)
-            article_groups.setdefault((article_num, sub_chunk), []).append(idx)
+            article_groups.setdefault((source_name, article_num, sub_chunk), []).append(idx)
         else:
             no_article_indices.append(idx)
 

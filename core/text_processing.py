@@ -27,6 +27,7 @@ from core.text_pkg.basics import (
     nice_title,
     normalize_text,
     tokenize_vi,
+    tokenize_vi_dual,
 )
 from core.text_pkg.clean_response import clean_response_text
 from core.text_pkg.internals import (
@@ -66,6 +67,7 @@ from core.text_pkg.streaming_orchestrator import (
 __all__ = [
     "normalize_text",
     "tokenize_vi",
+    "tokenize_vi_dual",
     "clean_response_text",
     "normalize_streaming_answer_text",
     "lightweight_validate_answer_text",

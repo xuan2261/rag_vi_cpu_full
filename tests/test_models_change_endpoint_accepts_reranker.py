@@ -49,4 +49,4 @@ def test_models_change_accepts_path_inside_reranker_dir(auth_client_with_routers
         assert r.status_code == 200
         assert r.json()["ok"] is True
         assert r.json()["path"] == str(Path(fake).resolve())
-        mock_load.assert_called_once_with(str(Path(fake).resolve()))
+        mock_load.assert_called_once_with(str(Path(fake).resolve()), raise_on_error=True)

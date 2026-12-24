@@ -36,8 +36,8 @@ def test_falls_back_when_primary_unset():
 
     # env at default (treated as unset) → app_config value is used.
     cfg = _FakeConfig(DEFAULT_CTX_LEN)
-    app = _FakeAppConfig(4096)
-    assert resolve_context_length(cfg, app) == 4096
+    app = _FakeAppConfig(8192)
+    assert resolve_context_length(cfg, app) == 8192
 
 
 def test_default_when_both_unset():
@@ -54,7 +54,7 @@ def test_default_constant_matches_config_default():
     from core.model_initializer import DEFAULT_CTX_LEN
     from core.config_values import DEFAULT_CTX_LEN as CFG_DEFAULT
 
-    assert DEFAULT_CTX_LEN == CFG_DEFAULT == 16384
+    assert DEFAULT_CTX_LEN == CFG_DEFAULT == 4096
 
 
 def test_app_config_failure_falls_back_to_env():

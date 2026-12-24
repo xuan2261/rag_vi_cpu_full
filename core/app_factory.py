@@ -25,7 +25,20 @@ def _parse_cors_origins() -> List[str]:
     raw = os.getenv("HVHQ_CORS_ORIGINS", "").strip()
     if not raw:
         return []
-    return [o.strip() for o in raw.split(",") if o.strip()]
+    origins: List[str] = []
+    for item in raw.split(","):
+        origin = item.strip()
+        if not origin:
+            continue
+        if origin == "*":
+            rag_logger.warning(
+                "STARTUP",
+                "[STARTUP] CORS: rejecting wildcard origin '*' because "
+                "allow_credentials=True; set explicit origins instead.",
+            )
+            continue
+        origins.append(origin)
+    return origins
 
 
 def _register_cors_middleware(app: FastAPI) -> None:
@@ -75,6 +88,9 @@ def create_app(
             handlers, or routers — those are security-critical and tested
             for parity with production.
     """
+    from core.auth import validate_token_strength
+
+    validate_token_strength()
     rag_logger.info("STARTUP", "Initializing FastAPI app...")
     # Disable interactive docs in non-debug deployments — /openapi.json,
     # /docs, /redoc enumerate the entire API surface to unauthenticated
@@ -93,6 +109,14 @@ def create_app(
     )
 
     _register_cors_middleware(app)
+
+    @app.middleware("http")
+    async def _security_headers_middleware(request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
     from core.error_handlers import register_exception_handlers
     register_exception_handlers(app)
@@ -172,4 +196,4 @@ def register_routers(app: FastAPI, data_dir: Path):
     @app.post("/upload", dependencies=[Depends(require_admin)])
     def api_upload(file: UploadFile = File(...)):
         saved = save_upload_safely(file, data_dir)
-        return {"ok": True, "saved": str(saved)}
+        return {"ok": True, "saved": saved.name}

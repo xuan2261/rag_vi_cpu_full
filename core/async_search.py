@@ -8,11 +8,15 @@ Parallel search utilities for running FAISS and BM25 search concurrently.
 Uses ThreadPoolExecutor for synchronous parallel execution.
 """
 
+import atexit
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Tuple, Any
 import numpy as np
 
-from core.text_processing import tokenize_vi
+from core.bm25_index import search_bm25
+
+_SEARCH_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="rag_search")
+atexit.register(_SEARCH_EXECUTOR.shutdown, wait=False)
 
 
 def _faiss_search(
@@ -57,26 +61,7 @@ def _bm25_search(
     Returns:
         Dict mapping chunk_id to BM25 score
     """
-    if bm25 is None:
-        return {}
-
-    token_q = tokenize_vi(q_aug)
-    if not token_q:
-        return {}
-
-    scores = bm25.get_scores(token_q)
-
-    # Use numpy for faster top-k selection
-    if len(scores) <= effective_pool:
-        top_indices = np.arange(len(scores))
-    else:
-        top_indices = np.argpartition(scores, -effective_pool)[-effective_pool:]
-
-    return {
-        int(i): float(scores[i])
-        for i in top_indices
-        if scores[i] > 0
-    }
+    return search_bm25(bm25, q_aug, effective_pool)
 
 
 def parallel_search_sync(
@@ -112,26 +97,25 @@ def parallel_search_sync(
     faiss_result: Dict[int, float] = {}
     bm25_result: Dict[int, float] = {}
 
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        # Submit both tasks
-        futures = {
-            executor.submit(_faiss_search, index, q_emb, effective_pool): "faiss",
-            executor.submit(_bm25_search, bm25, q_aug, effective_pool): "bm25",
-        }
+    # Submit both tasks to the reusable module-level executor
+    futures = {
+        _SEARCH_EXECUTOR.submit(_faiss_search, index, q_emb, effective_pool): "faiss",
+        _SEARCH_EXECUTOR.submit(_bm25_search, bm25, q_aug, effective_pool): "bm25",
+    }
 
-        # Collect results as they complete
-        for future in as_completed(futures):
-            task_name = futures[future]
-            try:
-                result = future.result()
-                if task_name == "faiss":
-                    faiss_result = result
-                else:
-                    bm25_result = result
-            except Exception as e:
-                # Log error but continue with empty result
-                import logging
-                logging.warning(f"Parallel search {task_name} failed: {e}")
+    # Collect results as they complete
+    for future in as_completed(futures):
+        task_name = futures[future]
+        try:
+            result = future.result()
+            if task_name == "faiss":
+                faiss_result = result
+            else:
+                bm25_result = result
+        except Exception as e:
+            # Log error but continue with empty result
+            import logging
+            logging.warning(f"Parallel search {task_name} failed: {e}")
 
     return faiss_result, bm25_result
 

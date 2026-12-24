@@ -6,6 +6,8 @@ import asyncio
 import json
 import re
 import time
+from contextlib import nullcontext
+from pathlib import Path
 from typing import Dict, Iterator, List, Optional
 
 from fastapi import Request
@@ -20,6 +22,20 @@ from .ask_pipeline import (
     _public_retrieval_retry_metadata,
 )
 from .state import get_app_state
+
+
+def _model_basename(path: Optional[str]) -> Optional[str]:
+    return Path(path).name if path else path
+
+
+def _inference_lock_ctx():
+    try:
+        from core.model_initializer import get_llm_inference_lock
+
+        lock = get_llm_inference_lock()
+        return lock if lock is not None else nullcontext()
+    except Exception:
+        return nullcontext()
 
 
 def _public_validation_feedback(feedback: dict | None) -> dict:
@@ -51,6 +67,77 @@ def _collect_context_article_evidence(ctx_items: List[Dict]) -> List[str]:
     return evidence
 
 
+_TAG_START_RE = re.compile(r"<(?:[a-zA-Z/!]|$)")
+_BLOCK_OPEN_RE = re.compile(r"^<(script|style)\b", re.IGNORECASE)
+_SELF_CLOSING_BLOCK_RE = re.compile(r"^<(?:script|style)\b[^>]*/>", re.IGNORECASE)
+
+
+class _StreamingSanitizer:
+    """Tag-aware streaming wrapper around ``sanitize_answer()``.
+
+    Emits plain text without ``<[a-zA-Z/!]`` directly (preserving expressions
+    like ``x < 5`` or ``data: value``), while buffering HTML tags and
+    ``<script>``/``<style>`` blocks across chunk boundaries.
+    """
+
+    def __init__(self) -> None:
+        self._buf = ""
+
+    def feed(self, text: str) -> str:
+        if not text:
+            return ""
+        self._buf += text
+        out: List[str] = []
+
+        while self._buf:
+            m = _TAG_START_RE.search(self._buf)
+            if m is None:
+                out.append(self._buf)
+                self._buf = ""
+                break
+
+            if m.start() > 0:
+                out.append(self._buf[: m.start()])
+                self._buf = self._buf[m.start() :]
+
+            if self._buf == "<":
+                break
+
+            block_m = _BLOCK_OPEN_RE.match(self._buf)
+            if block_m is not None:
+                tag = block_m.group(1).lower()
+                close_m = re.search(rf"</{tag}\s*>", self._buf, re.IGNORECASE)
+                if close_m is not None:
+                    segment = self._buf[: close_m.end()]
+                    self._buf = self._buf[close_m.end() :]
+                    out.append(sanitize_answer(segment))
+                    continue
+                sc_m = _SELF_CLOSING_BLOCK_RE.match(self._buf)
+                if sc_m is not None:
+                    segment = self._buf[: sc_m.end()]
+                    self._buf = self._buf[sc_m.end() :]
+                    out.append(sanitize_answer(segment))
+                    continue
+                break
+
+            gt_idx = self._buf.find(">")
+            if gt_idx == -1:
+                break
+
+            segment = self._buf[: gt_idx + 1]
+            self._buf = self._buf[gt_idx + 1 :]
+            out.append(sanitize_answer(segment))
+
+        return "".join(out)
+
+    def flush(self) -> str:
+        if not self._buf:
+            return ""
+        rem = self._buf
+        self._buf = ""
+        return sanitize_answer(rem)
+
+
 def create_streaming_response_generator(
     req,
     pipe_cfg: Dict,
@@ -70,6 +157,7 @@ def create_streaming_response_generator(
     llm_session_id: str,
     request_start_time: float,
     conversation_session=None,
+    cache_put_callback=None,
 ) -> Iterator[str]:
     """Generator for streaming LLM response, yields JSON-encoded SSE chunks.
 
@@ -103,8 +191,8 @@ def create_streaming_response_generator(
                 "retrieval_time": retrieval_time,
                 "time_to_metadata": time.perf_counter() - request_start_time,
                 "models": {
-                    "llm": req.llm_model or current_llm_path,
-                    "embedding": req.emb_model or current_emb_path,
+                    "llm": _model_basename(req.llm_model or current_llm_path),
+                    "embedding": _model_basename(req.emb_model or current_emb_path),
                 },
             },
         }
@@ -139,16 +227,14 @@ def create_streaming_response_generator(
         if "top_k" in gen_params:
             chat_kwargs["top_k"] = gen_params["top_k"]
 
-        stream = llm.create_chat_completion(**chat_kwargs)
-
         full_answer = ""
         tokens_count = 0
         is_thinking = False
         buffer = ""
+        streaming_sanitizer = _StreamingSanitizer()
 
-        def stream_content(content: str):
+        def emit_sanitized_chunk(safe_content: str):
             nonlocal tokens_count
-            safe_content = sanitize_answer(content)
             if not safe_content:
                 return None
             tokens_count += 1
@@ -163,61 +249,76 @@ def create_streaming_response_generator(
                 chunk_data["data"]["time_to_first_token"] = time_to_first_token
             return f"data: {json.dumps(chunk_data, ensure_ascii=False)}\n\n"
 
-        for chunk in stream:
-            if chunk and "choices" in chunk and len(chunk["choices"]) > 0:
-                delta = chunk["choices"][0].get("delta", {})
-                content = delta.get("content", "")
+        def stream_content(content: str):
+            return emit_sanitized_chunk(streaming_sanitizer.feed(content))
 
-                if content:
-                    if time_to_first_token is None:
-                        time_to_first_token = time.perf_counter() - llm_start_time
-                        rag_logger.info("STREAMING", f"Time to first token: {time_to_first_token*1000:.1f}ms")
+        with _inference_lock_ctx():
+            stream = llm.create_chat_completion(**chat_kwargs)
 
-                    full_answer += content
-                    buffer += content
+            for chunk in stream:
+                if chunk and "choices" in chunk and len(chunk["choices"]) > 0:
+                    delta = chunk["choices"][0].get("delta", {})
+                    content = delta.get("content", "")
 
-                    while buffer:
-                        if not is_thinking:
-                            think_idx = buffer.find("<think>")
-                            if think_idx != -1:
-                                if think_idx > 0:
-                                    chunk_data = stream_content(buffer[:think_idx])
-                                    if chunk_data:
-                                        yield chunk_data
+                    if content:
+                        if time_to_first_token is None:
+                            time_to_first_token = time.perf_counter() - llm_start_time
+                            rag_logger.info("STREAMING", f"Time to first token: {time_to_first_token*1000:.1f}ms")
 
-                                is_thinking = True
-                                buffer = buffer[think_idx + len("<think>"):]
-                            else:
-                                partial = False
-                                for i in range(1, len("<think>")):
-                                    if buffer.endswith("<think>"[:i]):
-                                        safe_part = buffer[:-i]
-                                        if safe_part:
-                                            chunk_data = stream_content(safe_part)
-                                            if chunk_data:
-                                                yield chunk_data
-                                        buffer = buffer[-i:]
-                                        partial = True
+                        full_answer += content
+                        buffer += content
+
+                        while buffer:
+                            if not is_thinking:
+                                think_idx = buffer.find("<think>")
+                                if think_idx != -1:
+                                    if think_idx > 0:
+                                        chunk_data = stream_content(buffer[:think_idx])
+                                        if chunk_data:
+                                            yield chunk_data
+
+                                    is_thinking = True
+                                    buffer = buffer[think_idx + len("<think>"):]
+                                else:
+                                    partial = False
+                                    for i in range(1, len("<think>")):
+                                        if buffer.endswith("<think>"[:i]):
+                                            safe_part = buffer[:-i]
+                                            if safe_part:
+                                                chunk_data = stream_content(safe_part)
+                                                if chunk_data:
+                                                    yield chunk_data
+                                            buffer = buffer[-i:]
+                                            partial = True
+                                            break
+
+                                    if not partial:
+                                        chunk_data = stream_content(buffer)
+                                        if chunk_data:
+                                            yield chunk_data
+                                        buffer = ""
+                                    else:
                                         break
-
-                                if not partial:
-                                    chunk_data = stream_content(buffer)
-                                    if chunk_data:
-                                        yield chunk_data
-                                    buffer = ""
+                            else:
+                                end_idx = buffer.find("</think>")
+                                if end_idx != -1:
+                                    is_thinking = False
+                                    buffer = buffer[end_idx + len("</think>"):]
+                                    if buffer.startswith("\n"):
+                                        buffer = buffer[1:]
+                                    if buffer.startswith("\n"):
+                                        buffer = buffer[1:]
                                 else:
                                     break
-                        else:
-                            end_idx = buffer.find("</think>")
-                            if end_idx != -1:
-                                is_thinking = False
-                                buffer = buffer[end_idx + len("</think>"):]
-                                if buffer.startswith("\n"):
-                                    buffer = buffer[1:]
-                                if buffer.startswith("\n"):
-                                    buffer = buffer[1:]
-                            else:
-                                break
+
+        if not is_thinking and buffer:
+            tail_chunk = stream_content(buffer)
+            if tail_chunk:
+                yield tail_chunk
+            buffer = ""
+        flushed_chunk = emit_sanitized_chunk(streaming_sanitizer.flush())
+        if flushed_chunk:
+            yield flushed_chunk
 
         try:
             generation_time = rag_logger.end_timer("llm_generation", log_result=False)
@@ -402,6 +503,12 @@ def create_streaming_response_generator(
             }
         else:
             rag_debugger.end_session(debug_session_id)
+
+        if cache_put_callback is not None and ans:
+            try:
+                cache_put_callback(final_data["data"])
+            except Exception as _cache_err:
+                rag_logger.warning("STREAMING", f"Cache put callback failed: {_cache_err}")
 
         yield f"data: {json.dumps(final_data, ensure_ascii=False)}\n\n"
 

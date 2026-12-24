@@ -50,7 +50,9 @@ def generate_query_variants_llm(
     query = escape_user_query(query)
     prompt = QUERY_GEN_PROMPT.format(n=n, query=query)
     try:
-        response = llm.create_chat_completion(
+        from core.model_initializer import call_llm_locked
+        response = call_llm_locked(
+            llm,
             messages=[
                 {"role": "system", "content": "Trả lời bằng JSON array."},
                 {"role": "user", "content": prompt}

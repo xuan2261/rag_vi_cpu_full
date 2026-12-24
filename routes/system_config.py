@@ -178,7 +178,7 @@ async def api_update_ui_config(req: UIConfigUpdateReq, request: Request):
     if app_config is None:
         return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
-    if _strict_mode() == "warn":
+    if _strict_mode() == "ignore":
         try:
             raw_body = await request.json()
             _warn_on_unknown_keys(req, raw_body)
@@ -260,7 +260,7 @@ async def api_import_config(req: ConfigImportReq, request: Request):
 
     if app_config is None: return error_response(ErrorCode.SERVICE_UNAVAILABLE, "App Config Manager not available", status_code=503)
 
-    if _strict_mode() == "warn":
+    if _strict_mode() == "ignore":
         try:
             raw_body = await request.json()
             _warn_on_unknown_keys(req, raw_body)

@@ -32,6 +32,11 @@ def _validate_model_path(raw: str, base_dir: Path, kind: str) -> Path:
         raise HTTPException(status_code=400, detail=f"{kind} model_path is empty")
     if "\x00" in raw:
         raise HTTPException(status_code=400, detail="Null byte in model_path")
+    if "://" in raw:
+        raise HTTPException(
+            status_code=400,
+            detail="URL schemes are not allowed in filesystem model_path",
+        )
     # Block obvious traversal hints early — even though resolve()+is_relative_to()
     # catches actual escape, refusing them up-front gives a clean 400 instead
     # of a confusing 404 from a missing absolute path.
@@ -111,18 +116,45 @@ def get_current_paths():
     return state.current_llm_path, state.current_emb_path
 
 
+def _is_valid_model_dir(model_dir: Path) -> bool:
+    if (
+        (model_dir / "config.json").exists()
+        or (model_dir / "pytorch_model.bin").exists()
+        or (model_dir / "model.safetensors").exists()
+    ):
+        return True
+    try:
+        from core.onnx_embedding import has_onnx_model
+
+        return has_onnx_model(model_dir)
+    except Exception:
+        return False
+
+
+def _validate_server_url_for_route(url: str) -> str:
+    try:
+        from core.llama_server_client import validate_llama_server_url
+
+        return validate_llama_server_url(url)
+    except ImportError:
+        return _model_initializer._validate_llama_server_url(url)
+
+
 @router.get("/models")
 def api_get_models():
     """
     Lấy danh sách tất cả models có sẵn
 
     Returns:
-        dict: Dictionary chứa danh sách LLM models và embedding models
+        dict: Dictionary chứa danh sách LLM models, embedding models và reranker models
     """
-    current_llm, current_emb = get_current_paths()
+    state = get_app_state()
+    current_llm, current_emb = state.current_llm_path, state.current_emb_path
+    current_reranker = getattr(state, "current_reranker_path", "")
 
     llm_models = []
     emb_models = []
+    reranker_models = []
 
     # Quét LLM models (file GGUF) trong thư mục models/model/
     if LLM_MODELS_DIR and LLM_MODELS_DIR.exists():
@@ -142,26 +174,34 @@ def api_get_models():
     # Quét embedding models (thư mục) trong models/embedding/
     if EMBEDDING_MODELS_DIR and EMBEDDING_MODELS_DIR.exists():
         for model_dir in EMBEDDING_MODELS_DIR.iterdir():
-            if model_dir.is_dir():
-                # Kiểm tra các file đặc trưng của SentenceTransformer
-                if (
-                    (model_dir / "config.json").exists()
-                    or (model_dir / "pytorch_model.bin").exists()
-                    or (model_dir / "model.safetensors").exists()
-                ):
-                    # Tính kích thước thư mục
-                    total_size = sum(
-                        f.stat().st_size for f in model_dir.rglob("*") if f.is_file()
-                    )
+            if model_dir.is_dir() and _is_valid_model_dir(model_dir):
+                total_size = sum(
+                    f.stat().st_size for f in model_dir.rglob("*") if f.is_file()
+                )
+                emb_models.append(
+                    {
+                        "name": model_dir.name,
+                        "size": total_size,
+                        "size_mb": round(total_size / (1024 * 1024), 1),
+                        "active": str(model_dir) == current_emb,
+                    }
+                )
 
-                    emb_models.append(
-                        {
-                            "name": model_dir.name,
-                            "size": total_size,
-                            "size_mb": round(total_size / (1024 * 1024), 1),
-                            "active": str(model_dir) == current_emb,
-                        }
-                    )
+    # Quét reranker models (thư mục) trong models/reranker/
+    if RERANKER_MODELS_DIR and RERANKER_MODELS_DIR.exists():
+        for model_dir in RERANKER_MODELS_DIR.iterdir():
+            if model_dir.is_dir() and _is_valid_model_dir(model_dir):
+                total_size = sum(
+                    f.stat().st_size for f in model_dir.rglob("*") if f.is_file()
+                )
+                reranker_models.append(
+                    {
+                        "name": model_dir.name,
+                        "size": total_size,
+                        "size_mb": round(total_size / (1024 * 1024), 1),
+                        "active": str(model_dir) == current_reranker,
+                    }
+                )
 
     # Redacted body — no absolute filesystem paths. The public chat UI only
     # needs name/active/size/quantization; current_llm/current_embedding and
@@ -170,6 +210,7 @@ def api_get_models():
     return {
         "llm_models": sorted(llm_models, key=lambda x: x["name"]),
         "embedding_models": sorted(emb_models, key=lambda x: x["name"]),
+        "reranker_models": sorted(reranker_models, key=lambda x: x["name"]),
     }
 
 
@@ -181,6 +222,25 @@ def api_change_model(req: ModelChangeReq):
     load_llm = state.llm_loader
     load_emb = state.emb_loader
     app_config = state.app_config
+
+    from core.llama_server_client import is_server_url
+
+    if req.model_type == "llm" and is_server_url(req.model_path):
+        try:
+            clean_url = _validate_server_url_for_route(req.model_path)
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err))
+        if rag_logger is not None:
+            rag_logger.info("API", f"Model change request: llm -> {clean_url}")
+        try:
+            load_llm(clean_url)
+            state.set_current_llm_path(clean_url)
+            return {"ok": True, "message": "LLM model changed", "path": clean_url}
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("Unexpected error in /models/change (llama_server)")
+            return error_response(ErrorCode.INTERNAL_ERROR, "Internal server error", status_code=500)
 
     # Validate first — never log raw user-supplied model_path until it's
     # been resolved against the allowed base directory. Untrusted strings
@@ -208,6 +268,7 @@ def api_change_model(req: ModelChangeReq):
             if not resolved.exists():
                 return error_response(ErrorCode.NOT_FOUND, "Model file not found", status_code=404)
             load_llm(str(resolved))
+            state.set_current_llm_path(str(resolved))
             if app_config is not None:
                 app_config.set_setting("llm_model_path", str(resolved))
             return {"ok": True, "message": "LLM model changed", "path": str(resolved)}
@@ -216,20 +277,30 @@ def api_change_model(req: ModelChangeReq):
             if not resolved.exists():
                 return error_response(ErrorCode.NOT_FOUND, "Embedding model not found", status_code=404)
             load_emb(str(resolved))
+            state.set_current_emb_path(str(resolved))
+            from core.cache import get_cache
+
+            get_cache().invalidate_all()
             if app_config is not None:
                 app_config.set_setting("embedding_model_path", str(resolved))
-            
+
             # Rebuild KB Router and ChitchatGate centroid after embedding swap
             from routes.state import rebuild_kb_routing_components
             rebuild_kb_routing_components(state, str(resolved))
-            
+
             return {"ok": True, "message": "Embedding model changed", "path": str(resolved)}
 
         elif req.model_type == "reranker":
             if not resolved.exists():
                 return error_response(ErrorCode.NOT_FOUND, "Reranker model not found", status_code=404)
             load_reranker = state._reranker_loader or _model_initializer.load_reranker
-            load_reranker(str(resolved))
+            try:
+                loaded = load_reranker(str(resolved), raise_on_error=True)
+            except TypeError:
+                loaded = load_reranker(str(resolved))
+            if loaded is None:
+                raise RuntimeError(f"Failed to load reranker model: {resolved}")
+            state.set_current_reranker_path(str(resolved))
             if app_config is not None:
                 app_config.set_setting("reranker_model_path", str(resolved))
             return {"ok": True, "message": "Reranker model changed", "path": str(resolved)}

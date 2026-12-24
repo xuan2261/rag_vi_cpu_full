@@ -3,6 +3,7 @@ RAG pipeline execution: hybrid search, reranking, context formatting wrappers.
 """
 
 import time
+from pathlib import PurePath, PureWindowsPath
 from typing import Dict, List
 
 import numpy as np
@@ -29,10 +30,46 @@ from core.rag_debugger import rag_debugger
 from core.rag_logger import rag_logger
 
 
-def format_context_with_token_limit(items, max_tokens=6000, max_passages=None, query=None):
+def _select_with_article_cap(
+    ranked: List[tuple], chunks: List[Dict], top_k: int, max_per_article: int = 2
+) -> List[tuple]:
+    """Select top_k entries while capping sub-chunks per (source_basename, article_number)."""
+    selected: List[tuple] = []
+    overflow: List[tuple] = []
+    counts: Dict[tuple, int] = {}
+    for entry in ranked:
+        cid = entry[0]
+        meta = chunks[cid].get("meta", {}) if 0 <= cid < len(chunks) else {}
+        art_num = str(meta.get("article_number") or "").strip().lower()
+        if art_num:
+            src = str(meta.get("source") or "")
+            basename = (PureWindowsPath(src).name or PurePath(src).name).lower()
+            key = (basename, art_num)
+            if counts.get(key, 0) >= max_per_article:
+                overflow.append(entry)
+                continue
+            counts[key] = counts.get(key, 0) + 1
+        selected.append(entry)
+        if len(selected) >= top_k:
+            return selected
+    for entry in overflow:
+        selected.append(entry)
+        if len(selected) >= top_k:
+            break
+    return selected
+
+
+def format_context_with_token_limit(
+    items, max_tokens=6000, max_passages=None, query=None, kept_items_out=None
+):
     """Wrapper for core format_context_with_token_limit with rag_logger."""
     return core_format_context_with_token_limit(
-        items, max_tokens, logger=rag_logger, max_passages=max_passages, query=query
+        items,
+        max_tokens,
+        logger=rag_logger,
+        max_passages=max_passages,
+        query=query,
+        kept_items_out=kept_items_out,
     )
 
 
@@ -120,7 +157,7 @@ def adaptive_passage_selection(
 def hybrid_search(
     query, index, bm25, chunks, emb_model,
     top_k=5, pool=None, alpha=None, bm25_boost=None,
-    session_id=None, use_parallel=None,
+    session_id=None, use_parallel=None, query_embedding=None,
 ):
     """Hybrid search combining FAISS vector search and BM25 keyword search."""
     t0 = time.perf_counter()
@@ -136,29 +173,51 @@ def hybrid_search(
         use_parallel = _cfg.USE_PARALLEL_SEARCH
 
     effective_pool = min(pool, len(chunks))
+    q_norm = normalize_text(query)
     q_aug = expand_query(query)
 
     rag_debugger.breakpoint(
         "query_preprocessing", session_id=session_id,
-        query=query, normalized_query=normalize_text(query),
+        query=query, normalized_query=q_norm,
         augmented_query=q_aug, effective_pool=effective_pool,
         total_chunks=len(chunks), use_parallel=use_parallel,
     )
     rag_logger.retrieval_performance(
-        f"query_norm='{normalize_text(query)}' | query_expanded='{q_aug}' | chunks={len(chunks)} | pool={effective_pool} | parallel={use_parallel}"
+        f"query_norm='{q_norm}' | query_expanded='{q_aug}' | chunks={len(chunks)} | pool={effective_pool} | parallel={use_parallel}"
     )
 
-    # Embedding encode with cache
+    # Embedding encode with cache (use raw normalized query for dense retrieval)
     rag_logger.start_timer("embedding_encode")
     from core.cache import get_embedding_cache
     emb_cache = get_embedding_cache()
-    cached_emb = emb_cache.get(q_aug)
-    if cached_emb is not None:
-        q_emb = cached_emb.reshape(1, -1)
+    _emb_model_id = None
+    if getattr(emb_cache, "supports_model_id", False):
+        import core.model_initializer as _mi
+        _emb_model_id = getattr(_mi, "get_current_emb_path", lambda: "")()
+    if _emb_model_id is not None:
+        cached_emb = emb_cache.get(q_norm, model_id=_emb_model_id)
+    else:
+        cached_emb = emb_cache.get(q_norm)
+    if query_embedding is not None:
+        q_emb = np.asarray(query_embedding, dtype=np.float32).reshape(1, -1)
+        if cached_emb is None:
+            if _emb_model_id is not None:
+                emb_cache.put(q_norm, q_emb[0], model_id=_emb_model_id)
+            else:
+                emb_cache.put(q_norm, q_emb[0])
+        rag_logger.step_debugging("Using precomputed query embedding")
+    elif cached_emb is not None:
+        q_emb = np.asarray(cached_emb, dtype=np.float32).reshape(1, -1)
         rag_logger.step_debugging("Embedding cache HIT")
     else:
-        q_emb = emb_model.encode([q_aug], normalize_embeddings=True).astype("float32")
-        emb_cache.put(q_aug, q_emb[0])
+        q_emb = np.asarray(
+            emb_model.encode([q_norm], normalize_embeddings=True),
+            dtype=np.float32,
+        )
+        if _emb_model_id is not None:
+            emb_cache.put(q_norm, q_emb[0], model_id=_emb_model_id)
+        else:
+            emb_cache.put(q_norm, q_emb[0])
         rag_logger.step_debugging("Embedding cache MISS - computed and stored")
     embed_time = rag_logger.end_timer("embedding_encode", log_result=False)
 
@@ -204,16 +263,25 @@ def hybrid_search(
         rag_logger.start_timer("bm25_search")
         bm_map = {}
         if bm25 is not None:
-            token_q = tokenize_vi(q_aug)
-            if token_q:
-                scores = bm25.get_scores(token_q)
-                top_indices = np.argpartition(scores, -effective_pool)[-effective_pool:]
-                bm_map = {int(i): float(scores[i]) for i in top_indices if scores[i] > 0}
-                top_b = sorted(
-                    [(int(i), float(scores[i])) for i in top_indices],
-                    key=lambda x: x[1], reverse=True,
-                )[:min(5, len(top_indices))]
+            try:
+                from core.bm25_index import search_bm25
+                bm_map = search_bm25(bm25, q_aug, effective_pool)
+                top_b = sorted(bm_map.items(), key=lambda x: x[1], reverse=True)[:min(5, len(bm_map))]
                 rag_logger.step_debugging(f"BM25 top results: {top_b}")
+            except ImportError:
+                token_q = tokenize_vi(q_aug)
+                if token_q:
+                    scores = bm25.get_scores(token_q)
+                    if len(scores) <= effective_pool:
+                        top_indices = np.arange(len(scores))
+                    else:
+                        top_indices = np.argpartition(scores, -effective_pool)[-effective_pool:]
+                    bm_map = {int(i): float(scores[i]) for i in top_indices if scores[i] > 0}
+                    top_b = sorted(
+                        [(int(i), float(scores[i])) for i in top_indices],
+                        key=lambda x: x[1], reverse=True,
+                    )[:min(5, len(top_indices))]
+                    rag_logger.step_debugging(f"BM25 top results: {top_b}")
         bm25_time = rag_logger.end_timer("bm25_search", log_result=False)
 
         rag_debugger.breakpoint(
@@ -223,18 +291,37 @@ def hybrid_search(
             bm25_time=bm25_time, bm25_enabled=bm25 is not None,
         )
 
-    from core.search import normalize_scores
-    fa = normalize_scores(fa_map)
-    bm = normalize_scores(bm_map)
-    ids = set(list(fa.keys()) + list(bm.keys()))
+    # Weighted RRF fusion across FAISS and BM25 rank lists
+    rrf_k = getattr(_cfg, "RRF_K", 60)
+    fa_ranks = {
+        cid: rank
+        for rank, (cid, _sc) in enumerate(
+            sorted(fa_map.items(), key=lambda x: x[1], reverse=True), start=1
+        )
+    }
+    bm_ranks = {
+        cid: rank
+        for rank, (cid, _sc) in enumerate(
+            sorted(bm_map.items(), key=lambda x: x[1], reverse=True), start=1
+        )
+    }
+    ids = set(fa_ranks.keys()) | set(bm_ranks.keys())
     scores = {
-        cid: alpha * fa.get(cid, 0.0) + (1 - alpha) * bm25_boost * bm.get(cid, 0.0)
+        cid: (
+            (alpha / (rrf_k + fa_ranks[cid]) if cid in fa_ranks else 0.0)
+            + ((1.0 - alpha) * bm25_boost / (rrf_k + bm_ranks[cid]) if cid in bm_ranks else 0.0)
+        )
         for cid in ids
     }
 
-    # Post-filter by role
+    # Post-filter by role (soft multipliers so reranker retains final authority).
+    # Skip on comparison / multi-hop queries so competing roles are never penalized.
+    from core.adaptive_fast_path import is_complex_or_comparison_query
     from utils.legal_utils import detect_role_and_rank_from_query
-    expected_role, expected_rank = detect_role_and_rank_from_query(query)
+    is_comparison = is_complex_or_comparison_query(query)
+    expected_role, expected_rank = (
+        (None, None) if is_comparison else detect_role_and_rank_from_query(query)
+    )
 
     if expected_role:
         rag_logger.step_debugging(f"Post-filtering with Role: {expected_role}, Rank: {expected_rank}")
@@ -247,26 +334,27 @@ def hybrid_search(
                 score_multiplier = 1.0
 
                 if chunk_role == expected_role and expected_rank and chunk_rank == expected_rank:
-                    score_multiplier = 3.0
+                    score_multiplier = 1.35
                     rag_logger.step_debugging(
-                        f"  Perfect match chunk {cid}: role={chunk_role}, rank={chunk_rank}, boost=3.0x"
+                        f"  Perfect match chunk {cid}: role={chunk_role}, rank={chunk_rank}, boost=1.35x"
                     )
                 elif chunk_role == expected_role and not expected_rank:
-                    score_multiplier = 1.8
+                    score_multiplier = 1.15
                 elif (chunk_role == expected_role and expected_rank
                       and chunk_rank != expected_rank and chunk_rank):
-                    score_multiplier = 0.2
+                    score_multiplier = 0.75
                     rag_logger.step_debugging(
-                        f"  Wrong rank penalty chunk {cid}: expected={expected_rank}, got={chunk_rank}, penalty=0.2x"
+                        f"  Wrong rank penalty chunk {cid}: expected={expected_rank}, got={chunk_rank}, penalty=0.75x"
                     )
                 elif chunk_role != expected_role:
-                    score_multiplier = 0.5
+                    score_multiplier = 0.85
 
                 adjusted_scores[cid] = score * score_multiplier
             else:
                 adjusted_scores[cid] = score
 
-        top = sorted(adjusted_scores.items(), key=lambda x: x[1], reverse=True)[:top_k]
+        ranked = sorted(adjusted_scores.items(), key=lambda x: x[1], reverse=True)
+        top = _select_with_article_cap(ranked, chunks, top_k, max_per_article=2)
         perfect_matches = sum(
             1 for cid, _ in top if cid < len(chunks)
             and chunks[cid]["meta"].get("role") == expected_role
@@ -280,9 +368,22 @@ def hybrid_search(
             f"Filtering results: Perfect={perfect_matches}, Role={role_matches}, Total={len(top)}"
         )
     else:
-        top = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:top_k]
+        ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        top = _select_with_article_cap(ranked, chunks, top_k, max_per_article=2)
 
-    items = [chunks[i] for i, _ in top if i < len(chunks)]
+    items = []
+    for i, final_sc in top:
+        if i < len(chunks):
+            item = dict(chunks[i])
+            item["rrf_score"] = float(final_sc)
+            item["_hybrid_signals"] = {
+                "rrf_score": float(final_sc),
+                "faiss_score": float(fa_map.get(i, 0.0)),
+                "bm25_score": float(bm_map.get(i, 0.0)),
+                "faiss_rank": fa_ranks.get(i),
+                "bm25_rank": bm_ranks.get(i),
+            }
+            items.append(item)
     t3 = time.perf_counter()
 
     rag_debugger.breakpoint(
@@ -295,7 +396,7 @@ def hybrid_search(
 
     titles = [(i, nice_title(chunks[i]["meta"]["source"])) for i, _ in top if i < len(chunks)]
     rag_logger.retrieval_performance(
-        f"hybrid_selected={[(i, round(scores[i], 3)) for i, _ in top]} | titles={titles}"
+        f"hybrid_selected={[(i, round(scores[i], 4)) for i, _ in top]} | titles={titles}"
     )
     rag_logger.timing_benchmark(
         f"Retrieval timing - embed={embed_time:.3f}s bm25={bm25_time:.3f}s total={t3 - t0:.3f}s"
@@ -312,6 +413,7 @@ def hybrid_search(
 def retrieval_with_fusion(
     query, index, bm25, chunks, emb_model,
     top_k=5, pool=None, alpha=None, bm25_boost=None, session_id=None,
+    query_embedding=None,
 ):
     """Wrapper for hybrid search with optional RAG Fusion."""
     _cfg = get_config()
@@ -320,7 +422,8 @@ def retrieval_with_fusion(
         return hybrid_search(
             query, index, bm25, chunks, emb_model,
             top_k=top_k, pool=pool, alpha=alpha,
-            bm25_boost=bm25_boost, session_id=session_id
+            bm25_boost=bm25_boost, session_id=session_id,
+            query_embedding=query_embedding,
         )
 
     def _hybrid_search_with_overrides(
@@ -398,7 +501,14 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
 
     use_contextual_rerank = _cfg.CONTEXTUAL_RERANKING_ENABLED
     doc_texts = [get_chunk_rerank_text(p, use_contextual_rerank) for p in passages]
-    cached_scores = rerank_cache.batch_get(query, doc_texts)
+    _rr_model_id = None
+    if getattr(rerank_cache, "supports_model_id", False):
+        import core.model_initializer as _mi
+        _rr_model_id = getattr(_mi, "get_current_reranker_path", lambda: "")()
+    if _rr_model_id is not None:
+        cached_scores = rerank_cache.batch_get(query, doc_texts, model_id=_rr_model_id)
+    else:
+        cached_scores = rerank_cache.batch_get(query, doc_texts)
 
     uncached_indices = [i for i in range(len(passages)) if i not in cached_scores]
     cache_hits = len(cached_scores)
@@ -424,7 +534,12 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
             get_chunk_rerank_text(passages[i], use_contextual_rerank)
             for i in uncached_indices
         ]
-        rerank_cache.batch_put(query, uncached_texts, all_uncached_scores)
+        if _rr_model_id is not None:
+            rerank_cache.batch_put(
+                query, uncached_texts, all_uncached_scores, model_id=_rr_model_id
+            )
+        else:
+            rerank_cache.batch_put(query, uncached_texts, all_uncached_scores)
 
         for idx, score in zip(uncached_indices, all_uncached_scores):
             cached_scores[idx] = score
@@ -502,10 +617,12 @@ def rerank_passages(query, passages, top_k=5, session_id=None, min_score=None):
     return out
 
 
-def try_canonical_answer(q_text: str, emb_model, threshold=0.85):
+def try_canonical_answer(q_text: str, emb_model, threshold=0.85, query_embedding=None):
     """Wrapper for core try_canonical_answer."""
     cfg = get_config()
-    return core_try_canonical_answer(q_text, emb_model, cfg.CANON_QA, threshold)
+    return core_try_canonical_answer(
+        q_text, emb_model, cfg.CANON_QA, threshold, query_embedding=query_embedding
+    )
 
 
 def decompose_query(llm, q):

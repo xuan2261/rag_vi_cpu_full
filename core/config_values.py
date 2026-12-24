@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 
 from core.config_helpers import (
     load_text_file,
+    resolve_model_profile_target,
     safe_bool,
     safe_float,
     safe_float_range,
@@ -23,7 +24,7 @@ from core.config_helpers import (
 # Single source of truth for the default LLM context window (tokens). Both
 # RAGConfig.CTX_LEN and model_initializer's env-wins resolver reference this so
 # the "unset == default" sentinel stays consistent across the two modules.
-DEFAULT_CTX_LEN = 16384
+DEFAULT_CTX_LEN = 4096
 
 
 class RAGConfig:
@@ -72,15 +73,9 @@ class RAGConfig:
         self.RERANKER_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
         # --- Duong dan model ---
-        self.GGUF_PATH = os.environ.get(                    # File GGUF cua LLM
-            "GGUF_PATH", str(self.LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf")
-        )
-        self.EMB_MODEL_NAME = os.environ.get(               # Ten/duong dan embedding model
-            "EMB_MODEL", str(self.EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder")
-        )
-        self.RERANKER_PATH = os.environ.get(                # Duong dan reranker model
-            "RERANKER_PATH", str(self.RERANKER_MODELS_DIR / "bge-reranker-v2-m3")
-        )
+        self.GGUF_PATH = os.environ.get("GGUF_PATH", str(self.LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf"))
+        self.EMB_MODEL_NAME = os.environ.get("EMB_MODEL", str(self.EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder"))
+        self.RERANKER_PATH = os.environ.get("RERANKER_PATH", str(self.RERANKER_MODELS_DIR / "bge-reranker-v2-m3"))
 
         # --- LLM runtime ---
         self.CTX_LEN = safe_int("CTX_LEN", DEFAULT_CTX_LEN)          # Do dai context window (tokens)
@@ -94,10 +89,10 @@ class RAGConfig:
             _default_threads = max(1, (os.cpu_count() or 4) // 2)  # Fallback: chia 2
         self.N_THREADS = safe_int("N_THREADS", _default_threads)
 
-        # --- LLM optimization (toi uu cho 80GB RAM) ---
-        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 4096)   # 4096 = sweet spot cho CPU don, tranh cache thrashing
-        self.LLM_USE_MMAP = safe_bool("LLM_USE_MMAP", True)   # Memory-map model, load nhanh hon
-        self.LLM_USE_MLOCK = safe_bool("LLM_USE_MLOCK", True) # Khoa model trong RAM, tranh swap
+        # --- LLM optimization (tuned for 8 GB RAM Windows LAN) ---
+        self.LLM_N_BATCH = safe_int("LLM_N_BATCH", 512)
+        self.LLM_USE_MMAP = safe_bool("LLM_USE_MMAP", True)
+        self.LLM_USE_MLOCK = safe_bool("LLM_USE_MLOCK", False)
         self.LLM_OFFLOAD_KVCACHE = safe_bool("LLM_OFFLOAD_KVCACHE", True)  # Offload KV cache len GPU
 
         # KV cache quantization — giam memory bandwidth, tang throughput
@@ -112,31 +107,29 @@ class RAGConfig:
         self.TOP_P = safe_float("TOP_P", 0.9)                   # Top-p sampling (nucleus sampling)
         self.REPEAT_PENALTY = safe_float("REPEAT_PENALTY", 1.15) # Phat lap tu (tang tu 1.05 de chong lap noi dung khi LLM liet ke roi tom tat lai)
 
+        # --- Backend selection (auto / llama_server / onnx) ---
+        self.LLM_BACKEND = safe_str("LLM_BACKEND", "auto").lower()
+        self.LLAMA_SERVER_URL = safe_str("LLAMA_SERVER_URL", "")
+        self.EMBEDDING_BACKEND = safe_str("EMBEDDING_BACKEND", "auto").lower()
+        self.RERANKER_BACKEND = safe_str("RERANKER_BACKEND", "auto").lower()
+        self.ONNX_QUANT_PREFERENCE = safe_str("ONNX_QUANT_PREFERENCE", "int8").lower()
+
         # --- Model-specific generation profiles ---
         # Override defaults theo model dang dung (detect tu llm_path)
         # Format: substring_in_path -> {param overrides}
         self.MODEL_PROFILES = {
             "arcee-vylinh": {
-                "temperature": 0.25,    # Khuyen nghi tu Arcee (cao hon default 0.1)
-                "max_tokens": 1024,     # Khuyen nghi tu Arcee (thap hon default 1500)
-                "repeat_penalty": 1.1,  # Model 3B DPO da chong lap tot, khong can phat manh
+                "temperature": 0.25, "max_tokens": 1024, "repeat_penalty": 1.1,
+                "max_context_tokens": 1500, "max_passages": 4,
             },
             "vi-qwen2": {
-                "temperature": 0.1,     # Khuyen nghi tu AITeamVN
-                "max_tokens": 1024,     # Tang tu 800 → tranh cat output truoc muc d) Thanh tich
-                "repeat_penalty": 1.15, # Giu nguyen
+                "temperature": 0.1, "max_tokens": 1024, "repeat_penalty": 1.15,
+                "max_context_tokens": 1500, "max_passages": 4,
             },
             "qwen3": {
-                "temperature": 0.7,       # Khuyen nghi chinh thuc non-thinking mode
-                "top_p": 0.8,             # Khuyen nghi chinh thuc non-thinking mode
-                "top_k": 20,              # Khuyen nghi chinh thuc
-                "repeat_penalty": 1.1,    # Nhe, tranh language mixing
-                "max_tokens": 1500,
-                "system_prompt_file": "system_prompt_qwen3.txt",
-                "strip_thinking": True,   # Strip <think>...</think> block
-                # Context budget — balance TTFT vs accuracy
-                "max_context_tokens": 1200,   # keep Qwen3 prompt/context compact; subsection filter preserves key clauses
-                "max_passages": 3,            # Hard cap: 3 passages
+                "temperature": 0.2, "top_p": 0.8, "top_k": 20, "repeat_penalty": 1.1,
+                "max_tokens": 1024, "system_prompt_file": "system_prompt_qwen3.txt",
+                "strip_thinking": True, "max_context_tokens": 1200, "max_passages": 3,
             },
         }
 
@@ -146,8 +139,8 @@ class RAGConfig:
         self.RATE_LIMIT_ASK_WINDOW_SEC = safe_float("RATE_LIMIT_ASK_WINDOW_SEC", 5.0)
 
         # --- Tim kiem hybrid (FAISS semantic + BM25 keyword) ---
-        self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.85, 0.0, 1.0)  # Ty trong FAISS (0=BM25, 1=FAISS)
-        self.BM25_BOOST = safe_float("BM25_BOOST", 0.5)    # He so tang BM25 score
+        self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.65, 0.0, 1.0)
+        self.BM25_BOOST = safe_float("BM25_BOOST", 1.0)
         self.HYBRID_POOL = safe_int("HYBRID_POOL", 50)      # So ung vien lay tu moi nguon truoc rerank
 
         # --- RAG Fusion (Phase 1) ---
@@ -168,27 +161,27 @@ class RAGConfig:
         self.GRAPH_TOP_K = safe_int("GRAPH_TOP_K", 5)                # Top-K node lay tu graph
         self.GRAPH_MERGE_WEIGHT = safe_float("GRAPH_MERGE_WEIGHT", 0.3)  # Trong so merge graph vao ket qua
 
-        # --- Cache (toi uu cho 80GB RAM) ---
-        self.CACHE_ENABLED = safe_bool("CACHE_ENABLED", True)       # Bat/tat cache
-        self.CACHE_MAX_ENTRIES = safe_int("CACHE_MAX_ENTRIES", 5000) # So entry toi da trong cache
+        # --- Cache (tuned for 8 GB RAM Windows LAN) ---
+        self.CACHE_ENABLED = safe_bool("CACHE_ENABLED", True)
+        self.CACHE_MAX_ENTRIES = safe_int("CACHE_MAX_ENTRIES", 500)
         self.CACHE_TTL_SECONDS = safe_int("CACHE_TTL_SECONDS", 86400)  # Thoi gian song cache (24h)
         self.CACHE_SEMANTIC_THRESHOLD = safe_float("CACHE_SEMANTIC_THRESHOLD", 0.88)  # Nguong tuong dong de cache hit
 
         # --- Enhanced caching (Phase 2) ---
-        self.CACHE_EMBEDDING_SIZE = safe_int("CACHE_EMBEDDING_SIZE", 20000)  # Kich thuoc cache embedding
-        self.CACHE_RERANK_SIZE = safe_int("CACHE_RERANK_SIZE", 50000)        # Kich thuoc cache rerank
+        self.CACHE_EMBEDDING_SIZE = safe_int("CACHE_EMBEDDING_SIZE", 2000)
+        self.CACHE_RERANK_SIZE = safe_int("CACHE_RERANK_SIZE", 5000)
         self.CACHE_RETRIEVAL_TTL = safe_int("CACHE_RETRIEVAL_TTL", 1800)     # TTL cache retrieval (30 phut)
 
         # --- Reranker optimization (Phase 3) ---
         self.RERANKER_USE_GPU = safe_bool("RERANKER_USE_GPU", False)     # Chay reranker tren GPU
         self.RERANKER_USE_FP16 = safe_bool("RERANKER_USE_FP16", True)    # Dung FP16 cho reranker (nhanh hon)
         self.RERANKER_BATCH_SIZE = safe_int("RERANKER_BATCH_SIZE", 16)   # Batch size reranker
-        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 15)  # So ung vien toi da qua reranker (tang tu 8 de tang recall cho KB co nhieu chunk tuong tu)
+        self.RERANKER_MAX_CANDIDATES = safe_int("RERANKER_MAX_CANDIDATES", 10)
         self.RERANKER_MIN_SCORE = safe_float("RERANKER_MIN_SCORE", 0.2)       # Diem toi thieu de giu lai (tang tu 0.15 de loc som hon)
         self.RERANKER_MIN_PASSAGES = safe_int("RERANKER_MIN_PASSAGES", 3)      # So passage toi thieu phai giu lai (tang tu 2 de dam bao du context cho LLM)
 
         # --- Context ---
-        self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 4096)  # So token toi da trong context gui LLM (tang tu 2560 de chua du passage lon hon)
+        self.MAX_CONTEXT_TOKENS = safe_int("MAX_CONTEXT_TOKENS", 2048)
         self.MAX_PASSAGE_CHARS = safe_int("MAX_PASSAGE_CHARS", 3000)    # So ky tu toi da moi passage (tang tu 2000 de giu du structured content nhu dieu kien a/b/c/d)
         self.SUBSECTION_RULES_ENABLED = safe_bool("SUBSECTION_RULES_ENABLED", True)
         self.SUBSECTION_RULES_PATH = Path(os.environ.get("SUBSECTION_RULES_PATH", str(self.ROOT / "config" / "subsection_rules.yaml")))
@@ -206,18 +199,16 @@ class RAGConfig:
         self.RETRIEVAL_RETRY_MIN_SCORE = safe_float("RETRIEVAL_RETRY_MIN_SCORE", 0.2)
         self.RETRIEVAL_RETRY_POOL_MULTIPLIER = safe_float("RETRIEVAL_RETRY_POOL_MULTIPLIER", 1.5)
         self.RETRIEVAL_RETRY_TOP_K_MULTIPLIER = safe_float("RETRIEVAL_RETRY_TOP_K_MULTIPLIER", 1.5)
-        self.SELECTIVE_QUERY_EXPANSION_ENABLED = safe_bool(
-            "SELECTIVE_QUERY_EXPANSION_ENABLED", False
-        )
-        self.SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS = safe_int(
-            "SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS", 2
-        )
+        self.SELECTIVE_QUERY_EXPANSION_ENABLED = safe_bool("SELECTIVE_QUERY_EXPANSION_ENABLED", False)
+        self.SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS = safe_int("SELECTIVE_QUERY_EXPANSION_MAX_VARIANTS", 2)
+        self.PARENT_CHILD_EXPANSION_ENABLED = safe_bool("PARENT_CHILD_EXPANSION_ENABLED", True)
+        self.ADAPTIVE_FAST_PATH_ENABLED = safe_bool("ADAPTIVE_FAST_PATH_ENABLED", True)
 
         # --- Processing ---
         self.STRICT_MODE = safe_bool("STRICT_MODE", False)   # Che do nghiem ngat (chi tra loi khi du can cu)
         self.CHUNK_SIZE = safe_int("CHUNK_SIZE", 1200)       # Kich thuoc chunk (ky tu)
         self.TOP_K_DEFAULT = safe_int("TOP_K_DEFAULT", 5)    # So ket qua tra ve mac dinh
-        self.CONTEXTUAL_INDEXING_ENABLED = safe_bool("CONTEXTUAL_INDEXING_ENABLED", False)
+        self.CONTEXTUAL_INDEXING_ENABLED = safe_bool("CONTEXTUAL_INDEXING_ENABLED", True)
         self.CONTEXTUAL_RERANKING_ENABLED = safe_bool("CONTEXTUAL_RERANKING_ENABLED", False)
 
         # --- Debug settings ---
@@ -263,8 +254,8 @@ class RAGConfig:
             "repeat_penalty": self.REPEAT_PENALTY,
         }
         # Metadata keys — khong phai generation params
-        _META_KEYS = {"system_prompt_file", "strip_thinking"}
-        path_lower = llm_path.lower()
+        _META_KEYS = {"system_prompt_file", "strip_thinking", "max_context_tokens", "max_passages"}
+        path_lower = resolve_model_profile_target(llm_path).lower()
         matched_profile = None
         matched_overrides = None
         for key, overrides in self.MODEL_PROFILES.items():
@@ -287,7 +278,7 @@ class RAGConfig:
         """Tra ve system prompt toi uu theo model dang dung.
         Neu model co system_prompt_file rieng -> load file do.
         Neu khong -> tra ve SYSTEM_PROMPT mac dinh."""
-        path_lower = llm_path.lower()
+        path_lower = resolve_model_profile_target(llm_path).lower()
         for key, overrides in self.MODEL_PROFILES.items():
             if key in path_lower:
                 prompt_file = overrides.get("system_prompt_file")
@@ -305,14 +296,13 @@ class RAGConfig:
             dict: {max_context_tokens: int, max_passages: int}
         """
         defaults = {
-            "max_context_tokens": getattr(self, "MAX_CONTEXT_TOKENS", 4096),
+            "max_context_tokens": getattr(self, "MAX_CONTEXT_TOKENS", 2048),
             "max_passages": 10,  # Khong gioi han mac dinh
         }
-
-        if not llm_path:
+        resolved = resolve_model_profile_target(llm_path)
+        if not resolved:
             return defaults
-
-        llm_lower = llm_path.lower()
+        llm_lower = resolved.lower()
         for key, profile in self.MODEL_PROFILES.items():
             if key in llm_lower:
                 return {

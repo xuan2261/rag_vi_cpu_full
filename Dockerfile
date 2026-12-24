@@ -2,26 +2,21 @@
 # Multi-stage build for optimized image size
 
 # Build stage
-FROM python:3.11-slim as builder
+FROM python:3.11-slim AS builder
 
 WORKDIR /app
 
-# Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
 # Copy requirements first for better caching
-COPY requirements.txt .
+COPY requirements-zero-torch.txt .
 
 # Create virtual environment and install dependencies
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements-zero-torch.txt
 
 # Production stage
-FROM python:3.11-slim as production
+FROM python:3.11-slim AS production
 
 WORKDIR /app
 
@@ -51,9 +46,9 @@ USER appuser
 # Environment variables
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    RAG_DATA_DIR=/app/data \
-    RAG_INDEX_DIR=/app/index \
-    RAG_MODELS_DIR=/app/models \
+    DATA_DIR=/app/data \
+    INDEX_DIR=/app/index \
+    MODELS_DIR=/app/models \
     RAG_LOG_DIR=/app/logs \
     HOST=0.0.0.0 \
     PORT=8000

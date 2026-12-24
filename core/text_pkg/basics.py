@@ -43,6 +43,17 @@ def _normalize_vi_for_match(text: str) -> str:
     return "".join(c for c in nfd if unicodedata.category(c) != "Mn").lower()
 
 
+def tokenize_vi_dual(s: str) -> List[str]:
+    """Emit accented tokens plus diacritic-folded forms for Vietnamese BM25."""
+    out: List[str] = []
+    for tok in tokenize_vi(s):
+        out.append(tok)
+        folded = _normalize_vi_for_match(tok)
+        if folded and folded != tok:
+            out.append(folded)
+    return out
+
+
 def estimate_tokens(text: str) -> int:
     """Rough estimate: 1 token ~ 3 chars for Vietnamese."""
     if not text:
@@ -69,6 +80,7 @@ __all__ = [
     "_PAT_BULLET_LINE",
     "normalize_text",
     "tokenize_vi",
+    "tokenize_vi_dual",
     "_normalize_vi_for_match",
     "estimate_tokens",
     "nice_title",

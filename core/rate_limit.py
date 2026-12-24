@@ -13,11 +13,14 @@ synchronous=NORMAL is fine.
 
 from __future__ import annotations
 
+import logging
 import os
+import sqlite3
 from typing import Union
 
 from core.shared_store import open_telemetry_connection
 
+_log = logging.getLogger(__name__)
 PathLike = Union[str, os.PathLike]
 
 
@@ -41,8 +44,9 @@ def try_acquire_rate_limit(
     if window < 0:
         raise ValueError(f"window must be non-negative, got {window}")
 
-    conn = open_telemetry_connection(db_path)
+    conn = None
     try:
+        conn = open_telemetry_connection(db_path)
         # Atomic update: only succeeds if last_call is strictly older than
         # (now - window). Concurrent UPDATE statements are serialised by
         # SQLite's writer lock; exactly one rowcount==1 wins.
@@ -69,9 +73,13 @@ def try_acquire_rate_limit(
             return True
 
         return False
+    except sqlite3.OperationalError as exc:
+        _log.warning("Rate-limit SQLite operational error for key=%r: %s", key, exc)
+        return False
     finally:
-        try:
-            if conn.in_transaction:
-                conn.rollback()
-        finally:
-            conn.close()
+        if conn is not None:
+            try:
+                if conn.in_transaction:
+                    conn.rollback()
+            finally:
+                conn.close()

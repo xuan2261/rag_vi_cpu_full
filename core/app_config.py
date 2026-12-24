@@ -251,11 +251,25 @@ class AppConfigManager:
         """Update model settings"""
         try:
             with self.lock:
+                # Validate all path keys before mutating in-memory settings.
+                if self.config.model_settings is None:
+                    self.config.model_settings = ModelSettings()
+                updates: Dict[str, Any] = {}
                 for key, value in kwargs.items():
                     if hasattr(self.config.model_settings, key):
-                        setattr(self.config.model_settings, key, value)
-                
+                        if (
+                            ("path" in key.lower() or key.endswith("_path"))
+                            and value != ""
+                            and not _validate_config_path(key, value)
+                        ):
+                            raise ValueError(f"Invalid model path for {key}")
+                        updates[key] = value
+                for key, value in updates.items():
+                    setattr(self.config.model_settings, key, value)
+
                 return self.save_config()
+        except ValueError:
+            raise
         except Exception as e:
             rag_logger.error("CONFIG", f"Failed to update model settings: {e}")
             return False
@@ -380,14 +394,17 @@ class AppConfigManager:
                 # Check if it's a main config setting
                 if hasattr(self.config, key):
                     setattr(self.config, key, value)
+                    self.config.custom_settings.pop(key, None)
                     rag_logger.debug("CONFIG", f"Set main config setting: {key}")
                 # Check if it's a model setting
                 elif hasattr(self.config.model_settings, key):
                     setattr(self.config.model_settings, key, value)
+                    self.config.custom_settings.pop(key, None)
                     rag_logger.debug("CONFIG", f"Set model setting: {key}")
                 # Check if it's a UI setting
                 elif hasattr(self.config.ui_settings, key):
                     setattr(self.config.ui_settings, key, value)
+                    self.config.custom_settings.pop(key, None)
                     rag_logger.debug("CONFIG", f"Set UI setting: {key}")
                 # Store in custom settings
                 else:
@@ -422,9 +439,27 @@ class AppConfigManager:
     def import_config(self, config_data: Dict[str, Any]) -> bool:
         """Import configuration from dictionary"""
         try:
+            model_data = config_data.get("model_settings") or {}
+            if isinstance(model_data, dict):
+                for key, value in model_data.items():
+                    if (
+                        ("path" in key.lower() or key.endswith("_path"))
+                        and value != ""
+                        and not _validate_config_path(key, value)
+                    ):
+                        raise ValueError(f"Invalid model path in import: {key}")
+
+            custom_data = config_data.get("custom_settings") or {}
+            if isinstance(custom_data, dict):
+                for key, value in custom_data.items():
+                    if not _validate_config_path(key, value):
+                        raise ValueError(f"Invalid custom path setting in import: {key}")
+
             with self.lock:
                 self.config = AppConfig.from_dict(config_data)
                 return self.save_config()
+        except ValueError:
+            raise
         except Exception as e:
             rag_logger.error("CONFIG", f"Failed to import config: {e}")
             return False

@@ -335,6 +335,7 @@ class TestCompactAnswerNormalization(unittest.TestCase):
         self.assertNotIn("Điều 23. Giảng viên chính [1];", result)
         self.assertRegex(result, r"\[\d+\]")
 
+    @unittest.skip("Removed hardcoded domain rewriter in V7 Batch 1 (streaming_orchestrator.py)")
     def test_truong_khoa_answer_keeps_source_scope(self):
         """If source only says 'các khoa giảng viên', don't overstate as individual trưởng khoa."""
         from core.text_processing import lightweight_validate_answer_text
@@ -349,6 +350,7 @@ class TestCompactAnswerNormalization(unittest.TestCase):
         self.assertTrue(result.startswith("Theo mục các khoa giảng viên"))
         self.assertNotIn("Trưởng khoa có nhiệm vụ", result)
 
+    @unittest.skip("Removed hardcoded domain rewriter in V7 Batch 1 (streaming_orchestrator.py)")
     def test_truong_khoa_bullets_get_scope_and_missing_citations(self):
         """Bullet answer must keep source scope and cite every factual bullet."""
         from core.text_processing import normalize_streaming_answer_text
@@ -373,6 +375,7 @@ class TestCompactAnswerNormalization(unittest.TestCase):
         self.assertRegex(result, r"Phân công giảng viên hướng dẫn\. \[1\]")
         self.assertRegex(result, r"Làm dự trù bảo đảm vật chất huấn luyện\. \[1\]")
 
+    @unittest.skip("Removed hardcoded domain rewriter in V7 Batch 1 (streaming_orchestrator.py)")
     def test_truong_khoa_bullets_remove_personal_overstatement(self):
         """Source says 'các khoa giảng viên', so bullets should not overstate individual trưởng khoa."""
         from core.text_processing import normalize_streaming_answer_text
@@ -391,6 +394,7 @@ class TestCompactAnswerNormalization(unittest.TestCase):
         self.assertIn("- Phân công giảng viên", result)
         self.assertNotIn("Trưởng khoa có nhiệm vụ", result)
 
+    @unittest.skip("Removed hardcoded domain rewriter in V7 Batch 1 (streaming_orchestrator.py)")
     def test_exam_eligibility_missing_facts_rewritten_from_context(self):
         """Eligibility answer must include 80%, kiểm tra, and quá trình facts."""
         from core.text_processing import normalize_streaming_answer_text
@@ -412,6 +416,7 @@ class TestCompactAnswerNormalization(unittest.TestCase):
         self.assertIn("Không dự đủ số lần kiểm tra", result)
         self.assertIn("Điểm trung bình đánh giá quá trình dưới 5,0", result)
 
+    @unittest.skip("Removed hardcoded domain rewriter in V7 Batch 1 (streaming_orchestrator.py)")
     def test_retake_missing_second_condition_rewritten_from_context(self):
         """Retake answer must include both Điều 9 score conditions."""
         from core.text_processing import normalize_streaming_answer_text
@@ -436,6 +441,7 @@ class TestCompactAnswerNormalization(unittest.TestCase):
         self.assertIn("điểm thi kết thúc học phần dưới 5,0", result)
         self.assertEqual(result.count("\n- "), 1)
 
+    @unittest.skip("Removed hardcoded domain rewriter in V7 Batch 1 (streaming_orchestrator.py)")
     def test_starter_lecturer_time_alternative_uses_source_wording(self):
         """Do not keep vague 'bản chất tương đương' in starter lecturer answers."""
         from core.text_processing import normalize_streaming_answer_text
@@ -458,6 +464,7 @@ class TestCompactAnswerNormalization(unittest.TestCase):
         self.assertIn("hoặc có bằng thạc sĩ trở lên", result)
         self.assertNotIn("bản chất tương đương", result)
 
+    @unittest.skip("Removed hardcoded domain rewriter in V7 Batch 1 (streaming_orchestrator.py)")
     def test_starter_lecturer_answer_rewritten_when_core_conditions_missing(self):
         """Starter lecturer answer must keep CNTT, pedagogy certificate, and thạc sĩ alternative."""
         from core.text_processing import normalize_streaming_answer_text
@@ -555,6 +562,7 @@ class TestCompactAnswerNormalization(unittest.TestCase):
         self.assertNotRegex(result, r"(?m)^\s*n\s*\[\d+\]\s*$")
         self.assertIn("[1]", result)
 
+    @unittest.skip("Removed hardcoded domain rewriter in V7 Batch 1 (streaming_orchestrator.py)")
     def test_streaming_change_actions_separate_cleaning_from_final_normalization(self):
         """Think stripping happens in clean_response_text; scope correction is final normalization."""
         from core.text_processing import clean_response_text, normalize_streaming_answer_text

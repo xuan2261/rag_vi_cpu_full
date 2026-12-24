@@ -59,6 +59,7 @@ def try_canonical_answer(
     emb_model,
     canon_qa_path: Path,
     threshold: float = 0.85,
+    query_embedding: Optional[np.ndarray] = None,
 ) -> Optional[str]:
     """Try to find a matching canonical answer for the question"""
     if not canon_qa_path.exists():
@@ -68,7 +69,10 @@ def try_canonical_answer(
     if not qs or emb_c is None:
         return None
 
-    emb_q = emb_model.encode([q_text], normalize_embeddings=True)
+    if query_embedding is not None:
+        emb_q = np.asarray(query_embedding, dtype=np.float32).reshape(1, -1)
+    else:
+        emb_q = emb_model.encode([q_text], normalize_embeddings=True)
     sims = (np.asarray(emb_q) @ emb_c.T)[0]
     j = int(np.argmax(sims))
 

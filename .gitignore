@@ -20,6 +20,8 @@ models/
 # Logs and data
 logs/
 *.log
+*.db
+data/shared_state.db
 *.rar
 *.zip
 keys.txt

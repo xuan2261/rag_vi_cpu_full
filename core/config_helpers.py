@@ -63,3 +63,31 @@ def load_text_file(path: Path, default: str = "") -> str:
     if path.exists():
         return path.read_text(encoding="utf-8")
     return default
+
+
+def resolve_model_profile_target(llm_path: str = "") -> str:
+    """Resolve model identifier string for profile matching (handles llama-server URLs)."""
+    raw = (llm_path or "").strip()
+    if raw and not raw.lower().startswith(("http://", "https://")):
+        return raw
+
+    for env_key in ("LLM_MODEL_PROFILE", "LLM_MODEL_NAME"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            return val
+
+    try:
+        from core.model_initializer import get_active_llm_model_hint
+
+        hint = (get_active_llm_model_hint() or "").strip()
+        if hint:
+            return hint
+    except Exception:
+        pass
+
+    gguf_env = os.environ.get("GGUF_PATH", "").strip()
+    if gguf_env:
+        return gguf_env
+
+    return raw
+

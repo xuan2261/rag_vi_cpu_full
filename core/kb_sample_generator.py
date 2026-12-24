@@ -86,7 +86,9 @@ def _call_llm(llm: Any, prompt: str) -> str:
     """Invoke a llama-cpp ``Llama`` chat-completion or fall back to a callable."""
     create_chat = getattr(llm, "create_chat_completion", None)
     if callable(create_chat):
-        result = create_chat(
+        from core.model_initializer import call_llm_locked
+        result = call_llm_locked(
+            llm,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.4,
             max_tokens=1500,

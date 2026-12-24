@@ -20,7 +20,8 @@ def test_contextual_index_text_uses_metadata_without_absolute_path():
 
     index_text = build_contextual_index_text(chunk, kb="daotao")
 
-    assert index_text.startswith("Nội dung:\nNội dung điều khoản.")
+    assert index_text.startswith("Ngữ cảnh:\n")
+    assert "Nội dung:\nNội dung điều khoản." in index_text
     assert "KB: daotao" in index_text
     assert "Tài liệu: QuyCheDaoTaoDaiHoc_HVHQ.docx" in index_text
     assert "Điều: Điều 9. Thi kết thúc học phần" in index_text

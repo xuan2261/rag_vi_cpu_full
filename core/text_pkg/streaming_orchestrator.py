@@ -20,20 +20,15 @@ from core.text_pkg.internals import (
     _close_dangling_condition_intro_lines,
     _compact_list_heavy_answer,
     _compact_rewrite_from_context,
-    _correct_truong_khoa_scope,
     _drop_context_header_lines,
     _drop_irrelevant_object_lines,
     _drop_question_echo_heading,
     _ensure_line_level_citations,
     _fix_repeated_condition_phrase,
-    _fix_starter_lecturer_time_alternative,
     _flatten_condition_heading_lists,
     _merge_standalone_citation_lines,
     _normalize_bracket_enumerations,
     _normalize_placeholder_citations,
-    _rewrite_exam_eligibility_answer,
-    _rewrite_retake_answer,
-    _rewrite_starter_lecturer_answer,
 )
 
 
@@ -58,19 +53,6 @@ def normalize_streaming_answer_text(
     result = _compact_list_heavy_answer(result)
     result = _normalize_bracket_enumerations(result, context, num_passages, actions)
     result = _clamp_out_of_range_citations(result, context, num_passages, actions)
-    result = _correct_truong_khoa_scope(result, question, context, actions)
-    result = _rewrite_exam_eligibility_answer(
-        result, question, context, num_passages, actions
-    )
-    result = _rewrite_retake_answer(
-        result, question, context, num_passages, actions
-    )
-    result = _fix_starter_lecturer_time_alternative(
-        result, question, context, actions
-    )
-    result = _rewrite_starter_lecturer_answer(
-        result, question, context, num_passages, actions
-    )
     result = _drop_context_header_lines(result, context, actions)
     result = _ensure_line_level_citations(result, context, num_passages, actions)
     result = _merge_standalone_citation_lines(result)

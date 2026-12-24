@@ -60,19 +60,39 @@ def api_system_status():
     current_emb = state.current_emb_path
 
     try:
+        from core.llama_server_client import is_server_url
+
+        if current_llm and is_server_url(current_llm):
+            from core.model_initializer import get_cached_llm, is_llm_loaded
+
+            cached_llm = get_cached_llm()
+            if cached_llm is not None:
+                health_fn = getattr(cached_llm, "health_check", None)
+                if callable(health_fn):
+                    try:
+                        llm_exists = bool(health_fn())
+                    except Exception:
+                        llm_exists = False
+                else:
+                    llm_exists = True
+            else:
+                llm_exists = is_llm_loaded()
+        else:
+            llm_exists = Path(current_llm).exists() if current_llm else False
+
         status = {
             "timestamp": datetime.now().isoformat(),
             "app_version": "2.0",
             "components": {
                 "app_config": app_config is not None,
                 "kb_manager": kb_manager is not None,
-                "llm_loaded": _llm_cache is not None,
-                "embedding_loaded": _emb_cache is not None,
+                "llm_loaded": bool(_llm_cache()) if callable(_llm_cache) else (_llm_cache is not None),
+                "embedding_loaded": bool(_emb_cache()) if callable(_emb_cache) else (_emb_cache is not None),
             },
             "models": {
                 "llm_path": current_llm,
                 "embedding_path": current_emb,
-                "llm_exists": Path(current_llm).exists() if current_llm else False,
+                "llm_exists": llm_exists,
                 "embedding_exists": Path(current_emb).exists()
                 if current_emb
                 else False,
