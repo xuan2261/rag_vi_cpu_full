@@ -191,13 +191,35 @@ def guess_role_from_text(text: str) -> str:
     return "khac"
 
 
+# "chính" is a rank only as a suffix of a job title, not in "chính trị",
+# "tài chính", "học kì chính", "chính quy"...
+_RANK_CHINH_RE = re.compile(
+    r"(?<!tài )(?<!hành )(?<!kì )(?<!kỳ )(?<!lần )\bchính\b"
+    r"(?!\s+(?:trị|quy|khóa|khoá|sách|phủ|thức|xác|đáng|uỷ|ủy|là))"
+)
+
+
+def rank_from_title(title: str) -> str:
+    """Rank of any job title: 'cao_cap', 'chinh' or 'khac'. No title list needed."""
+    low = (title or "").lower()
+    if re.search(r"\bcao cấp\b|\bhạng i\b", low):
+        return "cao_cap"
+    if _RANK_CHINH_RE.search(low) or re.search(r"\bhạng ii\b", low):
+        return "chinh"
+    return "khac"
+
+
 def detect_role_and_rank_from_query(q: str) -> tuple:
     """
     Detect role and rank from user query.
     Returns: (role, rank)
     """
     q_lower = q.lower()
-    
+
+    # Naming both ranks means comparing them: no single role/rank to prefer.
+    if re.search(r"\bcao cấp\b", q_lower) and _RANK_CHINH_RE.search(q_lower):
+        return (None, None)
+
     # Check exact patterns first
     priority_order = [
         ("giang_vien", "cao_cap"),
@@ -222,11 +244,10 @@ def detect_role_and_rank_from_query(q: str) -> tuple:
             role = r
             break
 
-    rank = None
-    if "cao cấp" in q_lower or "hạng i" in q_lower:
-        rank = "cao_cap"
-    elif "chính" in q_lower or "hạng ii" in q_lower:
-        rank = "chinh"
+    rank = rank_from_title(q_lower)
+    rank = None if rank == "khac" else rank
+    if rank is not None:
+        pass
     elif any(kw in q_lower for kw in ["khởi đầu", "khời đầu", "khơi đầu", "khỏi đầu"]):
         rank = "khoi_dau"
     elif role is not None and re.search(r"\b(tập sự|mới)\b", q_lower):

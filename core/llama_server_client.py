@@ -38,6 +38,7 @@ _SAFE_EXTRA_KWARGS = frozenset({
     "mirostat",
     "mirostat_tau",
     "mirostat_eta",
+    "chat_template_kwargs",
 })
 
 
@@ -82,10 +83,17 @@ def build_llama_server_command(
     n_threads: int = 4,
     kv_cache_type: str = "q8_0",
     use_mlock: bool = False,
-    cache_reuse: int = 256,
+    cache_ram_mib: int = 256,
+    ctx_checkpoints: int = 4,
     n_gpu_layers: int = 0,
 ) -> List[str]:
-    """Build a safe ``llama-server`` v1.2.0 CLI argv list."""
+    """Build a ``llama-server`` argv list for an 8 GB CPU machine.
+
+    llama-server defaults are sized for servers: 4 slots, 32 context checkpoints
+    per slot and an 8192 MiB prompt cache in RAM. This app serialises generation,
+    so one slot and a small cache lose nothing. ``--mlock``/``--no-mlock`` were
+    removed upstream (llama.cpp 1.x) and make the server exit at startup.
+    """
     cmd = [
         str(binary_path),
         "-m", str(model_path),
@@ -97,10 +105,13 @@ def build_llama_server_command(
         "-ngl", str(n_gpu_layers),
         "-ctk", str(kv_cache_type),
         "-ctv", str(kv_cache_type),
+        "--parallel", "1",
+        "--cache-ram", str(cache_ram_mib),
+        "--ctx-checkpoints", str(ctx_checkpoints),
         "--no-chat-input-special",
-        "--cache-reuse", str(cache_reuse),
     ]
-    cmd.append("--mlock" if use_mlock else "--no-mlock")
+    if use_mlock:
+        cmd += ["--load-mode", "mmap+mlock"]
     return cmd
 
 
@@ -154,6 +165,11 @@ class LlamaServerClient:
         }
         if top_k is not None:
             payload["top_k"] = top_k
+        # Reasoning models open a <think> block by default and can spend the whole
+        # token budget there on CPU. Only the template switch works for Qwen3.5;
+        # "/no_think" in the prompt is ignored.
+        thinking = os.environ.get("LLM_ENABLE_THINKING", "0").strip().lower()
+        payload["chat_template_kwargs"] = {"enable_thinking": thinking in ("1", "true", "yes", "on")}
         for key, value in extra_kwargs.items():
             if key in _SAFE_EXTRA_KWARGS and key != "cache_prompt" and value is not None:
                 payload[key] = value

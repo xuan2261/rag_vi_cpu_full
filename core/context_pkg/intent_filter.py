@@ -10,7 +10,7 @@ from __future__ import annotations
 import unicodedata
 from typing import Dict, List, Tuple
 
-from utils.legal_utils import detect_role_rank_from_chunk
+from utils.legal_utils import detect_role_rank_from_chunk, rank_from_title
 
 
 def _normalize_vi(text: str) -> str:
@@ -61,13 +61,12 @@ def filter_context_by_query_intent(
         else:
             article_title = text_first_line
 
-        chunk_role, chunk_rank = detect_role_rank_from_chunk(text)
-        title_role, title_rank = detect_role_rank_from_chunk(article_title)
-
-        if title_rank != "khac":
-            chunk_rank = title_rank
-        if title_role != "khac":
-            chunk_role = title_role
+        # Only the title says which job an article is about. Bodies mention other
+        # ranks ("đang giữ ngạch Bác sĩ chính") and used to drop the right article.
+        chunk_role, chunk_rank = detect_role_rank_from_chunk(article_title)
+        generic_rank = rank_from_title(article_title)
+        if generic_rank != "khac":
+            chunk_rank = generic_rank
 
         matches = True
         reason = ""

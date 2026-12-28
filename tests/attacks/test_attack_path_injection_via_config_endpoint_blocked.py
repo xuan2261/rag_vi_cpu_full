@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 import sys
 
 # Mock heavy modules to avoid import errors on Windows
-sys.modules['faiss'] = MagicMock()
+sys.modules.setdefault('faiss', MagicMock())  # never replace the real module for later tests
 
 from fastapi.testclient import TestClient
 from core.config_values import get_config

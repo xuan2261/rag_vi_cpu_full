@@ -59,6 +59,7 @@ def test_llama_server_client_sync_completion_and_payload():
     assert captured["headers"]["authorization"] == "Bearer secret"
     assert captured["json"] == {
         "model": "qwen2.5",
+        "chat_template_kwargs": {"enable_thinking": False},
         "messages": [{"role": "user", "content": "hi"}],
         "temperature": 0.2,
         "max_tokens": 256,
@@ -138,20 +139,20 @@ def test_build_llama_server_command_and_flags():
         n_threads=6,
         kv_cache_type="q8_0",
         use_mlock=False,
-        cache_reuse=128,
+        cache_ram_mib=128,
         n_gpu_layers=0,
     )
     assert cmd[:4] == ["/usr/bin/llama-server", "-m", "/models/qwen.gguf", "--host"]
     assert "--no-chat-input-special" in cmd
-    assert "--no-mlock" in cmd
-    assert "--mlock" not in cmd
+    # Removed upstream: passing either makes llama-server exit at startup.
+    assert "--no-mlock" not in cmd and "--mlock" not in cmd
+    assert cmd[cmd.index("--parallel") + 1] == "1"
     assert cmd[cmd.index("-ctk") + 1] == "q8_0"
     assert cmd[cmd.index("-ctv") + 1] == "q8_0"
-    assert cmd[cmd.index("--cache-reuse") + 1] == "128"
+    assert cmd[cmd.index("--cache-ram") + 1] == "128"
 
     cmd_mlock = lsc.build_llama_server_command("llama-server", "m.gguf", use_mlock=True)
-    assert "--mlock" in cmd_mlock
-    assert "--no-mlock" not in cmd_mlock
+    assert cmd_mlock[cmd_mlock.index("--load-mode") + 1] == "mmap+mlock"
 
 
 def test_is_server_url_and_normalize_bypass():
@@ -221,7 +222,7 @@ def test_load_emb_routes_to_onnx_without_torch_or_st(monkeypatch, tmp_path: Path
     calls: list[dict] = []
 
     class FakeOnnxEmb:
-        def __init__(self, model_path, num_threads=4, quant_preference="int8"):
+        def __init__(self, model_path, num_threads=None, quant_preference="int8"):
             calls.append({
                 "model_path": model_path,
                 "num_threads": num_threads,
@@ -245,7 +246,7 @@ def test_load_emb_routes_to_onnx_without_torch_or_st(monkeypatch, tmp_path: Path
     assert isinstance(emb, FakeOnnxEmb)
     assert len(calls) == 1
     assert calls[0]["model_path"] == str(onnx_dir.resolve())
-    assert calls[0]["num_threads"] == cfg.N_THREADS
+    assert calls[0]["num_threads"] is None  # backend splits cores with llama-server
     assert calls[0]["quant_preference"] == "int8"
 
     # Explicit onnx backend errors clearly when no ONNX model exists.
@@ -264,7 +265,7 @@ def test_load_reranker_routes_to_onnx_when_flag_reranker_is_none(monkeypatch, tm
     calls: list[dict] = []
 
     class FakeOnnxReranker:
-        def __init__(self, model_path, num_threads=4, quant_preference="int8"):
+        def __init__(self, model_path, num_threads=None, quant_preference="int8"):
             calls.append({
                 "model_path": model_path,
                 "num_threads": num_threads,
@@ -290,7 +291,7 @@ def test_load_reranker_routes_to_onnx_when_flag_reranker_is_none(monkeypatch, tm
     assert isinstance(rr, FakeOnnxReranker)
     assert len(calls) == 1
     assert calls[0]["model_path"] == str(onnx_dir)
-    assert calls[0]["num_threads"] == cfg.N_THREADS
+    assert calls[0]["num_threads"] is None  # backend splits cores with llama-server
     assert calls[0]["quant_preference"] == "int8"
 
     # Error restores previous cached reranker and re-raises when raise_on_error=True.

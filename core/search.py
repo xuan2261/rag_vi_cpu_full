@@ -265,7 +265,8 @@ def _should_skip_for_query(text: str, query: str) -> bool:
 
     asks_retake = "thi lai" in q
     asks_voluntary_study = any(
-        term in q for term in ("tu nguyen", "hoc bu", "hoc tang cuong", "le phi")
+        term in q
+        for term in ("tu nguyen", "hoc bu", "hoc tang cuong", "le phi", "tien", "dong phi", "nop")
     )
     if asks_retake and not asks_voluntary_study:
         if not any(
@@ -363,17 +364,18 @@ def format_context_with_token_limit(
             )
         items = items[:max_passages]
 
-    # Dynamic sizing: derive per-passage budget from actual token limit.
-    # ~3 chars/token for Vietnamese → total_char_budget = max_tokens * 3.
-    # Floor at 1000 to preserve structured content (a/b/c/d conditions).
-    n_items = len(items) if items else 1
-    if n_items > 1:
-        total_char_budget = max_tokens * 3
-        if query_asks_conditions:
-            dynamic_budget = max(750, total_char_budget // (n_items + 1))
-        else:
-            dynamic_budget = max(1000, total_char_budget // n_items)
-        max_passage_chars = dynamic_budget
+    # Keyword rules may only remove supporting passages: the best-scored hit always
+    # stays, and a rule that would empty the context is ignored.
+    skipped = {n for n, it in enumerate(items) if _should_skip_for_query(it["text"], query)}
+    ranked = [float(it.get("rerank_score") or it.get("rrf_score") or 0.0) for it in items]
+    if ranked and max(ranked) > 0:
+        skipped.discard(ranked.index(max(ranked)))
+    if len(skipped) == len(items):
+        skipped = set()
+
+    # Passages are kept whole, best first, until the budget is used. Splitting the
+    # budget evenly cut the answer out of long articles that had just been
+    # expanded, while short passages left their share unused.
 
     lines = []
     total_tokens = 0
@@ -386,7 +388,7 @@ def format_context_with_token_limit(
 
         # Query-aware pre-strip: remove phẩm chất section when asking about conditions
         raw_text = it["text"]
-        if _should_skip_for_query(raw_text, query):
+        if i - 1 in skipped:
             if logger:
                 logger.step_debugging(
                     f"Skipped unrelated exemption passage at item {i}"
@@ -427,6 +429,17 @@ def format_context_with_token_limit(
                 if kept_items_out is not None:
                     kept_items_out.append(it)
                 total_tokens += estimate_tokens(item_text)
+            else:
+                # Use what is left for the start of this passage if it is worth it.
+                header = f"[{display_idx}] {art} {title}\n{label_line}"
+                budget_chars = (max_tokens - total_tokens) * 3 - len(header) - 1
+                if budget_chars >= 300:
+                    cut = passage_text[:budget_chars]
+                    cut = cut[: max(cut.rfind("\n"), cut.rfind(". ") + 1, int(budget_chars * 0.6))]
+                    lines.append(f"{header}{cut.rstrip()}\n")
+                    if kept_items_out is not None:
+                        kept_items_out.append(it)
+                    total_tokens += estimate_tokens(lines[-1])
             if logger:
                 logger.step_debugging(
                     f"Context truncated at item {display_idx - 1} to stay within {max_tokens} token limit"

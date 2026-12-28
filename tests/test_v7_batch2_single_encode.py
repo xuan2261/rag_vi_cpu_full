@@ -403,7 +403,7 @@ def test_unit_single_encode_contracts(monkeypatch, tmp_path):
         fn_calls["n"] += 1
         return np.array([1.0, 0.0], dtype=np.float32)
 
-    assert c.get("similar", "kb", "v1", embedding_fn=_lazy)[1] == "semantic"
+    assert c.get("cho hỏi q1", "kb", "v1", embedding_fn=_lazy)[1] == "semantic"
     assert fn_calls["n"] == 1
     assert len(spy.calls) == 0
 

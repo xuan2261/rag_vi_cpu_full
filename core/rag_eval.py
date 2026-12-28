@@ -113,7 +113,11 @@ def summarize_results(results: list[dict[str, Any]]) -> dict[str, Any]:
     for name in _RETRIEVAL_METRICS:
         summary[name] = round(sum(bool(r["metrics"][name]) for r in ans) / n_ans, 4) if n_ans else 0.0
     summary["mrr"] = round(sum(float(r["metrics"].get("reciprocal_rank", 0.0)) for r in ans) / n_ans, 4) if n_ans else 0.0
-    summary["not_found_pass"] = round(sum(bool(r["metrics"]["not_found_pass"]) for r in results) / n, 4) if n else 0.0
+    refusals = [
+        r["metrics"]["not_found_pass"] for r in results
+        if not r["metrics"].get("answerable", True) and r["metrics"]["not_found_pass"] is not None
+    ]
+    summary["not_found_pass"] = round(sum(refusals) / len(refusals), 4) if refusals else None
     summary["retrieval_retry_count"] = sum(int(r["metrics"].get("retrieval_retry_count", 0)) for r in results)
     summary["query_expansion_count"] = sum(int(r["metrics"].get("query_expansion_count", 0)) for r in results)
     summary["validator_retry_count"] = sum(1 for r in results if r["metrics"].get("validator_action") in ("retry", "fallback"))
@@ -276,10 +280,15 @@ def _not_found_pass(
     answer: str,
     source_hit: bool,
     article_hit: bool,
-) -> bool:
+) -> bool | None:
+    """Did the system refuse an unanswerable question? None = not measurable.
+
+    Retrieval always returns something and a negative case has no expected
+    source, so scoring it without an answer gave a fixed 100%.
+    """
     if case.get("answerable", True):
         return True
-    if answer:
-        norm = _normalize(answer)
-        return any(_term_matches(norm, phrase) for phrase in _REFUSAL_PHRASES)
-    return not retrieval_items or (not source_hit and not article_hit)
+    if not answer:
+        return None if retrieval_items else True
+    norm = _normalize(answer)
+    return any(_term_matches(norm, phrase) for phrase in _REFUSAL_PHRASES)

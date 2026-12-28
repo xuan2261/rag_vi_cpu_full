@@ -68,8 +68,8 @@ def test_config_8gb_lan_defaults_and_profiles():
             q3 = cfg.MODEL_PROFILES["qwen3"]
             assert q3["temperature"] == pytest.approx(0.2)
             assert q3["max_tokens"] == 1024
-            assert q3["max_context_tokens"] == 1200
-            assert q3["max_passages"] == 3
+            assert q3["max_context_tokens"] == 1400
+            assert q3["max_passages"] == 4
             assert q3["strip_thinking"] is True
             assert q3["system_prompt_file"] == "system_prompt_qwen3.txt"
 
@@ -110,14 +110,14 @@ def test_rag_cache_scope_isolation_and_scrub():
 
     # Similar query with matching scope hits semantic cache
     sem_hit, sem_kind = cache.get(
-        "cau hoi khac", "kb1", "v1", cache_scope="modelA|opts1"
+        "cho toi cau hoi", "kb1", "v1", cache_scope="modelA|opts1"
     )
     assert sem_kind == "semantic"
     assert sem_hit == {"answer": "resp-a"}
 
     # Similar query with different scope must miss semantic cache
     sem_miss, sem_miss_kind = cache.get(
-        "cau hoi khac", "kb1", "v1", cache_scope="modelB|opts2"
+        "cho toi cau hoi", "kb1", "v1", cache_scope="modelB|opts2"
     )
     assert sem_miss is None
     assert sem_miss_kind == "miss"

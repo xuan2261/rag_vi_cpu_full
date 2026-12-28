@@ -14,18 +14,12 @@ rag_vi_cpu_full\
 │   └── llama-server.exe                         # llama.cpp Windows x64 CPU AVX2 (v1.2.0+)
 ├── models\
 │   ├── model\
-│   │   └── Qwen3.5-2B-Instruct-Q4_K_M.gguf      # Khuyến nghị cho 8 GB RAM (~1.3–1.6 GB)
+│   │   └── Qwen3.5-2B-Q4_K_M.gguf      # Khuyến nghị cho 8 GB RAM (~1.3–1.6 GB)
 │   │       # (Hoặc Qwen2.5-3B-Instruct-Q4_K_M.gguf nếu RAM trống rộng)
 │   ├── embedding\
-│   │   └── vietnamese-bi-encoder-onnx\
-│   │       ├── model_quantized.onnx             # hoặc int8_accurate.onnx / onnx\model_int8.onnx
-│   │       ├── tokenizer.json                   # BẮT BUỘC có để chạy không cần transformers
-│   │       ├── config.json
-│   │       └── 1_Pooling\config.json            # (nếu có)
+│   │   └── bekko-embedding-v1-a25m\            # onnx\model.onnx (~199 MB) + tokenizer.json + config.json
 │   └── reranker\
-│       └── bge-reranker-v2-m3-onnx\
-│           ├── model_quantized.onnx             # ONNX INT8 (~570 MB) hoặc AITeamVN/Vietnamese_Reranker INT8
-│           └── tokenizer.json                   # BẮT BUỘC có
+│       └── gte-multilingual-reranker-base\     # ONNX INT8 (~325 MB) + tokenizer.json; máy 4–6 GB bỏ qua
 ├── data\
 │   ├── daotao\
 │   │   └── QuyCheDaoTaoDaiHoc_HVHQ.docx
@@ -34,7 +28,9 @@ rag_vi_cpu_full\
 └── wheelhouse\                                  # Gói Python .whl để cài offline
 ```
 
-> **Lưu ý kiểm tra `llama-server.exe`:** Dùng bản build hỗ trợ cờ `--no-chat-input-special`, `-ctk q8_0`, `-ctv q8_0`, `--cache-reuse 256` và `--no-mlock`.
+> **Tải model tự động** (trên máy có mạng): `pip install huggingface_hub` rồi `python scripts/download_models.py --profile standard` (máy 4–6 GB dùng `--profile lite`).
+
+> **`llama-server.exe`:** dùng llama.cpp v1.2.0 trở lên (có `--no-chat-input-special`, `--cache-ram`, `--ctx-checkpoints`). Không thêm `--mlock`/`--no-mlock`: llama.cpp đã bỏ hai cờ này và server sẽ thoát ngay khi khởi động. `verify_v7_deploy.ps1` kiểm tra đủ các cờ cần dùng.
 
 ---
 
@@ -77,9 +73,9 @@ LLAMA_SERVER_ALLOWED_HOSTS=127.0.0.1,localhost,::1
 LLM_MODEL_PROFILE=qwen3
 
 EMBEDDING_BACKEND=onnx
-EMB_MODEL=.\models\embedding\vietnamese-bi-encoder-onnx
+EMB_MODEL=.\models\embedding\bekko-embedding-v1-a25m
 RERANKER_BACKEND=onnx
-RERANKER_PATH=.\models\reranker\bge-reranker-v2-m3-onnx
+RERANKER_PATH=.\models\reranker\gte-multilingual-reranker-base
 ONNX_QUANT_PREFERENCE=int8
 
 # --- LLM Tuning (8 GB RAM Windows LAN) ---
@@ -114,7 +110,7 @@ PORT=8000
 > ```env
 > CTX_LEN=2048
 > PRELOAD_RERANKER=false
-> RERANKER_BACKEND=auto
+> RERANKER_BACKEND=none
 > ORT_DISABLE_MEM_ARENA=1
 > ```
 
@@ -128,9 +124,9 @@ Vì V7.1 bật mặc định `CONTEXTUAL_INDEXING_ENABLED=true`, chuyển role/r
 # Khuyến nghị: chạy script verify_v7_deploy.ps1 (tự rebuild cả daotao & chucdanh, không mở server)
 .\scripts\verify_v7_deploy.ps1 `
   -LlamaServerExe ".\bin\llama-server.exe" `
-  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
-  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
-  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+  -GgufModel ".\models\model\Qwen3.5-2B-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\bekko-embedding-v1-a25m" `
+  -RerankerModelDir ".\models\reranker\gte-multilingual-reranker-base"
 ```
 
 Hoặc rebuild thủ công từng KB (chỉ gọi `build_index_for_kb`, thoát ngay sau khi xong):
@@ -150,9 +146,9 @@ Kiểm chứng đầu ra sau rebuild:
 ```powershell
 .\scripts\verify_v7_deploy.ps1 `
   -LlamaServerExe ".\bin\llama-server.exe" `
-  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
-  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
-  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+  -GgufModel ".\models\model\Qwen3.5-2B-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\bekko-embedding-v1-a25m" `
+  -RerankerModelDir ".\models\reranker\gte-multilingual-reranker-base"
 ```
 *(Nếu chỉ muốn chạy riêng benchmark 68 câu sau này:)*
 ```powershell
@@ -166,9 +162,9 @@ Kiểm chứng đầu ra sau rebuild:
 ```powershell
 .\scripts\start_v7_zero_torch.ps1 `
   -LlamaServerExe ".\bin\llama-server.exe" `
-  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
-  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
-  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+  -GgufModel ".\models\model\Qwen3.5-2B-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\bekko-embedding-v1-a25m" `
+  -RerankerModelDir ".\models\reranker\gte-multilingual-reranker-base"
 ```
 *(Script tự detect số nhân vật lý, xuất `LLM_MODEL_PROFILE`, `ORT_NUM_THREADS`, chờ `/health` HTTP 200, và tự tắt `llama-server.exe` khi bạn bấm `Ctrl+C`.)*
 
@@ -186,10 +182,10 @@ Kiểm chứng đầu ra sau rebuild:
 |---|---|---|
 | Không phụ thuộc PyTorch | `0` import `torch` | `verify_v7_deploy.ps1` mục 2 |
 | Index không pickle | Tồn tại `bm25.bm25s\meta.json` | `verify_v7_deploy.ps1` mục 4 |
+| Đáp án có trong ngữ cảnh (`scripts\eval_context.py`, bộ holdout) | `>= 0.90` với model thật | bảng in ra màn hình |
 | `Article Hit` (68 câu `--mode full`) | `>= 0.94` | `plans\reports\v7-benchmark-*.md` |
 | `MRR` (68 câu `--mode full`) | `>= 0.85` | `plans\reports\v7-benchmark-*.md` |
 | `Must Contain` (68 câu `--mode full`) | `>= 0.88` | `plans\reports\v7-benchmark-*.md` |
-| `Not Found Pass` (7 câu âm tính) | `1.0000` | `plans\reports\v7-benchmark-*.md` |
 | Lỗi runtime (`errors`) | `0` | `plans\reports\v7-benchmark-*.md` |
 | Tổng RAM đỉnh cả máy (OS + RAG) | `< 6.2 GB` (dư `>= 1.8 GB`) | Task Manager / `RSS Peak` |
 | Readiness & Security Headers | `/api/v1/health/ready` = `200`, có `X-Content-Type-Options: nosniff` | `verify_v7_deploy.ps1 -CheckLive` |
@@ -198,5 +194,5 @@ Kiểm chứng đầu ra sau rebuild:
 - **`tokenizer.json not found for ONNX model`**: copy đủ `tokenizer.json` (và `tokenizer_config.json`, `config.json`) từ cùng repo model vào thư mục gốc của model hoặc thư mục con `onnx\`.
 - **`WinError 32` khi rebuild index `.bm25s` đang chạy server**: dừng `start_v7_zero_torch.ps1` trước khi rebuild, hoặc gọi `build_index_for_kb` từ tiến trình riêng khi server đã tắt.
 - **`/api/v1/health/ready` trả `503`**: kiểm tra `llama-server.exe` còn chạy ở `http://127.0.0.1:8081/health` và thư mục `models\embedding\...` tồn tại.
-- **`llama-server` báo cờ không hợp lệ**: cập nhật bản build `llama.cpp` Windows x64 mới hơn (hỗ trợ `--no-chat-input-special`, `-ctk`, `-ctv`, `--cache-reuse`).
+- **`llama-server` báo cờ không hợp lệ**: cập nhật bản build `llama.cpp` Windows x64 mới hơn (v1.2.0 trở lên).
 - **Tường lửa Windows chặn máy khác trong LAN**: mở Inbound TCP port `8000` (chỉ Private/Domain network); **không** mở port `8081` ra LAN (`llama-server` chỉ bind `127.0.0.1`).

@@ -11,7 +11,6 @@ Phiên bản: 2.0 - Advanced RAG System
 """
 
 import argparse
-import glob
 import json
 import os
 
@@ -214,6 +213,13 @@ if app_config is not None:
             _current_llm_path = GGUF_PATH
             app_config.set_setting("llm_model_path", _current_llm_path)
 
+    # An explicit EMB_MODEL / RERANKER_PATH wins over the last path the app saved;
+    # otherwise the launcher's -EmbModelDir is ignored from the second run on.
+    if os.environ.get("EMB_MODEL", "").strip():
+        saved_emb_path = EMB_MODEL_NAME
+    if os.environ.get("RERANKER_PATH", "").strip():
+        saved_reranker_path = RERANKER_PATH
+
     if saved_emb_path and Path(saved_emb_path).exists():
         _current_emb_path = saved_emb_path
         rag_logger.info("INIT", f"Loaded saved embedding model path: {saved_emb_path}")
@@ -322,62 +328,12 @@ def load_index(kb: str):
 
 def load_docs_for_kb(kb: str):
     """Load documents for a knowledge base."""
-    docs = []
-    base = DATA_DIR if kb == "default" else DATA_DIR / kb
-    if not base.exists():
-        return []
-    for p in glob.glob(str(base / "**/*"), recursive=True):
-        if os.path.isdir(p):
-            continue
-        ext = p.lower().split(".")[-1]
-        text = ""
-        if ext in ["txt", "md"]:
-            text = Path(p).read_text(encoding="utf-8", errors="ignore")
-        elif ext == "docx":
-            try:
-                from docx import Document
-                from docx.oxml.table import CT_Tbl
-                from docx.oxml.text.paragraph import CT_P
-                from docx.table import Table
-                from docx.text.paragraph import Paragraph
+    from core.doc_loader import load_documents
 
-                d = Document(p)
-                parts = []
-                for child in d.element.body.iterchildren():
-                    if isinstance(child, CT_P):
-                        para_text = Paragraph(child, d).text
-                        if para_text and para_text.strip():
-                            parts.append(para_text)
-                    elif isinstance(child, CT_Tbl):
-                        table = Table(child, d)
-                        for row in table.rows:
-                            seen_tc = set()
-                            cell_texts = []
-                            for cell in row.cells:
-                                if id(cell._tc) in seen_tc:
-                                    continue
-                                seen_tc.add(id(cell._tc))
-                                cleaned = " ".join(cell.text.split())
-                                if cleaned:
-                                    cell_texts.append(cleaned)
-                            if cell_texts:
-                                parts.append(" | ".join(cell_texts))
-                text = "\n".join(parts)
-            except Exception as e:
-                rag_logger.warning("LOAD_DOCS", f"Failed to read DOCX {p}: {e}")
-                continue
-        elif ext == "pdf":
-            try:
-                import pypdf
-                pdf = pypdf.PdfReader(p)
-                text = "\n".join([page.extract_text() or "" for page in pdf.pages])
-            except Exception as e:
-                rag_logger.warning("LOAD_DOCS", f"Failed to read PDF {p}: {e}")
-                continue
-        else:
-            continue
-        docs.append({"path": p, "text": text})
-    return docs
+    return load_documents(
+        DATA_DIR if kb == "default" else DATA_DIR / kb,
+        warn=lambda msg: rag_logger.warning("LOAD_DOCS", msg),
+    )
 
 
 def clear_index_cache(kb: str | None = None):
@@ -418,7 +374,8 @@ def build_index_for_kb(kb: str):
 
     emb_model = load_emb()
     texts = apply_contextual_index_texts(chunks, kb, _cfg.CONTEXTUAL_INDEXING_ENABLED)
-    embs = emb_model.encode(texts, batch_size=32, show_progress_bar=True, normalize_embeddings=True)
+    encode = getattr(emb_model, "encode_documents", None) or emb_model.encode
+    embs = encode(texts, batch_size=32, show_progress_bar=True, normalize_embeddings=True)
     embs = np.asarray(embs, dtype="float32")
 
     index = faiss.IndexFlatIP(embs.shape[1])

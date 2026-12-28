@@ -1,8 +1,8 @@
 """Pickle-free BM25S index wrapper with dual Vietnamese tokenization.
 
-Uses ``bm25s`` (method="lucene") with ``tokenize_vi_dual`` so exact accented
-matches retain full weight while unaccented queries (including ``d`` for
-``đ``) still retrieve matching Vietnamese documents. Serialization relies
+Uses ``bm25s`` (method="lucene"). Exact accented matches retain full weight,
+unaccented queries (including ``d`` for ``đ``) still match, and syllable bigrams
+add word-level matching ("học viên" vs "học" + "viên"). Serialization relies
 strictly on NumPy/JSON files (zero pickle usage) and supports mmap loading.
 """
 
@@ -14,10 +14,13 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from core.text_processing import tokenize_vi, tokenize_vi_dual
+from core.text_processing import tokenize_vi, tokenize_vi_bigram, tokenize_vi_dual
 
 _META_FILENAME = "meta.json"
-_TOKENIZER_TAG = "vi_dual_v1"
+_TOKENIZER_TAG = "vi_bigram_v2"
+# The query must be tokenized exactly like the stored index, so older indexes
+# keep working with their own tokenizer until they are rebuilt.
+_TOKENIZERS = {"vi_dual_v1": tokenize_vi_dual, "vi_bigram_v2": tokenize_vi_bigram}
 
 
 def is_bm25s_available() -> bool:
@@ -35,18 +38,21 @@ def bm25s_dir_for(bm25_pkl_path: Path) -> Path:
 
 
 class BM25SIndex:
-    """Wrapper around ``bm25s.BM25(method='lucene')`` with ``tokenize_vi_dual``."""
+    """Wrapper around ``bm25s.BM25(method='lucene')`` with a versioned tokenizer."""
 
-    def __init__(self, retriever: Any, num_docs: int) -> None:
+    def __init__(self, retriever: Any, num_docs: int, tokenizer: str = _TOKENIZER_TAG) -> None:
+        if tokenizer not in _TOKENIZERS:
+            raise ValueError(f"Unknown BM25 tokenizer {tokenizer!r}; rebuild the index")
         self._retriever = retriever
         self.num_docs = int(num_docs)
+        self.tokenizer = tokenizer
 
     @classmethod
     def build(cls, texts: List[str]) -> "BM25SIndex":
         """Build a BM25S index from raw document texts."""
         import bm25s
 
-        tokenized = [tokenize_vi_dual(text) for text in texts]
+        tokenized = [_TOKENIZERS[_TOKENIZER_TAG](text) for text in texts]
         num_docs = len(tokenized)
         if num_docs == 0 or not any(tokenized):
             return cls(retriever=None, num_docs=num_docs)
@@ -61,7 +67,7 @@ class BM25SIndex:
         target.mkdir(parents=True, exist_ok=True)
         meta: Dict[str, Any] = {
             "num_docs": self.num_docs,
-            "tokenizer": _TOKENIZER_TAG,
+            "tokenizer": self.tokenizer,
         }
         if self._retriever is None:
             meta["empty"] = True
@@ -84,11 +90,13 @@ class BM25SIndex:
         target = Path(dir_path)
         meta_path = target / _META_FILENAME
         meta: Optional[Dict[str, Any]] = None
+        tokenizer = "vi_dual_v1"
         if meta_path.exists():
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            tokenizer = str(meta.get("tokenizer") or tokenizer)
             num_docs = int(meta.get("num_docs", 0))
             if num_docs <= 0 or meta.get("empty", False):
-                return cls(retriever=None, num_docs=max(0, num_docs))
+                return cls(retriever=None, num_docs=max(0, num_docs), tokenizer=tokenizer)
 
         retriever = bm25s.BM25.load(
             str(target),
@@ -101,13 +109,13 @@ class BM25SIndex:
             num_docs = int(meta["num_docs"])
         else:
             num_docs = int(retriever.scores["num_docs"])
-        return cls(retriever=retriever, num_docs=num_docs)
+        return cls(retriever=retriever, num_docs=num_docs, tokenizer=tokenizer)
 
     def search(self, query: str, top_k: int) -> Dict[int, float]:
         """Return ``{doc_id: score}`` for positive-scoring top matches."""
         if self._retriever is None or self.num_docs <= 0 or top_k <= 0:
             return {}
-        tokens = tokenize_vi_dual(query)
+        tokens = _TOKENIZERS[self.tokenizer](query)
         if not tokens:
             return {}
 

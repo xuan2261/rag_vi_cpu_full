@@ -15,6 +15,10 @@ from pathlib import Path
 from typing import Any, List, Optional, Tuple
 
 import numpy as np
+try:  # Load the real module first so per-file ``setdefault("faiss", mock)`` stubs stay no-ops.
+    import faiss  # noqa: F401
+except ImportError:
+    pass
 import pytest
 
 

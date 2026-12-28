@@ -84,7 +84,7 @@ class TestProfileResolutionAndConfig:
             assert "strip_thinking" not in params
 
             budget = cfg.get_context_budget_for_model("http://127.0.0.1:8081")
-            assert budget == {"max_context_tokens": 1200, "max_passages": 3}
+            assert budget == {"max_context_tokens": 1400, "max_passages": 4}
 
             custom_prompt = tmp_path / "system_prompt_qwen3.txt"
             custom_prompt.write_text("QWEN3_SYS", encoding="utf-8")
@@ -217,7 +217,7 @@ class TestRAGCacheMixedDimensions:
         cache.put("cau hoi 2", {"answer": "a2"}, kb="kb1", kb_version="v1", query_embedding=e768)
         assert cache._semantic_embeddings is not None
         assert cache._semantic_embeddings.shape == (1, 768)
-        val2, status2 = cache.get("cau hoi tuong tu", kb="kb1", kb_version="v1", query_embedding=e768)
+        val2, status2 = cache.get("cho hoi cau hoi 2", kb="kb1", kb_version="v1", query_embedding=e768)
         assert val2 == {"answer": "a2"}
         assert status2 == "semantic"
 

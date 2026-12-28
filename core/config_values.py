@@ -12,6 +12,7 @@ from typing import Optional
 from dotenv import load_dotenv
 
 from core.config_helpers import (
+    first_existing,
     load_text_file,
     resolve_model_profile_target,
     safe_bool,
@@ -74,8 +75,11 @@ class RAGConfig:
 
         # --- Duong dan model ---
         self.GGUF_PATH = os.environ.get("GGUF_PATH", str(self.LLM_MODELS_DIR / "qwen2.5-3b-instruct.Q4_K_M.gguf"))
-        self.EMB_MODEL_NAME = os.environ.get("EMB_MODEL", str(self.EMBEDDING_MODELS_DIR / "vietnamese-bi-encoder"))
-        self.RERANKER_PATH = os.environ.get("RERANKER_PATH", str(self.RERANKER_MODELS_DIR / "bge-reranker-v2-m3"))
+        # Model moi neu da tai ve (scripts/download_models.py), khong thi giu model cu
+        self.EMB_MODEL_NAME = os.environ.get("EMB_MODEL") or first_existing(
+            self.EMBEDDING_MODELS_DIR, "bekko-embedding-v1-a25m", "vietnamese-bi-encoder")
+        self.RERANKER_PATH = os.environ.get("RERANKER_PATH") or first_existing(
+            self.RERANKER_MODELS_DIR, "gte-multilingual-reranker-base", "bge-reranker-v2-m3")
 
         # --- LLM runtime ---
         self.CTX_LEN = safe_int("CTX_LEN", DEFAULT_CTX_LEN)          # Do dai context window (tokens)
@@ -129,7 +133,7 @@ class RAGConfig:
             "qwen3": {
                 "temperature": 0.2, "top_p": 0.8, "top_k": 20, "repeat_penalty": 1.1,
                 "max_tokens": 1024, "system_prompt_file": "system_prompt_qwen3.txt",
-                "strip_thinking": True, "max_context_tokens": 1200, "max_passages": 3,
+                "strip_thinking": True, "max_context_tokens": 1400, "max_passages": 4,
             },
         }
 
@@ -141,6 +145,7 @@ class RAGConfig:
         # --- Tim kiem hybrid (FAISS semantic + BM25 keyword) ---
         self.HYBRID_ALPHA = safe_float_range("HYBRID_ALPHA", 0.65, 0.0, 1.0)
         self.BM25_BOOST = safe_float("BM25_BOOST", 1.0)
+        self.TITLE_WEIGHT = safe_float("TITLE_WEIGHT", 0.4)  # Trong so xep hang theo tieu de Dieu (RRF)
         self.HYBRID_POOL = safe_int("HYBRID_POOL", 50)      # So ung vien lay tu moi nguon truoc rerank
 
         # --- RAG Fusion (Phase 1) ---

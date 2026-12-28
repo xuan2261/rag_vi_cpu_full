@@ -213,7 +213,9 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     if filter_warnings:
         for warning in filter_warnings:
             rag_logger.info("CONTEXT_FILTER", warning)
-        ctx_items = filtered_ctx_items
+        # Demote, never drop: the filter is a keyword heuristic and can be wrong.
+        kept = {id(item) for item in filtered_ctx_items}
+        ctx_items = filtered_ctx_items + [i for i in ctx_items if id(i) not in kept]
 
     from core.context import deduplicate_by_article_topic
     before_dedup = len(ctx_items)
@@ -243,9 +245,9 @@ def _do_retrieval(req, state, emb_model, llm, debug_session_id, classification=N
     if getattr(config, "PARENT_CHILD_EXPANSION_ENABLED", True) and chunks:
         from core.parent_child_expander import expand_to_parent_articles
         ctx_items = expand_to_parent_articles(
-            ctx_items, chunks,
-            max_passage_chars=min(config.MAX_PASSAGE_CHARS, 2400),
-            max_total_chars=budget["max_context_tokens"] * 3,
+            ctx_items[:budget["max_passages"]], chunks,
+            max_passage_chars=config.MAX_PASSAGE_CHARS,
+            max_total_chars=int(budget["max_context_tokens"] * 3 * 0.92),  # headers
             query=req.question,
         )
     context, ctx_items = _format_context_with_kept(

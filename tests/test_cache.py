@@ -99,9 +99,9 @@ class TestRAGCacheSemanticMatch:
         self.mock_model.encode.return_value = emb
 
         response = {"answer": "semantic result"}
-        self.cache.put("original query", response, "kb1", "v1")
+        self.cache.put("Điều kiện thi lại là gì?", response, "kb1", "v1")
 
-        result, cache_type = self.cache.get("similar query", "kb1", "v1")
+        result, cache_type = self.cache.get("Cho tôi hỏi điều kiện thi lại", "kb1", "v1")
         assert result == response
         assert cache_type == "semantic"
 

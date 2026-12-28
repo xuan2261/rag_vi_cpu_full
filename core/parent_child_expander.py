@@ -26,7 +26,7 @@ _sibling_token_cache: Dict[Tuple[str, str, int, int, str], Tuple[Set[str], bool]
 def get_parent_child_settings() -> Dict[str, int]:
     """Read parent-child expansion limits from environment variables."""
     return {
-        "max_chars": safe_int("PARENT_CHILD_MAX_CHARS", 2400),
+        "max_chars": safe_int("PARENT_CHILD_MAX_CHARS", 3000),
         "max_siblings": safe_int("PARENT_CHILD_MAX_SIBLINGS", 4),
     }
 
@@ -238,10 +238,14 @@ def expand_to_parent_articles(
     used_chars = 0
     results: List[Dict] = []
 
-    for item in selected_items:
+    for idx, item in enumerate(selected_items):
         copied = _copy_item(item)
         item_text = str(copied.get("text", "") or "")
         key = _article_group_key(copied)
+        # Keep room for the next passage, so widening the best article never leaves
+        # the LLM with a single source.
+        following = selected_items[idx + 1 : idx + 2]
+        reserved = sum(len(str(it.get("text", "") or "")) for it in following)
 
         if key is not None and key in expanded_keys:
             continue
@@ -257,7 +261,7 @@ def expand_to_parent_articles(
         matched_pos = _find_matched_pos(copied, siblings)
         item_budget = max(
             len(item_text),
-            min(effective_passage_cap, max(0, max_total_chars - used_chars)),
+            min(effective_passage_cap, max(0, max_total_chars - used_chars - reserved)),
         )
         candidates = (
             _rank_candidates_for_query(key, siblings, matched_pos, q_pairs, asks_concrete)

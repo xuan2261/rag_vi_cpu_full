@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 from pathlib import Path
@@ -12,104 +11,19 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
+from core.onnx_model_files import (
+    _candidate_dirs,
+    _detect_max_length,
+    _detect_pooling,
+    _detect_prompts,
+    _find_tokenizer_json,
+    _load_segmenter,
+    has_onnx_model,
+    resolve_onnx_model_file,
+)
+
 logger = logging.getLogger(__name__)
 __all__ = ["OnnxInt8Embedding", "has_onnx_model", "resolve_onnx_model_file"]
-
-_INT8_EXACT = ("model_quantized.onnx", "int8_accurate.onnx", "model_int8.onnx", "int8_fast.onnx")
-_DEFAULT_MAX_LENGTH = 512
-_HUGE_MAX_LENGTH = 8192
-
-
-def _model_rank(name: str, pref: str) -> int:
-    low = name.lower()
-    is_quant = "int8" in low or "quant" in low
-    is_fp16 = "fp16" in low
-    if pref == "fp32":
-        return 0 if low == "model.onnx" else (1 if is_fp16 else (2 if low in _INT8_EXACT else (3 if is_quant else 4)))
-    if pref == "fp16":
-        return 0 if low == "model_fp16.onnx" else (1 if is_fp16 else (2 if low == "model.onnx" else (3 if low in _INT8_EXACT else (4 if is_quant else 5))))
-    if low in _INT8_EXACT:
-        return _INT8_EXACT.index(low)
-    return len(_INT8_EXACT) if is_quant else (len(_INT8_EXACT) + (1 if low == "model.onnx" else 2))
-
-
-def resolve_onnx_model_file(model_path: str | Path, quant_preference: str = "int8") -> Optional[Path]:
-    """Return the preferred .onnx file for a model file or directory."""
-    path = Path(model_path)
-    if path.is_file():
-        return path if path.suffix.lower() == ".onnx" else None
-    if not path.is_dir():
-        return None
-    pref = (quant_preference or "int8").strip().lower()
-    candidates = [
-        (_model_rank(entry.name, pref), dir_idx, entry.name, entry)
-        for dir_idx, folder in enumerate((path, path / "onnx"))
-        if folder.is_dir()
-        for entry in folder.iterdir()
-        if entry.is_file() and entry.suffix.lower() == ".onnx"
-    ]
-    return min(candidates, key=lambda item: item[:3])[3] if candidates else None
-
-
-def _candidate_dirs(model_path: str | Path, onnx_file: Path) -> list[Path]:
-    raw_path = Path(model_path)
-    model_dir = raw_path if raw_path.is_dir() else raw_path.parent
-    seen: set[Path] = set()
-    ordered: list[Path] = []
-    for folder in (model_dir, onnx_file.parent, onnx_file.parent.parent):
-        resolved = folder.resolve()
-        if resolved not in seen:
-            seen.add(resolved)
-            ordered.append(folder)
-    return ordered
-
-
-def _find_tokenizer_json(model_path: str | Path, onnx_file: Path) -> Optional[Path]:
-    for folder in _candidate_dirs(model_path, onnx_file):
-        if (tok_path := folder / "tokenizer.json").is_file():
-            return tok_path
-    return None
-
-
-def has_onnx_model(model_path: str | Path) -> bool:
-    """Return True iff model_path resolves to an .onnx file with tokenizer.json."""
-    onnx_file = resolve_onnx_model_file(model_path)
-    return onnx_file is not None and _find_tokenizer_json(model_path, onnx_file) is not None
-
-
-def _read_json_dict(path: Path) -> Optional[dict[str, Any]]:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
-        return data if isinstance(data, dict) else None
-    except (OSError, ValueError):
-        return None
-
-
-def _detect_max_length(dirs: Sequence[Path], override: Optional[int]) -> int:
-    if override is not None:
-        return max(1, int(override))
-    cfg = next((d for f in dirs if (d := _read_json_dict(f / "config.json")) is not None), None)
-    tok_cfg = next((d for f in dirs if (d := _read_json_dict(f / "tokenizer_config.json")) is not None), None)
-    if cfg and cfg.get("model_type") == "roberta" and cfg.get("max_position_embeddings") == 258:
-        return 256
-    for src, key in ((tok_cfg, "model_max_length"), (cfg, "max_position_embeddings")):
-        val = src.get(key) if src else None
-        if isinstance(val, (int, float)) and not isinstance(val, bool) and 0 < val <= _HUGE_MAX_LENGTH:
-            return int(val)
-    return _DEFAULT_MAX_LENGTH
-
-
-def _detect_pooling(dirs: Sequence[Path], override: Optional[str]) -> str:
-    if override is not None:
-        mode = override.strip().lower()
-        if mode not in ("mean", "cls"):
-            raise ValueError(f"Unsupported pooling mode: {override!r}")
-        return mode
-    for folder in dirs:
-        if (data := _read_json_dict(folder / "1_Pooling" / "config.json")) is not None:
-            return "cls" if data.get("pooling_mode_cls_token") and not data.get("pooling_mode_mean_tokens") else "mean"
-    return "mean"
-
 
 def _detect_pad_token(tokenizer: Any) -> tuple[int, str]:
     for token in ("[PAD]", "<pad>", "pad"):
@@ -235,7 +149,20 @@ class OnnxInt8Embedding:
         self._tokenizer = _load_tokenizer(tok_path, self.max_length)
         self._session = _create_ort_session(onnx_file, num_threads=num_threads)
         self._input_names = {inp.name for inp in self._session.get_inputs()}
-        logger.info("Loaded ONNX embedding %s (max_len=%d, pooling=%s)", onnx_file.name, self.max_length, self._pooling)
+        # Exports such as EmbeddingGemma add dense layers after pooling; only this
+        # output includes them. Pooling the first output would be silently wrong.
+        outputs = [getattr(out, "name", "") for out in getattr(self._session, "get_outputs", list)()]
+        self._output_names = ["sentence_embedding"] if "sentence_embedding" in outputs else None
+        self.query_prefix, self.document_prefix = _detect_prompts(model_path, dirs)
+        self._segment = _load_segmenter(dirs)
+        logger.info(
+            "Loaded ONNX embedding %s (max_len=%d, pooling=%s, query_prefix=%r)",
+            onnx_file.name, self.max_length, self._pooling, self.query_prefix,
+        )
+
+    def encode_documents(self, sentences: Sequence[str], **kwargs: Any) -> np.ndarray:
+        """Encode passages for the index (document prefix instead of query prefix)."""
+        return self.encode(sentences, prefix=self.document_prefix, **kwargs)
 
     def encode(
         self,
@@ -243,13 +170,20 @@ class OnnxInt8Embedding:
         batch_size: int = 32,
         normalize_embeddings: bool = True,
         show_progress_bar: bool = False,
+        prefix: Optional[str] = None,
         **kwargs: Any,
     ) -> np.ndarray:
+        """Encode queries by default; use :meth:`encode_documents` for passages."""
         del show_progress_bar, kwargs
         is_single = isinstance(sentences, str)
         texts = [sentences] if is_single else list(sentences)
         if not texts:
             return np.empty((0, 0), dtype=np.float32)
+        lead = self.query_prefix if prefix is None else prefix
+        if self._segment is not None:
+            texts = [self._segment(str(t)) for t in texts]
+        if lead:
+            texts = [f"{lead}{t}" for t in texts]
         n = len(texts)
         step = max(1, int(batch_size))
         order = sorted(range(n), key=lambda i: len(str(texts[i]))) if n > step else None
@@ -257,7 +191,7 @@ class OnnxInt8Embedding:
         chunks: list[np.ndarray] = []
         for idx in range(0, n, step):
             encodings = self._tokenizer.encode_batch(ordered_texts[idx : idx + step])
-            raw = np.asarray(self._session.run(None, _build_feeds(encodings, self._input_names))[0], dtype=np.float32)
+            raw = np.asarray(self._session.run(self._output_names, _build_feeds(encodings, self._input_names))[0], dtype=np.float32)
             if raw.ndim == 2:
                 pooled = raw
             elif raw.ndim == 3:

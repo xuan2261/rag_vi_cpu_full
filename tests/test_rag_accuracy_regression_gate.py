@@ -41,7 +41,8 @@ BASELINE = {
     "top3_source_hit": 19,
     "article_hit": 10,
     "must_contain_pass": 11,
-    "not_found_pass": 22,
+    # not_found_pass is gone on purpose: refusal cannot be measured without an
+    # answer, and the old retrieval-only value was always 100%.
 }
 
 
@@ -69,7 +70,6 @@ def _aggregate(gate_results) -> dict:
     agg = {
         "answerable_cases": len(answerable),
         "total_cases": len(gate_results),
-        "not_found_pass": sum(int(r["metrics"]["not_found_pass"]) for r in gate_results),
     }
     for name in ("top1_source_hit", "top3_source_hit", "article_hit", "must_contain_pass"):
         agg[name] = sum(int(r["metrics"][name]) for r in answerable)

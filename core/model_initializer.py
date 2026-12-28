@@ -491,12 +491,10 @@ def load_emb(model_path=None):
 
                     if emb_backend == "onnx" or (emb_backend == "auto" and onnx_available):
                         new_cache = onnx_cls(
-                            model_path,
-                            num_threads=cfg.N_THREADS,
-                            quant_preference=quant_pref,
+                            model_path, quant_preference=quant_pref,
                         )
                         rag_logger.model_loading(
-                            f"Embedding loaded (ONNX): {model_path} (quant={quant_pref}, threads={cfg.N_THREADS})"
+                            f"Embedding loaded (ONNX): {model_path} (quant={quant_pref})"
                         )
                     else:
                         from sentence_transformers import SentenceTransformer
@@ -541,6 +539,8 @@ def load_reranker(model_path=None, raise_on_error: bool = False):
         return _reranker_cache
 
     reranker_backend = getattr(cfg, "RERANKER_BACKEND", "auto").lower()
+    if reranker_backend in ("none", "off"):
+        return None
     quant_pref = getattr(cfg, "ONNX_QUANT_PREFERENCE", "int8").lower()
     use_onnx = False
     if reranker_backend == "onnx":
@@ -562,13 +562,11 @@ def load_reranker(model_path=None, raise_on_error: bool = False):
             try:
                 from core.onnx_reranker import OnnxInt8Reranker
                 _reranker_cache = OnnxInt8Reranker(
-                    model_path,
-                    num_threads=cfg.N_THREADS,
-                    quant_preference=quant_pref,
+                    model_path, quant_preference=quant_pref,
                 )
                 _current_reranker_path = model_path
                 rag_logger.model_loading(
-                    f"Reranker loaded (ONNX): {model_path} (quant={quant_pref}, threads={cfg.N_THREADS})"
+                    f"Reranker loaded (ONNX): {model_path} (quant={quant_pref})"
                 )
                 if previous_cache is not None and previous_cache is not _reranker_cache:
                     del previous_cache

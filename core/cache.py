@@ -50,6 +50,27 @@ class CacheStats:
         return (self.exact_hits + self.semantic_hits) / self.total_queries
 
 
+_FILLER_WORDS = frozenset(
+    "a oi cho hoi xin toi em anh chi ban minh biet voi thi la gi nao the nhu sao ra a nhe vay "
+    "duoc co phai khong can nhung cac mot ve cua o tai trong theo hay va muon de hien nay "
+    "quy dinh bao nhieu may".split()
+)
+
+
+def _same_key_terms(query_a: str, query_b: str) -> bool:
+    """True when two questions differ only in filler words.
+
+    Embeddings put "Giảng viên chính cần gì?" and "Giảng viên cao cấp cần gì?" very
+    close together, so similarity alone would serve the wrong cached answer.
+    """
+    from .text_pkg.basics import _normalize_vi_for_match, tokenize_vi
+
+    def key(q: str) -> set:
+        return {_normalize_vi_for_match(t) for t in tokenize_vi(q)} - _FILLER_WORDS
+
+    return key(query_a) == key(query_b)
+
+
 class RAGCache:
     """
     Two-tier cache for RAG responses.
@@ -192,6 +213,7 @@ class RAGCache:
                             entry.kb == kb
                             and entry.cache_scope == cache_scope
                             and (entry.kb_version == kb_version or kb_version is None)
+                            and _same_key_terms(query, entry.query)
                         ):
                             entry.hit_count += 1
                             self.stats.semantic_hits += 1

@@ -82,14 +82,14 @@ def test_public_surface_and_env_settings(monkeypatch):
 
     monkeypatch.delenv("PARENT_CHILD_MAX_CHARS", raising=False)
     monkeypatch.delenv("PARENT_CHILD_MAX_SIBLINGS", raising=False)
-    assert get_parent_child_settings() == {"max_chars": 2400, "max_siblings": 4}
+    assert get_parent_child_settings() == {"max_chars": 3000, "max_siblings": 4}
 
     monkeypatch.setenv("PARENT_CHILD_MAX_CHARS", "1500")
     monkeypatch.setenv("PARENT_CHILD_MAX_SIBLINGS", "3")
     assert get_parent_child_settings() == {"max_chars": 1500, "max_siblings": 3}
 
     monkeypatch.setenv("PARENT_CHILD_MAX_CHARS", "not-an-int")
-    assert get_parent_child_settings()["max_chars"] == 2400
+    assert get_parent_child_settings()["max_chars"] == 3000
 
 
 def test_strip_continuation_header_and_group_key():
@@ -217,7 +217,7 @@ def test_budget_caps_never_shrink_matched_child(monkeypatch):
         [copy.deepcopy(c1), copy.deepcopy(other1)],
         all_chunks,
         max_passage_chars=1000,
-        max_total_chars=len(c1["text"]) + len(c0["text"]) + 50,
+        max_total_chars=len(c1["text"]) + len(c0["text"]) + len(other1["text"]) + 50,
     )
     assert total_limited[0]["meta"]["parent_expanded"] is True
     assert total_limited[1]["text"] == other1["text"]

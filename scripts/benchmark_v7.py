@@ -19,7 +19,6 @@ coupling.
 from __future__ import annotations
 
 import argparse
-import glob
 import hashlib
 import json
 import math
@@ -82,70 +81,10 @@ def _percentile(values: List[float], pct: float) -> float:
 
 
 def _load_docs_for_kb(kb: str, data_dir: Path = DEFAULT_DATA_DIR) -> List[Dict[str, str]]:
-    """Load documents for a KB without importing ``index_and_run``.
+    """Load documents with the same loader the index uses."""
+    from core.doc_loader import load_documents
 
-    Mirrors ``index_and_run.load_docs_for_kb`` (including DOCX paragraph + table
-    order extraction) so ``offline-bm25s`` runs without FAISS and without
-    mutating ``app_config.json``.
-    """
-    docs: List[Dict[str, str]] = []
-    base = data_dir if kb == "default" else data_dir / kb
-    if not base.exists():
-        return docs
-
-    for path in sorted(glob.glob(str(base / "**/*"), recursive=True)):
-        if os.path.isdir(path):
-            continue
-        ext = path.lower().rsplit(".", 1)[-1] if "." in path else ""
-        text = ""
-        if ext in ("txt", "md"):
-            text = Path(path).read_text(encoding="utf-8", errors="ignore")
-        elif ext == "docx":
-            try:
-                from docx import Document
-                from docx.oxml.table import CT_Tbl
-                from docx.oxml.text.paragraph import CT_P
-                from docx.table import Table
-                from docx.text.paragraph import Paragraph
-
-                doc = Document(path)
-                parts: List[str] = []
-                for child in doc.element.body.iterchildren():
-                    if isinstance(child, CT_P):
-                        para_text = Paragraph(child, doc).text
-                        if para_text and para_text.strip():
-                            parts.append(para_text)
-                    elif isinstance(child, CT_Tbl):
-                        table = Table(child, doc)
-                        for row in table.rows:
-                            seen_tc = set()
-                            cell_texts: List[str] = []
-                            for cell in row.cells:
-                                if id(cell._tc) in seen_tc:
-                                    continue
-                                seen_tc.add(id(cell._tc))
-                                cleaned = " ".join(cell.text.split())
-                                if cleaned:
-                                    cell_texts.append(cleaned)
-                            if cell_texts:
-                                parts.append(" | ".join(cell_texts))
-                text = "\n".join(parts)
-            except Exception as exc:
-                print(f"[WARN] Failed to read DOCX {path}: {exc}", file=sys.stderr)
-                continue
-        elif ext == "pdf":
-            try:
-                import pypdf
-
-                pdf = pypdf.PdfReader(path)
-                text = "\n".join(page.extract_text() or "" for page in pdf.pages)
-            except Exception as exc:
-                print(f"[WARN] Failed to read PDF {path}: {exc}", file=sys.stderr)
-                continue
-        else:
-            continue
-        docs.append({"path": path, "text": text})
-    return docs
+    return load_documents(data_dir if kb == "default" else data_dir / kb)
 
 
 def _hash_token(token: str, dim: int) -> Tuple[int, float]:
@@ -642,6 +581,10 @@ def _evaluate_profile(
     }
 
 
+def _fmt_optional(value: Optional[float]) -> str:
+    return "n/a" if value is None else f"{value:.4f}"
+
+
 def _render_markdown(payload: Dict[str, Any]) -> str:
     lines = [
         f"# v7 Benchmark Report ({payload['mode']})",
@@ -661,7 +604,7 @@ def _render_markdown(payload: Dict[str, Any]) -> str:
             f"| `{name}` | {s['top1_source_hit']:.4f} | {s['top3_source_hit']:.4f} | "
             f"{s['article_hit']:.4f} | {s['mrr']:.4f} | {s['citation_valid']:.4f} | "
             f"{s['must_contain_pass']:.4f} | {s['must_not_contain_pass']:.4f} | "
-            f"{s.get('top1_must_not_contain_pass', 0.0):.4f} | {s['not_found_pass']:.4f} | "
+            f"{s.get('top1_must_not_contain_pass', 0.0):.4f} | {_fmt_optional(s['not_found_pass'])} | "
             f"{s['errors']} | {t['reranker_skip_rate']:.4f} | {t['parent_expanded_cases']} | "
             f"{t['latency_p50_ms']:.2f} | {t['latency_p95_ms']:.2f} | "
             f"{t['rss_peak_mb']:.2f} | {t['rss_delta_mb']:.2f} |"

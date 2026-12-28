@@ -56,18 +56,18 @@ class TestContextBudgetTightened(unittest.TestCase):
         RAGConfig._instance = None
 
     @patch.dict("os.environ", {}, clear=False)
-    def test_qwen3_max_passages_is_3(self):
-        """Qwen3 budget should cap at 3 passages (down from 4)."""
+    def test_qwen3_max_passages_is_4(self):
+        """Four passages; they are packed whole, best first."""
         config = get_config()
         budget = config.get_context_budget_for_model("Qwen3-1.7B-Q4_K_M.gguf")
-        self.assertEqual(budget["max_passages"], 3)
+        self.assertEqual(budget["max_passages"], 4)
 
     @patch.dict("os.environ", {}, clear=False)
-    def test_qwen3_max_context_tokens_is_1200(self):
-        """Qwen3 budget should use 1200 tokens (down from 1500)."""
+    def test_qwen3_max_context_tokens_is_1400(self):
+        """1400 estimated tokens (len/3) is about 1200 real Qwen3.5 tokens."""
         config = get_config()
         budget = config.get_context_budget_for_model("Qwen3-1.7B-Q4_K_M.gguf")
-        self.assertEqual(budget["max_context_tokens"], 1200)
+        self.assertEqual(budget["max_context_tokens"], 1400)
 
 
 class TestDebugVerbosityDefault(unittest.TestCase):
