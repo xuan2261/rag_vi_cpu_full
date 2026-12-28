@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Automated pre-flight, BM25S rebuild, 68-case full benchmark, and live smoke
-    verifier for HVHQ RAG v7.1 on Windows LAN 8 GB RAM (CPU-only, Zero-PyTorch).
+    verifier for HVHQ RAG v7.2 on Windows LAN 8 GB RAM (CPU-only, Zero-PyTorch).
 
 .DESCRIPTION
     1. Checks system RAM and physical CPU cores.
@@ -14,9 +14,9 @@
 [CmdletBinding()]
 param(
     [string]$LlamaServerExe = ".\bin\llama-server.exe",
-    [string]$GgufModel = ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf",
-    [string]$EmbModelDir = ".\models\embedding\vietnamese-bi-encoder-onnx",
-    [string]$RerankerModelDir = ".\models\reranker\bge-reranker-v2-m3-onnx",
+    [string]$GgufModel = ".\models\model\Qwen3.5-2B-Q4_K_M.gguf",
+    [string]$EmbModelDir = ".\models\embedding\bekko-embedding-v1-a25m",
+    [string]$RerankerModelDir = ".\models\reranker\gte-multilingual-reranker-base",
     [string[]]$Kbs = @("daotao", "chucdanh"),
     [string]$Profiles = "hybrid_rerank,hybrid_fast_path,parent_child_fast_path",
     [string]$ServerUrl = "http://127.0.0.1:8000",
@@ -65,7 +65,7 @@ function Resolve-RepoPath {
 
 Push-Location $RepoRoot
 try {
-    Write-Host "=== HVHQ RAG v7.1 Windows 8GB LAN Deployment Verifier ===" -ForegroundColor Cyan
+    Write-Host "=== HVHQ RAG v7.2 Windows 8GB LAN Deployment Verifier ===" -ForegroundColor Cyan
 
     # 1. Hardware & RAM check
     try {
@@ -106,12 +106,13 @@ try {
 
     if (Test-Path -LiteralPath $LlamaFull) {
         $helpText = (& $LlamaFull --help 2>&1) -join "`n"
-        $hasSpecial = $helpText -match "--no-chat-input-special"
-        $hasCtk = $helpText -match "-ctk"
-        if ($hasSpecial -and $hasCtk) {
-            Add-Check -Step "llama-server.exe" -Status "PASS" -Detail "Found with --no-chat-input-special and -ctk"
+        # Every flag start_v7_zero_torch.ps1 passes. One unknown flag makes the server exit.
+        $needed = @("--parallel", "--cache-ram", "--ctx-checkpoints", "--no-chat-input-special", "-ctk", "-ctv")
+        $missing = @($needed | Where-Object { $helpText -notmatch [regex]::Escape($_) })
+        if ($missing.Count -eq 0) {
+            Add-Check -Step "llama-server.exe" -Status "PASS" -Detail "All launcher flags supported"
         } else {
-            Add-Check -Step "llama-server.exe" -Status "WARN" -Detail "Binary found but missing expected flags (special=$hasSpecial, ctk=$hasCtk)"
+            Add-Check -Step "llama-server.exe" -Status "FAIL" -Detail "Update llama.cpp (v1.2.0+); unsupported flags: $($missing -join ', ')"
         }
     } else {
         Add-Check -Step "llama-server.exe" -Status "FAIL" -Detail "Not found: $LlamaFull"

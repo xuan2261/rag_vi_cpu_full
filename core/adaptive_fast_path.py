@@ -9,7 +9,7 @@ from typing import Dict, List, Optional, Tuple
 from core.config_helpers import safe_float
 
 _ARTICLE_RE = re.compile(r"(?<!\w)dieu\s+(\d+[a-z]?)(?!\w)")
-_COMPARISON_KEYWORDS = ("so sanh", "khac nhau", "phan biet", "doi chieu")
+_COMPARISON_KEYWORDS = ("so sanh", "khac nhau", "khac gi", "khac voi", "phan biet", "doi chieu")
 _COMPLEX_INTENTS = ("comparison", "multi_hop")
 
 

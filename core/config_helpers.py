@@ -7,6 +7,11 @@ import os
 from pathlib import Path
 
 
+def first_existing(folder: Path, *names: str) -> str:
+    """Duong dan dau tien ton tai trong folder; khong co thi tra ve ten cuoi (cu nhat)."""
+    return str(next((folder / n for n in names if (folder / n).exists()), folder / names[-1]))
+
+
 def safe_int(env_var: str, default: int, logger=None) -> int:
     """Doc so nguyen tu env var, tra ve default neu loi"""
     try:

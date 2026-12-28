@@ -84,7 +84,8 @@ def test_start_v7_zero_torch_ps1_contract() -> None:
 
     required_tokens = [
         "--no-chat-input-special",
-        "--no-mlock",
+        "--parallel",
+        "--cache-ram",
         "-ctk q8_0",
         "LLM_BACKEND",
         "EMBEDDING_BACKEND",
@@ -94,3 +95,4 @@ def test_start_v7_zero_torch_ps1_contract() -> None:
     ]
     for token in required_tokens:
         assert token in content, f"Missing required token in PS1 launcher: {token}"
+    assert "mlock" not in content, "llama.cpp 1.x exits on --mlock/--no-mlock"

@@ -4,7 +4,7 @@
 
 Hệ thống trợ lý AI hỏi đáp quy chế/văn bản nội bộ, chạy **hoàn toàn offline** trên **CPU**, ưu tiên **tiếng Việt**, tối ưu cho máy văn phòng **Windows 10/11 LAN 8 GB RAM**.
 
-**Phiên bản:** V7.1 | **Cập nhật:** 2026-12-24
+**Phiên bản:** V7.2 | **Cập nhật:** 2026-12-28
 
 ---
 
@@ -13,11 +13,12 @@ Hệ thống trợ lý AI hỏi đáp quy chế/văn bản nội bộ, chạy **
 ### Kiến trúc Zero-PyTorch nhẹ cho CPU 8 GB RAM
 - **ONNX Runtime INT8** ([`core/onnx_embedding.py`](core/onnx_embedding.py), [`core/onnx_reranker.py`](core/onnx_reranker.py)): không cần PyTorch/`transformers`/`FlagEmbedding`; dynamic padding, length-sorted micro-batching (`batch_size=4`), `ORT_SEQUENTIAL`, `allow_spinning="0"`, tự chia `ORT_NUM_THREADS` và cờ Lite `ORT_DISABLE_MEM_ARENA=1`.
 - **BM25S mmap không pickle** ([`core/bm25_index.py`](core/bm25_index.py)): dual-field tokenization tiếng Việt (`đ→d`), `allow_pickle=False`, `mmap=True`, fail-closed qua `ALLOW_LEGACY_BM25_PICKLE=0`.
-- **`llama-server` HTTP sidecar** ([`core/llama_server_client.py`](core/llama_server_client.py)): chạy tách tiến trình khỏi FastAPI, KV cache `q8_0`, `--no-chat-input-special`, `--cache-reuse 256`, `--no-mlock`, `cache_prompt: true`, split `httpx.Timeout`/`Limits`.
+- **`llama-server` HTTP sidecar** ([`core/llama_server_client.py`](core/llama_server_client.py)): chạy tách tiến trình khỏi FastAPI, KV cache `q8_0`, một slot, prompt cache giới hạn 256 MB, tắt chế độ suy luận, `cache_prompt: true`, split `httpx.Timeout`/`Limits`.
 
 ### Chất lượng Retrieval & Chunking 0%-loss
 - **DOCX 0%-loss chunking** ([`core/chunking.py`](core/chunking.py)): giữ bảng biểu, công thức OMML, lời mở đầu, cấu trúc `Chương`/`Mục`/`Điều` (`DEFAULT_CHUNK_SIZE=900`), title-scoped role/rank.
 - **Contextual Indexing mặc định bật** (`CONTEXTUAL_INDEXING_ENABLED=true`): làm giàu metadata khi index mà không làm bẩn nội dung trích dẫn.
+- **Xếp hạng theo cấu trúc** ([`core/structural_search.py`](core/structural_search.py)): tiêu đề Điều là một tín hiệu riêng, câu hỏi nêu số Điều/khoản hoặc hỏi định nghĩa được đưa thẳng về đúng chỗ.
 - **Parent-Child Expansion** ([`core/parent_child_expander.py`](core/parent_child_expander.py)): mở rộng các đoạn con về ngữ cảnh Điều gốc theo truy vấn (`PARENT_CHILD_EXPANSION_ENABLED=true`).
 - **Adaptive Fast-Path** ([`core/adaptive_fast_path.py`](core/adaptive_fast_path.py)): bỏ qua reranker khi kết quả FAISS/BM25/số Điều khớp độ tin cậy cao (`ADAPTIVE_FAST_PATH_ENABLED=true`).
 - **Single query encode & Streaming Cache**: encode truy vấn 1 lần qua `RAGCache` → `resolve_kb` → canonical QA → `hybrid_search`; bật `RAGCache` và `_StreamingSanitizer` trên `/ask/stream`.
@@ -31,22 +32,23 @@ Hệ thống trợ lý AI hỏi đáp quy chế/văn bản nội bộ, chạy **
 
 ---
 
-## Benchmark V7.1 (68 câu — `catalog_v7_extended.json`)
+## Độ chính xác V7.2
 
-Kết quả offline đã kiểm chứng bằng [`scripts/benchmark_v7.py`](scripts/benchmark_v7.py) (`--mode offline-bm25s`, 61 câu dương + 7 câu âm tính):
+Chỉ số chính: **đáp án có nằm trong đoạn văn gửi cho LLM hay không**, đo qua đúng luồng `/ask` ([`scripts/eval_context.py`](scripts/eval_context.py)).
 
-| Profile | Article Hit | MRR | Must Contain | Top1 MustNC | Not Found | P50 / P95 | RSS |
-|---------|-------------|-----|--------------|-------------|-----------|-----------|-----|
-| `bm25s_only` | `0.9344` | `0.8243` | `0.7869` | `0.9836` | `1.0000` | `0.47 / 0.60 ms` | `65.66 MB` |
-| `bm25s_parent_child` | `0.9344` | `0.8270` | `0.8525` | `0.9508` | `1.0000` | `1.90 / 7.17 ms` | `66.27 MB` |
-| `hybrid_fast_path` | **`0.9672`** | **`0.8811`** | **`0.8852`** | `0.9836` | `1.0000` | `2.50 / 3.75 ms` | `66.69 MB` |
+| Bộ câu hỏi | V7.1 | V7.2 |
+|---|--:|--:|
+| Holdout, nửa `test` không dùng khi chỉnh (47 câu) | 53,2% | **85,1%** |
+| Holdout, nửa `dev` (47 câu) | 70,2% | **87,2%** |
+| Golden cũ (61 câu có đáp án) | 73,8% | **88,5%** |
+
+Số này đo **không có model embedding và reranker thật** (thay bằng TF-IDF băm), nên là mức sàn của phần tìm kiếm, chưa phải chất lượng câu trả lời. Con số 96,7% của V7.1 đo trên bộ câu đã dùng để viết luật và không đi qua bước cắt ngữ cảnh.
 
 ```bash
-# Chạy lại benchmark offline
-python scripts/benchmark_v7.py --mode offline-bm25s --no-write
-
-# Chạy benchmark đầy đủ trên máy đích (có ONNX + llama-server)
-python scripts/benchmark_v7.py --mode full --catalog tests/_golden/rag_accuracy/catalog_v7_extended.json
+python scripts/eval_context.py                      # không cần model
+python scripts/download_models.py --profile compare # máy có mạng
+python scripts/eval_context.py --emb models/embedding/bekko-embedding-v1-a25m --emb models/embedding/bge-m3 \
+    --reranker none --reranker models/reranker/gte-multilingual-reranker-base
 ```
 
 ---
@@ -79,9 +81,9 @@ copy .env.example .env
 ```
 
 Chuẩn bị:
-- `bin\llama-server.exe` + `models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf` (khuyến nghị 8 GB RAM) hoặc `Qwen2.5-3B-Instruct-Q4_K_M.gguf`
-- `models\embedding\vietnamese-bi-encoder-onnx\` (`model_quantized.onnx` + `tokenizer.json`)
-- `models\reranker\bge-reranker-v2-m3-onnx\` (`model_quantized.onnx` + `tokenizer.json`)
+- `bin\llama-server.exe` + `models\model\Qwen3.5-2B-Q4_K_M.gguf` (khuyến nghị 8 GB RAM) hoặc `Qwen2.5-3B-Instruct-Q4_K_M.gguf`
+- `models\embedding\bekko-embedding-v1-a25m\` (`model_quantized.onnx` + `tokenizer.json`)
+- `models\reranker\gte-multilingual-reranker-base\` (`model_quantized.onnx` + `tokenizer.json`)
 
 ### 4. Rebuild `.bm25s`, kiểm tra & khởi chạy
 
@@ -89,16 +91,16 @@ Chuẩn bị:
 # Kiểm tra môi trường, rebuild .bm25s và chạy benchmark 68 câu
 .\scripts\verify_v7_deploy.ps1 `
   -LlamaServerExe ".\bin\llama-server.exe" `
-  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
-  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
-  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+  -GgufModel ".\models\model\Qwen3.5-2B-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\bekko-embedding-v1-a25m" `
+  -RerankerModelDir ".\models\reranker\gte-multilingual-reranker-base"
 
 # Khởi chạy llama-server sidecar + FastAPI (http://localhost:8000)
 .\scripts\start_v7_zero_torch.ps1 `
   -LlamaServerExe ".\bin\llama-server.exe" `
-  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
-  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
-  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+  -GgufModel ".\models\model\Qwen3.5-2B-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\bekko-embedding-v1-a25m" `
+  -RerankerModelDir ".\models\reranker\gte-multilingual-reranker-base"
 ```
 
 Chạy thủ công (dev / Linux):
@@ -227,6 +229,7 @@ docker-compose --profile monitoring up -d
 
 | Version | Date | Highlights |
 |---------|------|------------|
+| **7.2.0** | 2026-12-28 | Sửa lỗi khiến `llama-server` không khởi động, đổi embedding mặc định, xếp hạng theo tiêu đề Điều, giữ công thức Word, bộ đánh giá holdout. Xem [docs/AUDIT_V7.2.md](docs/AUDIT_V7.2.md) |
 | **7.1.0** | 2026-12-24 | Batch 4: runtime/lock fixes, **96.72% Article Hit / 0.8811 MRR** (68 câu), ONNX/CPU turbo, security/Dockerfile Zero-PyTorch, `verify_v7_deploy.ps1` & `DEPLOY_WINDOWS_8GB_V7.md` (PR #2) |
 | **7.0.0** | 2026-12-23 | Batches 1–3: 8 GB RAM defaults, DOCX 0%-loss chunking, Zero-PyTorch ONNX INT8, BM25S mmap, `llama-server`, single query encode, Parent-Child & Adaptive Fast-Path |
 | **2.5.8** | 2026-06-12 | Subsection rules YAML, sync `/ask` timing metrics, retry optimization |

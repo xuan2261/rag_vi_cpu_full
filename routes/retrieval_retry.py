@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import os
 
 
 _SCORE_FIELD_PRIORITY = ("rerank_score", "score", "rrf_score")
@@ -146,7 +147,8 @@ def run_standard_retrieval(req, state, q_norm, index, bm25, chunks, emb_model,
     base_fetch_top_k = min(eff_top_k * 3, config.RERANKER_MAX_CANDIDATES)
     fetch_top_k = base_fetch_top_k
     pool = state.hybrid_pool
-    alpha = pipe_cfg.get("alpha")
+    # Per-query alpha is a default; an operator who sets HYBRID_ALPHA means it.
+    alpha = config.HYBRID_ALPHA if os.environ.get("HYBRID_ALPHA", "").strip() else pipe_cfg.get("alpha")
     bm25_boost = None
 
     if profile:

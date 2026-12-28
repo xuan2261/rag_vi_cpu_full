@@ -79,7 +79,7 @@ rules:
   - id: skip-retake-without-retake-signals
     action: skip
     query_all: ["thi lai"]
-    query_none: ["tu nguyen", "hoc bu", "hoc tang cuong", "le phi"]
+    query_none: ["tu nguyen", "hoc bu", "hoc tang cuong", "le phi", "tien", "dong phi", "nop"]
     text_none:
       - "sau khi hoc xong moi hoc phan"
       - "du thi hai lan"
@@ -89,7 +89,7 @@ rules:
   - id: skip-retake-voluntary-noise
     action: skip
     query_all: ["thi lai"]
-    query_none: ["tu nguyen", "hoc bu", "hoc tang cuong", "le phi"]
+    query_none: ["tu nguyen", "hoc bu", "hoc tang cuong", "le phi", "tien", "dong phi", "nop"]
     text_any: ["hoc bu", "hoc tang cuong", "dang ki tu nguyen", "nop le phi", "lay thu bu chi"]
 
   - id: skip-course-exam-without-eligibility-signals

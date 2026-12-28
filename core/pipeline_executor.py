@@ -111,6 +111,11 @@ def adaptive_passage_selection(
     if len(passages) <= min_passages:
         return passages
 
+    if not any("rerank_score" in p or "score" in p for p in passages):
+        # Reranker off or missing: only RRF ranks exist and they carry no
+        # confidence, so there is nothing to cut on.
+        return passages
+
     top_score = passages[0].get("rerank_score", passages[0].get("score", 0))
     if top_score <= 0:
         return passages[:min_passages]
@@ -221,6 +226,15 @@ def hybrid_search(
         rag_logger.step_debugging("Embedding cache MISS - computed and stored")
     embed_time = rag_logger.end_timer("embedding_encode", log_result=False)
 
+    index_dim = getattr(index, "d", None)
+    if isinstance(index_dim, int) and index_dim != q_emb.shape[1]:
+        # The search below would fail and quietly continue with BM25 only.
+        rag_logger.error(
+            "RETRIEVAL",
+            f"Index {index_dim} chiều nhưng model embedding {q_emb.shape[1]} chiều: đã đổi model mà "
+            "chưa build lại index. Đang chỉ tìm theo từ khóa. Hãy build lại KB này.",
+        )
+
     bm25_time = 0
     if use_parallel:
         rag_logger.start_timer("parallel_search")
@@ -314,6 +328,13 @@ def hybrid_search(
         for cid in ids
     }
 
+    # Third signal: article titles. Sibling articles share almost the same body,
+    # so the title is often the only thing that tells them apart.
+    from core.structural_search import pinned_ids, title_scores
+    for cid, fit in title_scores(q_norm, chunks).items():
+        scores[cid] = scores.get(cid, 0.0) + _cfg.TITLE_WEIGHT * fit / (rrf_k + 1)
+    ids = set(scores)
+
     # Post-filter by role (soft multipliers so reranker retains final authority).
     # Skip on comparison / multi-hop queries so competing roles are never penalized.
     from core.adaptive_fast_path import is_complex_or_comparison_query
@@ -371,6 +392,13 @@ def hybrid_search(
         ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
         top = _select_with_article_cap(ranked, chunks, top_k, max_per_article=2)
 
+    # "Điều 45 quy định gì?" / "X là gì?" name their own answer: put it first.
+    referenced = pinned_ids(q_norm, chunks)[:top_k]
+    if referenced:
+        best = max((sc for _, sc in top), default=1.0)
+        pinned = [(cid, best * (1.5 - 0.01 * pos)) for pos, cid in enumerate(referenced)]
+        top = (pinned + [entry for entry in top if entry[0] not in set(referenced)])[:top_k]
+
     items = []
     for i, final_sc in top:
         if i < len(chunks):
@@ -396,7 +424,7 @@ def hybrid_search(
 
     titles = [(i, nice_title(chunks[i]["meta"]["source"])) for i, _ in top if i < len(chunks)]
     rag_logger.retrieval_performance(
-        f"hybrid_selected={[(i, round(scores[i], 4)) for i, _ in top]} | titles={titles}"
+        f"hybrid_selected={[(i, round(sc, 4)) for i, sc in top]} | titles={titles}"
     )
     rag_logger.timing_benchmark(
         f"Retrieval timing - embed={embed_time:.3f}s bm25={bm25_time:.3f}s total={t3 - t0:.3f}s"

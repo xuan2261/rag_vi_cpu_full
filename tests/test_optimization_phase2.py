@@ -23,8 +23,8 @@ class TestContextBudgetForModel(unittest.TestCase):
         """Qwen3 model should get restricted context budget."""
         config = RAGConfig()
         budget = config.get_context_budget_for_model("models/qwen3-1.7b-Q4_K_M.gguf")
-        self.assertEqual(budget["max_context_tokens"], 1200)
-        self.assertEqual(budget["max_passages"], 3)
+        self.assertEqual(budget["max_context_tokens"], 1400)
+        self.assertEqual(budget["max_passages"], 4)
 
     def test_default_budget(self):
         """Unknown model should get default budget."""
@@ -43,7 +43,7 @@ class TestContextBudgetForModel(unittest.TestCase):
         """Model matching should be case-insensitive."""
         config = RAGConfig()
         budget = config.get_context_budget_for_model("models/QWEN3-1.7B.gguf")
-        self.assertEqual(budget["max_context_tokens"], 1200)
+        self.assertEqual(budget["max_context_tokens"], 1400)
 
 
 class TestFormatContextWithMaxPassages(unittest.TestCase):

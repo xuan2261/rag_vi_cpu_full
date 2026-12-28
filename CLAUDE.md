@@ -14,6 +14,9 @@ python index_and_run.py --build-index --kb default
 # Offline V7.1 benchmark (68-case catalog_v7_extended.json)
 python scripts/benchmark_v7.py --mode offline-bm25s --no-write
 
+# Does the final LLM context contain the answer? (tune on --tag dev only)
+python scripts/eval_context.py --tag dev
+
 # Lightweight Zero-PyTorch install (recommended for 8 GB RAM CPU)
 pip install -r requirements-zero-torch.txt
 
@@ -42,6 +45,9 @@ Key V7.1 modules:
 - `core/onnx_reranker.py` (109 LOC) — `OnnxInt8Reranker` (length-sorted micro-batching, `batch_size=4`).
 - `core/bm25_index.py` (157 LOC) — `BM25SIndex` (`bm25s`, mmap, `allow_pickle=False`), `tokenize_vi_dual` (`đ→d`).
 - `core/llama_server_client.py` (233 LOC) — `LlamaServerClient` (`cache_prompt: True`, split `httpx.Timeout`/`Limits`), `build_llama_server_command`, `validate_llama_server_url()`.
+- `core/structural_search.py` — title scores, "Điều N"/khoản lookup, definition lookup.
+- `core/doc_loader.py` — the only document reader (index and benchmarks); keeps OMML equations.
+- `core/onnx_model_files.py` — picks the ONNX build, pooling, query/document prompts.
 - `core/parent_child_expander.py` (292 LOC) — query-aware `expand_to_parent_articles`.
 - `core/adaptive_fast_path.py` (163 LOC) — `evaluate_fast_path`, `apply_fast_path_scores`.
 - `core/config_helpers.py` (93 LOC) — `safe_*` parsers and `resolve_model_profile_target()`.

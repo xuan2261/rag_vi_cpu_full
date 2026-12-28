@@ -4,6 +4,37 @@ Tất cả các thay đổi đáng chú ý của dự án được ghi lại tro
 
 ---
 
+## [7.2.0] - 2026-12-28
+
+Chi tiết và bằng chứng: [AUDIT_V7.2.md](AUDIT_V7.2.md).
+
+### Fixed
+- `llama-server` không khởi động với llama.cpp 1.2.0 do cờ `--no-mlock` đã bị bỏ.
+- `llama-server` chạy mặc định 4 slot và prompt cache 8 GB; nay 1 slot, 256 MB.
+- Qwen3.5 mở `<think>` dù prompt có `/no_think`; nay tắt qua `chat_template_kwargs`.
+- `ORT_NUM_THREADS` và đường dẫn model của launcher bị bỏ qua; `HYBRID_ALPHA` không có tác dụng.
+- Công thức OMML trong Word bị mất khi index.
+- Bộ lọc theo ngạch loại nhầm Điều đúng; luật từ khóa có thể làm ngữ cảnh rỗng.
+- Đoạn văn vừa mở rộng lại bị cắt đều; không có reranker thì chỉ còn 2 đoạn.
+- Cache ngữ nghĩa có thể trả câu "giảng viên chính" cho câu hỏi "giảng viên cao cấp".
+- Chỉ số "Not Found 100%" luôn đúng dù hệ thống trả gì; nay chỉ tính khi có câu trả lời.
+
+### Added
+- `core/structural_search.py`, `core/doc_loader.py`, `core/onnx_model_files.py`.
+- `scripts/eval_context.py`, `scripts/download_models.py`, bộ `catalog_holdout.json` (102 câu).
+- BM25 thêm bigram âm tiết; index cũ vẫn đọc được bằng tokenizer cũ.
+
+### Changed
+- Embedding mặc định: `bekko-embedding-v1-a25m`; reranker: `gte-multilingual-reranker-base`. Model cũ vẫn dùng nếu chưa tải model mới.
+
+### Removed
+- `scripts/download_vietnamese_model.py`, thay bằng `scripts/download_models.py`.
+
+### Nâng cấp
+Build lại index của mọi KB (đổi cách đọc Word, BM25 và embedding).
+
+---
+
 ## [7.1.0] - 2026-12-24
 
 Merged via **PR #2** (`feat/v7-foundation-fixes` → `master`, commit `bdd641e`).

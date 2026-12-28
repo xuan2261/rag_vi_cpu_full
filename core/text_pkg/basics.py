@@ -54,6 +54,16 @@ def tokenize_vi_dual(s: str) -> List[str]:
     return out
 
 
+def tokenize_vi_bigram(s: str) -> List[str]:
+    """Dual tokens plus folded syllable bigrams.
+
+    Most Vietnamese words are two syllables ("học viên", "học phần"), so bigrams
+    give BM25 word-level matching without a segmentation model.
+    """
+    folded = [_normalize_vi_for_match(tok) for tok in tokenize_vi(s)]
+    return tokenize_vi_dual(s) + [f"{a}_{b}" for a, b in zip(folded, folded[1:])]
+
+
 def estimate_tokens(text: str) -> int:
     """Rough estimate: 1 token ~ 3 chars for Vietnamese."""
     if not text:
@@ -81,6 +91,7 @@ __all__ = [
     "normalize_text",
     "tokenize_vi",
     "tokenize_vi_dual",
+    "tokenize_vi_bigram",
     "_normalize_vi_for_match",
     "estimate_tokens",
     "nice_title",

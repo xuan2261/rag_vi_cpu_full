@@ -53,6 +53,8 @@ Các biến dưới đây được đọc trực tiếp trong [`core/config_valu
 | `RATE_LIMIT_ASK_WINDOW_SEC` | `5.0` | Cửa sổ rate-limit cho `/ask` và `/ask/stream` |
 | `HYBRID_ALPHA` | `0.65` | Tỷ trọng FAISS trong hybrid score (`0..1`) |
 | `BM25_BOOST` | `1.0` | Hệ số tăng/giảm điểm BM25 |
+| `TITLE_WEIGHT` | `0.4` | Trọng số xếp hạng theo tiêu đề Điều (`0` = tắt) |
+| `LLM_ENABLE_THINKING` | `0` | `1` = cho phép model suy luận trước khi trả lời (chậm trên CPU) |
 | `HYBRID_POOL` | `50` | Số candidate mỗi nguồn trước lọc/rerank |
 | `USE_RAG_FUSION` | `false` | Bật RAG Fusion nhiều biến thể query |
 | `RRF_K` | `60` | Hằng số Reciprocal Rank Fusion |

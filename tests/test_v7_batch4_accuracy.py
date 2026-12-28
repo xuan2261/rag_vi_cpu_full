@@ -333,7 +333,7 @@ def test_kept_items_out_aligns_citations_end_to_end(monkeypatch):
         def info(self, *a, **k): pass
 
     scored_items = [
-        {**it, "rerank_score": 0.95 - idx * 0.02}
+        {**it, "rerank_score": 0.80 + idx * 0.02}
         for idx, it in enumerate(items)
     ]
     state = types.SimpleNamespace(

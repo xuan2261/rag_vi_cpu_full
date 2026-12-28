@@ -1,0 +1,2274 @@
+[
+ {
+  "id": "holdout_daotao_01",
+  "kb": "daotao",
+  "question": "Bị ốm không đi thi học phần được thì có được thi bù không?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 9"
+  ],
+  "must_contain": [
+   "thi bù"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 9"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_02",
+  "kb": "daotao",
+  "question": "Điểm học phần 6,5 thì xếp loại gì?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 9"
+  ],
+  "must_contain": [
+   "Từ 5,0 đến 6,9 điểm: Trung bình"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 9"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_03",
+  "kb": "daotao",
+  "question": "Đề thi trắc nghiệm phải có mấy mã đề, mỗi mã bao nhiêu câu?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 10"
+  ],
+  "must_contain": [
+   "04 mã đề",
+   "40 câu hỏi"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 10"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_04",
+  "kb": "daotao",
+  "question": "Mỗi phòng thi cần mấy cán bộ coi thi?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 11"
+  ],
+  "must_contain": [
+   "02 cán bộ coi thi"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 11"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_05",
+  "kb": "daotao",
+  "question": "Hai giảng viên chấm lệch nhau hơn 1 điểm thì xử lý sao?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 11"
+  ],
+  "must_contain": [
+   "chênh lệch từ 1,0 điểm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 11"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_06",
+  "kb": "daotao",
+  "question": "Thi vấn đáp thì học viên được chuẩn bị bao nhiêu phút?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 11"
+  ],
+  "must_contain": [
+   "20 phút"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 11"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_07",
+  "kb": "daotao",
+  "question": "Được giải khuyến khích Olympic thì được quy đổi mấy điểm?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 13"
+  ],
+  "must_contain": [
+   "8,5"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 13"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_08",
+  "kb": "daotao",
+  "question": "Có chứng chỉ ngoại ngữ quốc tế rồi thì có phải học tiếng Anh nữa không?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 13"
+  ],
+  "must_contain": [
+   "chứng chỉ ngoại ngữ quốc tế"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 13"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_09",
+  "kb": "daotao",
+  "question": "Làm sao để được danh hiệu học viên xuất sắc năm học?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 14"
+  ],
+  "must_contain": [
+   "Học viên xuất sắc năm học",
+   "Điểm rèn luyện đạt loại tốt"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 14"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_10",
+  "kb": "daotao",
+  "question": "Khi nào thì học viên bị lưu ban?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 15"
+  ],
+  "must_contain": [
+   "Học viên phải lưu ban nếu"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 15"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_11",
+  "kb": "daotao",
+  "question": "Được lưu ban tối đa mấy năm?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 15"
+  ],
+  "must_contain": [
+   "không quá một năm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 15"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_12",
+  "kb": "daotao",
+  "question": "Ai làm chủ tịch hội đồng xét thôi học?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 16"
+  ],
+  "must_contain": [
+   "Chủ tịch: Giám đốc Học viện"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 16"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_13",
+  "kb": "daotao",
+  "question": "Học viên có được mang đồng hồ thông minh vào phòng thi không?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 17"
+  ],
+  "must_contain": [
+   "đồng hồ có chức năng nghe"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 17"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_14",
+  "kb": "daotao",
+  "question": "Nhờ người khác thi hộ thì bị xử lý thế nào?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 18"
+  ],
+  "must_contain": [
+   "thi hộ",
+   "cảnh cáo"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 18"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_15",
+  "kb": "daotao",
+  "question": "Nhìn bài bạn bị trừ bao nhiêu phần trăm điểm?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 18"
+  ],
+  "must_contain": [
+   "Trừ 25%"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 18"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_16",
+  "kb": "daotao",
+  "question": "Có những hình thức thực tập nào?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 19"
+  ],
+  "must_contain": [
+   "Thực tập năm học",
+   "Thực tập tốt nghiệp"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 19"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_17",
+  "kb": "daotao",
+  "question": "Phòng nào lo xăng dầu cho tàu đi thực tập?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 48"
+  ],
+  "must_contain": [
+   "Bảo đảm nhiên liệu"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 48"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_18",
+  "kb": "daotao",
+  "question": "Đang đi thực tập mà nhà có người mất thì học viên phải làm gì?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 22"
+  ],
+  "must_contain": [
+   "báo cáo chỉ huy đoàn thực tập"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 22"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_19",
+  "kb": "daotao",
+  "question": "Bị đình chỉ thực tập tốt nghiệp thì có được thi tốt nghiệp không?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 23"
+  ],
+  "must_contain": [
+   "không được dự thi tốt nghiệp"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 23"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_20",
+  "kb": "daotao",
+  "question": "Điểm thực tập được chấm theo những tiêu chí nào?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 24"
+  ],
+  "must_contain": [
+   "tối đa 8,0 điểm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 24"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_21",
+  "kb": "daotao",
+  "question": "Bị kỷ luật cảnh cáo năm cuối có được thi tốt nghiệp không?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 25"
+  ],
+  "must_contain": [
+   "từ mức cảnh cáo trở lên"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 25"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_22",
+  "kb": "daotao",
+  "question": "Thay đổi môn thi tốt nghiệp thì phải báo cho học viên trước khi nào?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 26"
+  ],
+  "must_contain": [
+   "đầu học kì cuối"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 26"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_23",
+  "kb": "daotao",
+  "question": "Trình bày khóa luận tối đa bao nhiêu phút?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 27"
+  ],
+  "must_contain": [
+   "không quá 20 phút"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 27"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_24",
+  "kb": "daotao",
+  "question": "Phải nộp khóa luận trước ngày bảo vệ mấy ngày?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 27"
+  ],
+  "must_contain": [
+   "10 ngày"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 27"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_25",
+  "kb": "daotao",
+  "question": "Hội đồng thi tốt nghiệp có ít nhất mấy người?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 28"
+  ],
+  "must_contain": [
+   "ít nhất là 5 người"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 28"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_26",
+  "kb": "daotao",
+  "question": "Học viên nước ngoài có học chung lớp với học viên Việt Nam không?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 37"
+  ],
+  "must_contain": [
+   "không học chung"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 37"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_27",
+  "kb": "daotao",
+  "question": "Học viên quốc tế được lưu ban mấy lần?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 39"
+  ],
+  "must_contain": [
+   "lưu ban một năm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 39"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_28",
+  "kb": "daotao",
+  "question": "Học viên quốc tế vi phạm kỷ luật bị xử lý theo các hình thức nào?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 40"
+  ],
+  "must_contain": [
+   "Khiển trách"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 40"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_29",
+  "kb": "daotao",
+  "question": "Tổ thanh tra có những quyền hạn gì?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 42"
+  ],
+  "must_contain": [
+   "đình chỉ hoặc đề nghị thay đổi"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 42"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_30",
+  "kb": "daotao",
+  "question": "Bao lâu thì kiểm tra định kỳ công tác giáo dục đào tạo một lần?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 43"
+  ],
+  "must_contain": [
+   "06 tháng/lần"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 43"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_31",
+  "kb": "daotao",
+  "question": "Muốn phúc khảo bài thi thì gửi đơn cho ai, trong bao nhiêu ngày?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 45"
+  ],
+  "must_contain": [
+   "15 ngày"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 45"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_32",
+  "kb": "daotao",
+  "question": "Dùng bằng giả để xét tuyển thì bị gì?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 45"
+  ],
+  "must_contain": [
+   "buộc thôi học"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 45"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_33",
+  "kb": "daotao",
+  "question": "Sổ gốc cấp bằng tốt nghiệp được lưu bao lâu?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 46"
+  ],
+  "must_contain": [
+   "vĩnh viễn"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 46"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_34",
+  "kb": "daotao",
+  "question": "Báo cáo kết quả học tập khóa học phải nộp chậm nhất khi nào?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 47"
+  ],
+  "must_contain": [
+   "05 ngày"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 47"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_35",
+  "kb": "daotao",
+  "question": "Phòng nào quản lý và cấp phát bằng tốt nghiệp?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 48"
+  ],
+  "must_contain": [
+   "lưu trữ bằng tốt nghiệp"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 48"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_36",
+  "kb": "daotao",
+  "question": "Thi lại có phải nộp tiền không?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 49"
+  ],
+  "must_contain": [
+   "phải nộp lệ phí để trả cho công tác tổ chức thi"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 49"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_37",
+  "kb": "daotao",
+  "question": "Quy chế này thay thế cho văn bản nào?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 50"
+  ],
+  "must_contain": [
+   "1300/QĐ-HV"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 50"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_38",
+  "kb": "daotao",
+  "question": "Giờ tự học có được dùng vào việc khác không?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 6"
+  ],
+  "must_contain": [
+   "khi được sự đồng ý của Thủ trưởng"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 6"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_39",
+  "kb": "daotao",
+  "question": "Học online có được không, cần điều kiện gì?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 6"
+  ],
+  "must_contain": [
+   "trực tuyến",
+   "bảo mật"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 6"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_40",
+  "kb": "daotao",
+  "question": "Chưa đạt chuẩn ngoại ngữ đầu vào thì phải làm sao?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 7"
+  ],
+  "must_contain": [
+   "Học tăng cường"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 7"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_41",
+  "kb": "daotao",
+  "question": "Quy chế này áp dụng cho những đối tượng nào?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 2"
+  ],
+  "must_contain": [
+   "liên thông đại học"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 2"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_42",
+  "kb": "daotao",
+  "question": "hoc vien bi buoc thoi hoc trong truong hop nao",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 15"
+  ],
+  "must_contain": [
+   "Học viên buộc phải thôi học nếu"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 15"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_43",
+  "kb": "daotao",
+  "question": "xin bao luu ket qua hoc tap thi can gi",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 15"
+  ],
+  "must_contain": [
+   "xin nghỉ học tạm thời và bảo lưu"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 15"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_44",
+  "kb": "daotao",
+  "question": "bao lau thi co diem hoc phan",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 11"
+  ],
+  "must_contain": [
+   "07 ngày làm việc"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 11"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_45",
+  "kb": "daotao",
+  "question": "Điều 45 quy định về vấn đề gì?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 45"
+  ],
+  "must_contain": [
+   "Khiếu nại, tố cáo"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 45"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_46",
+  "kb": "daotao",
+  "question": "Nội dung khoản 2 Điều 13 là gì?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 13"
+  ],
+  "must_contain": [
+   "Miễn tham gia kì thi đánh giá năng lực ngoại ngữ đầu ra"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 13"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_daotao_47",
+  "kb": "daotao",
+  "question": "Điều 20 nói về nhiệm vụ của ai?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 20"
+  ],
+  "must_contain": [
+   "Phòng Đào tạo"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 20"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_daotao_48",
+  "kb": "daotao",
+  "question": "Công thức tính điểm trung bình tốt nghiệp B là gì?",
+  "answerable": true,
+  "expected_sources": [
+   "QuyCheDaoTaoDaiHoc_HVHQ.docx"
+  ],
+  "expected_articles": [
+   "Điều 30"
+  ],
+  "must_contain": [
+   "∑"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 30"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_01",
+  "kb": "chucdanh",
+  "question": "Bác sĩ chính cần bằng cấp gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 95"
+  ],
+  "must_contain": [
+   "bác sĩ chuyên khoa cấp I hoặc thạc sĩ y học"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 95"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_02",
+  "kb": "chucdanh",
+  "question": "Muốn lên bác sĩ cao cấp phải giữ ngạch bác sĩ chính bao nhiêu năm?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 96"
+  ],
+  "must_contain": [
+   "Bác sĩ chính tối thiểu 06 năm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 96"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_03",
+  "kb": "chucdanh",
+  "question": "Dược sĩ mới vào nghề cần tiêu chuẩn gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 97"
+  ],
+  "must_contain": [
+   "đại học dược"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 97"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_04",
+  "kb": "chucdanh",
+  "question": "Điều kiện ngoại ngữ của dược sĩ chính?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 98"
+  ],
+  "must_contain": [
+   "bậc 3"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 98"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_05",
+  "kb": "chucdanh",
+  "question": "Phóng viên cao cấp cần những điều kiện gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 81"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 81"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_06",
+  "kb": "chucdanh",
+  "question": "Tiêu chuẩn của phóng viên chính",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 80"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 80"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_07",
+  "kb": "chucdanh",
+  "question": "Nhạc trưởng cần bằng cấp gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 34"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 34"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_08",
+  "kb": "chucdanh",
+  "question": "Biên đạo múa cao cấp phải có thành tích gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 39"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 39"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_09",
+  "kb": "chucdanh",
+  "question": "Huấn luyện múa chính giữ ngạch mấy năm?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 41"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 41"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_10",
+  "kb": "chucdanh",
+  "question": "Đạo diễn sân khấu chính cần thành tích gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 44"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 44"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_11",
+  "kb": "chucdanh",
+  "question": "Quay phim chính phải giữ ngạch bao lâu?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 62"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 62"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_12",
+  "kb": "chucdanh",
+  "question": "Họa sĩ thiết kế mỹ thuật điện ảnh cao cấp cần bằng gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 66"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 66"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_13",
+  "kb": "chucdanh",
+  "question": "Biên tập viên chính cần điều kiện gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 68"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 68"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_14",
+  "kb": "chucdanh",
+  "question": "Thư viện viên chính yêu cầu ngoại ngữ bậc mấy?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 74"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 74"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_15",
+  "kb": "chucdanh",
+  "question": "Bảo tàng viên cao cấp giữ ngạch mấy năm?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 72"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 72"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_16",
+  "kb": "chucdanh",
+  "question": "Phát thanh viên cao cấp cần tiêu chuẩn gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 90"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 90"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_17",
+  "kb": "chucdanh",
+  "question": "Biên dịch viên cần trình độ gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 82"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 82"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_18",
+  "kb": "chucdanh",
+  "question": "Thư ký trường quay cần bằng cấp gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 91"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 91"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_19",
+  "kb": "chucdanh",
+  "question": "Giáo viên trường quân sự quân khu cần bằng gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 28"
+  ],
+  "must_contain": [
+   "tốt nghiệp cao đẳng trở lên"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 28"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_20",
+  "kb": "chucdanh",
+  "question": "Giáo viên chính trường trung cấp chuyên nghiệp cần gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 32"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 32"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_21",
+  "kb": "chucdanh",
+  "question": "Giáo viên cao cấp trường quân sự quân đoàn phải có bằng thạc sĩ không?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 30"
+  ],
+  "must_contain": [
+   "Có bằng thạc sĩ trở lên"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 30"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_22",
+  "kb": "chucdanh",
+  "question": "Giảng viên cao cấp Học viện Quốc phòng cần điều kiện gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 18"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 18"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_23",
+  "kb": "chucdanh",
+  "question": "Giảng viên Học viện Quốc phòng có cần chứng chỉ sư phạm không?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 16"
+  ],
+  "must_contain": [
+   "sư phạm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 16"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_24",
+  "kb": "chucdanh",
+  "question": "Giảng viên trường đại học mới vào cần kinh nghiệm bao lâu?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 22"
+  ],
+  "must_contain": [
+   "tối thiểu 01 năm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 22"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_25",
+  "kb": "chucdanh",
+  "question": "Thế nào là tạp chí khoa học trong nước có uy tín?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 3"
+  ],
+  "must_contain": [
+   "mã số chuẩn quốc tế ISSN"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 3"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_26",
+  "kb": "chucdanh",
+  "question": "Tác giả chính là ai?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 3"
+  ],
+  "must_contain": [
+   "người đứng chủ biên"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 3"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_27",
+  "kb": "chucdanh",
+  "question": "Những thứ tiếng nào được tính là ngoại ngữ thông dụng?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 3"
+  ],
+  "must_contain": [
+   "Anh, Nga, Đức, Pháp, Trung Quốc"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 3"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_28",
+  "kb": "chucdanh",
+  "question": "Yêu cầu về đạo đức lối sống là gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 9"
+  ],
+  "must_contain": [
+   "Có phẩm chất đạo đức trong sáng"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 9"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_29",
+  "kb": "chucdanh",
+  "question": "Năm ngoái bị kỷ luật thì có được xét chức danh không?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 5"
+  ],
+  "must_contain": [
+   "không vi phạm kỷ luật từ khiển trách"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 5"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_30",
+  "kb": "chucdanh",
+  "question": "Chuyển từ ngành kỹ sư sang nghiên cứu viên cùng hạng cần điều kiện gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 5"
+  ],
+  "must_contain": [
+   "chức danh ngành khác cùng hạng"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 5"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_31",
+  "kb": "chucdanh",
+  "question": "Nữ bao nhiêu tuổi thì không cần chứng chỉ ngoại ngữ?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 7"
+  ],
+  "must_contain": [
+   "47 tuổi"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 7"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_32",
+  "kb": "chucdanh",
+  "question": "Bài báo trùng nội dung có được tính điểm hai lần không?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 8"
+  ],
+  "must_contain": [
+   "chỉ được tính điểm quy đổi một lần"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 8"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_33",
+  "kb": "chucdanh",
+  "question": "Thông tư này có hiệu lực từ khi nào?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 100"
+  ],
+  "must_contain": [
+   "hiệu lực"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 100"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_34",
+  "kb": "chucdanh",
+  "question": "Ai chịu trách nhiệm thi hành thông tư này?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 101"
+  ],
+  "must_contain": [
+   "chịu trách nhiệm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 101"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_35",
+  "kb": "chucdanh",
+  "question": "tieu chuan bac si cao cap",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 96"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 96"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_36",
+  "kb": "chucdanh",
+  "question": "phong vien can bang cap gi",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 79"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 79"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_37",
+  "kb": "chucdanh",
+  "question": "duoc si chinh giu ngach bao nhieu nam",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 98"
+  ],
+  "must_contain": [
+   "Dược sĩ tối thiểu 09 năm"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 98"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_38",
+  "kb": "chucdanh",
+  "question": "So sánh bằng cấp của bác sĩ chính và dược sĩ chính",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 95",
+   "Điều 98"
+  ],
+  "must_contain": [
+   "bác sĩ chuyên khoa cấp I",
+   "dược sĩ chuyên khoa cấp I"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 95",
+   "Điều 98"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_39",
+  "kb": "chucdanh",
+  "question": "Phóng viên chính khác gì phóng viên cao cấp?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 80",
+   "Điều 81"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 80",
+   "Điều 81"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_40",
+  "kb": "chucdanh",
+  "question": "Nhiệm vụ kỹ thuật là gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 3"
+  ],
+  "must_contain": [
+   "Nhiệm vụ kỹ thuật là các nhiệm vụ"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 3"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_41",
+  "kb": "chucdanh",
+  "question": "Thư ký biên tập cao cấp giữ ngạch bao lâu?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 87"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 87"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_42",
+  "kb": "chucdanh",
+  "question": "Đạo diễn điện ảnh cao cấp cần những thành tích gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 54"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 54"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_43",
+  "kb": "chucdanh",
+  "question": "Chủ nhiệm phim chính cần điều kiện gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 59"
+  ],
+  "must_contain": [],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 59"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_44",
+  "kb": "chucdanh",
+  "question": "Điều 34 quy định chức danh gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 34"
+  ],
+  "must_contain": [
+   "Nhạc trưởng"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 34"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_45",
+  "kb": "chucdanh",
+  "question": "Khoản 2 Điều 11 yêu cầu những gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 11"
+  ],
+  "must_contain": [
+   "Có bằng thạc sĩ"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 11"
+  ],
+  "tags": [
+   "holdout",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_chucdanh_46",
+  "kb": "chucdanh",
+  "question": "Điều 94 quy định gì?",
+  "answerable": true,
+  "expected_sources": [
+   "TieuChuanChucDanhSQKT.docx"
+  ],
+  "expected_articles": [
+   "Điều 94"
+  ],
+  "must_contain": [
+   "Bác sĩ"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [
+   "Điều 94"
+  ],
+  "tags": [
+   "holdout",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_neg_01",
+  "kb": "daotao",
+  "question": "Mức lương của giảng viên Học viện là bao nhiêu?",
+  "answerable": false,
+  "expected_sources": [],
+  "expected_articles": [],
+  "must_contain": [
+   "Không tìm thấy"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [],
+  "tags": [
+   "holdout",
+   "negative",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_neg_02",
+  "kb": "daotao",
+  "question": "Căng tin mở cửa mấy giờ?",
+  "answerable": false,
+  "expected_sources": [],
+  "expected_articles": [],
+  "must_contain": [
+   "Không tìm thấy"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [],
+  "tags": [
+   "holdout",
+   "negative",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_neg_03",
+  "kb": "daotao",
+  "question": "Mật khẩu wifi ký túc xá là gì?",
+  "answerable": false,
+  "expected_sources": [],
+  "expected_articles": [],
+  "must_contain": [
+   "Không tìm thấy"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [],
+  "tags": [
+   "holdout",
+   "negative",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_neg_04",
+  "kb": "daotao",
+  "question": "Điểm chuẩn tuyển sinh năm nay là bao nhiêu?",
+  "answerable": false,
+  "expected_sources": [],
+  "expected_articles": [],
+  "must_contain": [
+   "Không tìm thấy"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [],
+  "tags": [
+   "holdout",
+   "negative",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_neg_05",
+  "kb": "chucdanh",
+  "question": "Phi công cần tiêu chuẩn sức khỏe gì?",
+  "answerable": false,
+  "expected_sources": [],
+  "expected_articles": [],
+  "must_contain": [
+   "Không tìm thấy"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [],
+  "tags": [
+   "holdout",
+   "negative",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_neg_06",
+  "kb": "chucdanh",
+  "question": "Phụ cấp thâm niên được tính thế nào?",
+  "answerable": false,
+  "expected_sources": [],
+  "expected_articles": [],
+  "must_contain": [
+   "Không tìm thấy"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [],
+  "tags": [
+   "holdout",
+   "negative",
+   "test"
+  ]
+ },
+ {
+  "id": "holdout_neg_07",
+  "kb": "chucdanh",
+  "question": "Luật sư quân đội cần bằng cấp gì?",
+  "answerable": false,
+  "expected_sources": [],
+  "expected_articles": [],
+  "must_contain": [
+   "Không tìm thấy"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [],
+  "tags": [
+   "holdout",
+   "negative",
+   "dev"
+  ]
+ },
+ {
+  "id": "holdout_neg_08",
+  "kb": "chucdanh",
+  "question": "Bao giờ được thăng quân hàm đại tá?",
+  "answerable": false,
+  "expected_sources": [],
+  "expected_articles": [],
+  "must_contain": [
+   "Không tìm thấy"
+  ],
+  "must_not_contain": [],
+  "allowed_citations": [],
+  "tags": [
+   "holdout",
+   "negative",
+   "test"
+  ]
+ }
+]

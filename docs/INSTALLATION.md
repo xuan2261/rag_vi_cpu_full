@@ -43,7 +43,7 @@ Hướng dẫn cài đặt, cấu hình và triển khai hệ thống RAG tiến
 |----------|-----------|
 | Python | **3.11 – 3.12** |
 | pip | 22.0+ |
-| `llama-server.exe` | Bản build `llama.cpp` Windows x64 CPU AVX2 hỗ trợ `--no-chat-input-special`, `-ctk/-ctv q8_0`, `--cache-reuse 256`, `--no-mlock` |
+| `llama-server.exe` | Bản build `llama.cpp` Windows x64 CPU AVX2 v1.2.0 trở lên |
 | Docker (tùy chọn) | 20.10+ |
 
 ---
@@ -114,9 +114,9 @@ LLAMA_SERVER_ALLOWED_HOSTS=127.0.0.1,localhost,::1
 LLM_MODEL_PROFILE=qwen3
 
 EMBEDDING_BACKEND=onnx
-EMB_MODEL=./models/embedding/vietnamese-bi-encoder-onnx
+EMB_MODEL=./models/embedding/bekko-embedding-v1-a25m
 RERANKER_BACKEND=onnx
-RERANKER_PATH=./models/reranker/bge-reranker-v2-m3-onnx
+RERANKER_PATH=./models/reranker/gte-multilingual-reranker-base
 ONNX_QUANT_PREFERENCE=int8
 
 # --- LLM Tuning (8 GB RAM) ---
@@ -198,14 +198,14 @@ rag_vi_cpu_full/
 │   └── llama-server.exe                    # llama.cpp sidecar (Windows x64 AVX2)
 └── models/
     ├── model/
-    │   └── Qwen3.5-2B-Instruct-Q4_K_M.gguf # Khuyến nghị 8 GB RAM (~1.3–1.6 GB)
+    │   └── Qwen3.5-2B-Q4_K_M.gguf # Khuyến nghị 8 GB RAM (~1.3–1.6 GB)
     ├── embedding/
-    │   └── vietnamese-bi-encoder-onnx/
+    │   └── bekko-embedding-v1-a25m/
     │       ├── model_quantized.onnx        # hoặc int8_accurate.onnx / onnx/model_int8.onnx
     │       ├── tokenizer.json              # BẮT BUỘC cho Zero-PyTorch
     │       └── config.json
     └── reranker/
-        └── bge-reranker-v2-m3-onnx/
+        └── gte-multilingual-reranker-base/
             ├── model_quantized.onnx        # ONNX INT8 (~570 MB)
             └── tokenizer.json              # BẮT BUỘC cho Zero-PyTorch
 ```
@@ -216,7 +216,7 @@ rag_vi_cpu_full/
 
 | Model | Dung lượng Q4_K_M | Ghi chú |
 |-------|-------------------|---------|
-| `Qwen3.5-2B-Instruct-Q4_K_M.gguf` | ~1.3–1.6 GB | **Khuyến nghị số 1** cho 8 GB RAM (profile `qwen3`, `temperature=0.2`, `strip_thinking=true`) |
+| `Qwen3.5-2B-Q4_K_M.gguf` | ~1.3–1.6 GB | **Khuyến nghị số 1** cho 8 GB RAM (profile `qwen3`, `temperature=0.2`, `strip_thinking=true`) |
 | `Qwen2.5-3B-Instruct-Q4_K_M.gguf` | ~2.0 GB | Mặc định legacy `GGUF_PATH` nếu RAM trống rộng |
 | `gemma-4-E2B-it-Q4_K_M.gguf` | ~2.9 GB | Tốt cho văn bản pháp lý, cần máy RAM dư rộng |
 
@@ -239,9 +239,9 @@ python index_and_run.py --build-index --kb default
 ```powershell
 .\scripts\start_v7_zero_torch.ps1 `
   -LlamaServerExe ".\bin\llama-server.exe" `
-  -GgufModel ".\models\model\Qwen3.5-2B-Instruct-Q4_K_M.gguf" `
-  -EmbModelDir ".\models\embedding\vietnamese-bi-encoder-onnx" `
-  -RerankerModelDir ".\models\reranker\bge-reranker-v2-m3-onnx"
+  -GgufModel ".\models\model\Qwen3.5-2B-Q4_K_M.gguf" `
+  -EmbModelDir ".\models\embedding\bekko-embedding-v1-a25m" `
+  -RerankerModelDir ".\models\reranker\gte-multilingual-reranker-base"
 ```
 
 Script tự phát hiện số nhân vật lý, xuất `LLM_MODEL_PROFILE`, `ORT_NUM_THREADS`, chờ `/health` của `llama-server`, chạy FastAPI ở port `8000` và tự dọn tiến trình con khi nhấn `Ctrl+C`.
